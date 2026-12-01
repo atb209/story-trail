@@ -555,7 +555,10 @@
   E.paStatus = function (r, kind) {
     const e = (r.pa || {})[kind];
     if (!e || e[0] < 2) return "new";
-    return e[0] >= 4 && e[1] / e[0] >= 0.8 ? "strong" : "learning";
+    /* Under five, strong only once it has been taught, or after many right answers: a little one
+       can guess a few picture questions right in the evaluation without knowing the skill. */
+    const need = (r.age || 5) <= 4 && !(e[2] >= 1) ? 7 : 4;
+    return e[0] >= need && e[1] / e[0] >= 0.8 ? "strong" : "learning";
   };
   /* A full lesson until it has been taught twice, and again whenever the skill slips. */
   E.paNeedsLesson = function (r, kind) {
