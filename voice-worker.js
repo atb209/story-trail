@@ -32,8 +32,9 @@ async function pump() {
   if (busy) return;
   busy = true;
   while (queue.length) {
-    /* Speech that is wanted now goes before speech being made ahead of time. */
-    let at = queue.findIndex(function (j) { return !j.keep; });
+    /* Speech that is wanted now goes first, then speech wanted soon, then speech for later. */
+    let at = queue.findIndex(function (j) { return !j.keep || j.now; });
+    if (at < 0) at = queue.findIndex(function (j) { return j.pri; });
     if (at < 0) at = 0;
     const job = queue.splice(at, 1)[0];
     if (!job.keep && job.seq < cancelBelow) continue;
@@ -58,5 +59,6 @@ self.onmessage = function (e) {
   const m = e.data || {};
   if (m.type === "load") { load(m.gpu).catch(function () {}); return; }
   if (m.type === "cancel") { cancelBelow = m.seq; for (let i = queue.length - 1; i >= 0; i--) if (!queue[i].keep) queue.splice(i, 1); return; }
+  if (m.type === "bump") { const j = queue.find(function (q) { return q.id === m.id; }); if (j) j.now = true; return; }
   if (m.type === "say") { queue.push(m); pump(); }
 };

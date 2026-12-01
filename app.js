@@ -236,6 +236,8 @@
         el("p", { class: "muted small", text: "One new sticker for every session where you read the whole story." }),
       ]),
     ]));
+    /* Make Pip's first words now, so the session starts talking the moment Start is pressed. */
+    if (L.warm) L.warm(r);
   };
 
   /* ---------- Add or edit a reader ---------- */

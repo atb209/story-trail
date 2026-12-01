@@ -7,6 +7,9 @@
   const RR = window.RR, C = RR.CURR, E = RR.engine, K = window.EarsCore;
   const P = (RR.platform = {});
   RR.STANDALONE = true;
+  /* The version this page was loaded with ("?v=12" on its script address). */
+  const VER = (function () { try { const m = /\?v=[\w.-]+/.exec(document.currentScript.src); return m ? m[0] : ""; } catch (e) { return ""; } })();
+  P.version = VER.replace("?v=", "");
 
   P.el = function (tag, props, kids) {
     const n = document.createElement(tag);
@@ -211,6 +214,75 @@
     return { audio: out, lead: Math.round(from / rate * 1000), tail: Math.round((audio.length - to) / rate * 1000) };
   }
   P.trimClip = trimClip; P.breathe = breathe;
+  /* Everything Pip has ever said is kept in this browser, so it never has to be made twice. On a
+     computer that makes speech only about as fast as it is spoken, that is the difference between
+     Pip answering at once and Pip making the child wait. */
+  const Kept = (P.Kept = {
+    db: null, opening: null, puts: 0, MAX: 1800,
+    open: function () {
+      if (this.opening) return this.opening;
+      this.opening = new Promise(function (res) {
+        try {
+          const rq = indexedDB.open("storytrail-voice", 1);
+          rq.onupgradeneeded = function () { const st = rq.result.createObjectStore("clips", { keyPath: "k" }); st.createIndex("t", "t"); };
+          rq.onsuccess = function () { Kept.db = rq.result; res(Kept.db); };
+          rq.onerror = function () { res(null); };
+          rq.onblocked = function () { res(null); };
+        } catch (e) { res(null); }
+      });
+      return this.opening;
+    },
+    get: function (k) {
+      return this.open().then(function (db) {
+        if (!db) return null;
+        return new Promise(function (res) {
+          try {
+            const rq = db.transaction("clips").objectStore("clips").get(k);
+            rq.onsuccess = function () {
+              const v = rq.result;
+              if (!v || !v.pcm) return res(null);
+              const pcm = new Int16Array(v.pcm), audio = new Float32Array(pcm.length);
+              for (let i = 0; i < pcm.length; i++) audio[i] = pcm[i] / 32767;
+              res({ audio: audio, rate: v.rate, kept: true });
+            };
+            rq.onerror = function () { res(null); };
+          } catch (e) { res(null); }
+        });
+      });
+    },
+    put: function (k, clip) {
+      const self = this;
+      this.open().then(function (db) {
+        if (!db) return;
+        try {
+          const pcm = new Int16Array(clip.audio.length);
+          for (let i = 0; i < pcm.length; i++) pcm[i] = Math.max(-32767, Math.min(32767, Math.round(clip.audio[i] * 32767)));
+          db.transaction("clips", "readwrite").objectStore("clips").put({ k: k, t: Date.now(), rate: clip.rate, pcm: pcm.buffer });
+          if (++self.puts % 60 === 0) self.prune();
+        } catch (e) { /* the store is a convenience; speech still works without it */ }
+      });
+    },
+    /* Keep the store to a sensible size: the oldest go first. */
+    prune: function () {
+      const db = this.db, MAX = this.MAX;
+      if (!db) return;
+      try {
+        const st = db.transaction("clips", "readwrite").objectStore("clips"), c = st.count();
+        c.onsuccess = function () {
+          let over = c.result - MAX;
+          if (over <= 0) return;
+          over += 200;
+          st.index("t").openCursor().onsuccess = function (e) { const cur = e.target.result; if (cur && over-- > 0) { cur.delete(); cur.continue(); } };
+        };
+      } catch (e) { /* ignore */ }
+    },
+    count: function () {
+      return this.open().then(function (db) {
+        if (!db) return 0;
+        return new Promise(function (res) { try { const c = db.transaction("clips").objectStore("clips").count(); c.onsuccess = function () { res(c.result); }; c.onerror = function () { res(0); }; } catch (e) { res(0); } });
+      });
+    },
+  });
   const pendingAudio = {};      /* job id -> { fn, keep }: speech being made right now */
   const inflight = {};          /* cache key -> promise, for speech being made ahead of time */
   let jobId = 0;
@@ -220,7 +292,7 @@
   }
   const cache = new Map();
   function cacheGet(k) { if (!cache.has(k)) return null; const v = cache.get(k); cache.delete(k); cache.set(k, v); return v; }
-  function cachePut(k, v) { cache.set(k, v); if (cache.size > 160) cache.delete(cache.keys().next().value); }
+  function cachePut(k, v) { cache.set(k, v); if (cache.size > 400) cache.delete(cache.keys().next().value); }
   const Voice = (P.Voice = {
     seq: 0, lineCb: null, worker: null, sources: [], last: null,
     ready: function () { return S.models.voice === "ready"; },
@@ -230,7 +302,7 @@
     },
     init: function () {
       if (this.worker || typeof Worker === "undefined") return;
-      try { this.worker = new Worker("voice-worker.js", { type: "module" }); }
+      try { this.worker = new Worker("voice-worker.js" + VER, { type: "module" }); }
       catch (e) { S.models.voice = "failed"; S.models.voiceErr = "This browser cannot run Pip's voice."; changed(); return; }
       this.worker.onmessage = function (e) {
         const m = e.data || {};
@@ -271,29 +343,40 @@
       try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
       Coach.talk(false);
     },
-    /* Ask the voice model for one piece of speech. keep: it is being made ahead of time, and is
-       finished and kept even if Pip is interrupted meanwhile. */
-    make: function (piece, my, keep) {
-      const key = S.settings.voice + "|" + piece.speed + "|" + (piece.ipa ? "ipa:" + piece.ipa : piece.text);
+    /* One piece of speech: from memory, from what has been kept, or made now by the voice model.
+       keep: it is being made ahead of time, and is finished and kept even if Pip is interrupted.
+       pri: among speech made ahead of time, 1 is wanted soon and 0 is for later. */
+    make: function (piece, my, keep, pri) {
+      const key = "2|" + S.settings.voice + "|" + piece.speed + "|" + (piece.ipa ? "ipa:" + piece.ipa : piece.text);
       const hit = cacheGet(key);
       if (hit) return Promise.resolve(hit);
-      if (inflight[key]) return inflight[key];
-      const id = ++jobId, t0 = performance.now();
-      const self = this;
-      const made = new Promise(function (res) {
-        pendingAudio[id] = { keep: !!keep, fn: function (m) {
-          if (keep) delete inflight[key];
-          if (m.error || !m.audio) return res(null);
-          const t = trimClip(m.audio, m.rate), out = { audio: t.audio, rate: m.rate, lead: t.lead, tail: t.tail, took: Math.round(performance.now() - t0), work: m.ms || 0 };
-          /* How fast this computer makes speech: time spent making it over how long it lasts. */
-          if (m.ms && m.audio.length > m.rate * 0.4) { const x = m.ms / (m.audio.length / m.rate * 1000); self.rtf = self.rtf ? self.rtf * 0.7 + x * 0.3 : x; }
-          cachePut(key, out);
-          res(out);
-        } };
-        self.worker.postMessage({ type: "say", id: id, seq: my, keep: !!keep, ipa: piece.ipa || null, text: piece.ipa ? null : piece.text, voice: S.settings.voice, speed: piece.speed, gpu: true });
+      const self = this, going = inflight[key];
+      if (going) {
+        /* Already being made ahead of time, and now wanted: move it to the front of the line. */
+        if (!keep) { going.now = true; if (going.id && this.worker) this.worker.postMessage({ type: "bump", id: going.id }); }
+        return going.p;
+      }
+      const entry = { id: 0, p: null };
+      entry.p = Kept.get(key).then(function (old) {
+        if (old) { cachePut(key, old); return old; }
+        if (!keep && my !== self.seq) return null;                     /* cut off while looking */
+        if (!self.worker) return null;
+        return new Promise(function (res) {
+          const id = (entry.id = ++jobId), t0 = performance.now();
+          pendingAudio[id] = { keep: !!keep, fn: function (m) {
+            if (m.error || !m.audio) return res(null);
+            const t = trimClip(m.audio, m.rate), out = { audio: t.audio, rate: m.rate, lead: t.lead, tail: t.tail, took: Math.round(performance.now() - t0), work: m.ms || 0 };
+            /* How fast this computer makes speech: time spent making it over how long it lasts. */
+            if (m.ms && m.audio.length > m.rate * 0.4) { const x = m.ms / (m.audio.length / m.rate * 1000); self.rtf = self.rtf ? self.rtf * 0.7 + x * 0.3 : x; }
+            cachePut(key, out);
+            if (!t.silent) Kept.put(key, out);
+            res(out);
+          } };
+          self.worker.postMessage({ type: "say", id: id, seq: my, keep: !!keep, pri: pri ? 1 : 0, now: !!entry.now, ipa: piece.ipa || null, text: piece.ipa ? null : piece.text, voice: S.settings.voice, speed: piece.speed, gpu: true });
+        });
       });
-      if (keep) inflight[key] = made;
-      return made;
+      if (keep) { inflight[key] = entry; entry.p.then(function () { if (inflight[key] === entry) delete inflight[key]; }); }
+      return entry.p;
     },
     play: function (clip, my) {
       const self = this, ctx = Sfx.wake();
@@ -305,9 +388,11 @@
           buf.copyToChannel ? buf.copyToChannel(clip.audio, 0) : buf.getChannelData(0).set(clip.audio);
           const src = ctx.createBufferSource();
           src.buffer = buf; src.connect(ctx.destination);
-          src.onended = function () { self.sources = self.sources.filter(function (s) { return s !== src; }); res(); };
-          src._done = res;
+          const over = function () { self.sources = self.sources.filter(function (s) { return s !== src; }); self.hushOff(); res(); };
+          src.onended = over;
+          src._done = over;
           self.sources.push(src);
+          self.hushOn();
           src.start();
           setTimeout(res, buf.duration * 1000 + 1500);
         } catch (e) { res(); }
@@ -327,10 +412,15 @@
       this.last = lines;
       if (!opt.quiet) Coach.show(lines.map(function (l) { return l.show != null ? l.show : l.text || ""; }).join(" ").trim());
       if (S.settings.mute || S.flags.ttsOff) return;
-      /* Pip's own voice must not be heard as the reader: listening pauses while Pip talks. */
-      const hush = Mic.state === "listening" && !Mic.hush;
-      if (hush) { Mic.hush = true; VAD.flush(false); }
-      try { await this.speak(lines, opt, my); } finally { if (hush) { Mic.hush = false; VAD.reset(); } }
+      await this.speak(lines, opt, my);
+    },
+    /* Pip's own voice must not be heard as the reader: listening is hushed exactly while Pip can be
+       heard (and a moment after, for the echo), not while speech is only being prepared. */
+    hushOn: function () { clearTimeout(this.quietT); if (!Mic.hush) { Mic.hush = true; if (Mic.state === "listening") VAD.flush(false); } },
+    hushOff: function () {
+      const self = this;
+      clearTimeout(this.quietT);
+      this.quietT = setTimeout(function () { if (!self.sources.length && !self.sysTalking) { Mic.hush = false; VAD.reset(); } }, 180);
     },
     /* Lines to the pieces the voice model is asked for: one per sentence (or per set of exact sounds). */
     pieces: function (lines, opt) {
@@ -345,13 +435,15 @@
       });
       return out;
     },
-    /* Make speech ahead of time (the next question, the "Yes!" after an answer), so it starts at
-       once when its turn comes instead of after a wait. Nothing is played. */
-    prime: function (what) {
-      if (!this.ready() || S.settings.mute || S.flags.ttsOff) return;
+    /* Make speech ahead of time (the next question, the "Yes!" after an answer, the story for story
+       time), so it starts at once when its turn comes instead of after a wait. Nothing is played.
+       opt.later: not needed soon; it is made when nothing else is waiting. opt.max: how many pieces. */
+    prime: function (what, opt) {
+      opt = opt || {};
+      if (!this.worker || S.models.voice === "failed" || S.settings.mute || S.flags.ttsOff) return;
       const lines = (Array.isArray(what) ? what : [what]).map(function (x) { return typeof x === "string" ? { text: x } : x; })
         .filter(function (x) { return x && ((x.text && String(x.text).trim()) || x.ipa); });
-      this.pieces(lines).slice(0, 4).forEach(function (p) { Voice.make(p, 0, true); });
+      this.pieces(lines, opt).slice(0, opt.max || (opt.later ? 80 : 8)).forEach(function (p) { Voice.make(p, 0, true, opt.later ? 0 : 1); });
     },
     speak: async function (lines, opt, my) {
       const pieces = this.pieces(lines, opt);
@@ -416,9 +508,10 @@
       const ss = window.speechSynthesis;
       if (!ss || typeof window.SpeechSynthesisUtterance === "undefined") return setTimeout(res, 600);
       let done = false;
-      const finish = function () { if (!done) { done = true; res(); } };
+      const finish = function () { if (!done) { done = true; Voice.sysTalking = false; Voice.hushOff(); res(); } };
       try {
         ss.cancel();
+        Voice.sysTalking = true; Voice.hushOn();
         let i = 0;
         const next = function () {
           if (my !== Voice.seq || i >= pieces.length) return finish();
@@ -600,7 +693,7 @@
     worker: null, queue: [], running: false, waiters: [], g2pWait: {}, id: 0, idle: [],
     init: function () {
       if (this.worker || typeof Worker === "undefined") return;
-      try { this.worker = new Worker("ears-worker.js", { type: "module" }); }
+      try { this.worker = new Worker("ears-worker.js" + VER, { type: "module" }); }
       catch (e) { S.models.ears = "failed"; S.models.earsErr = "This browser cannot run the listening model."; changed(); return; }
       this.worker.onmessage = function (e) {
         const m = e.data || {};
