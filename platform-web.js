@@ -324,7 +324,9 @@
     pace: function () {
       const r = S.reader;
       const age = r ? r.age || 8 : 9, step = r ? Math.max(-2, Math.min(2, r.speed || 0)) : 0;
-      let rate = age <= 4 ? 0.93 : age <= 6 ? 0.95 : age <= 8 ? 0.97 : 1.0;
+      /* One speaking speed for everyone six and under: what Pip has said to one young reader is
+         then already made for the other. Their stops still differ. */
+      let rate = age <= 6 ? 0.94 : age <= 8 ? 0.97 : 1.0;
       let gap = age <= 4 ? 650 : age <= 6 ? 550 : age <= 8 ? 400 : 280;
       let item = 0.7;
       rate = Math.max(0.85, Math.min(1.2, rate + 0.04 * step));
