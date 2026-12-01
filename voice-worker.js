@@ -5,7 +5,7 @@ const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
 env.wasmPaths = new URL("./vendor/", import.meta.url).href;
 let tts = null, loading = null, cancelBelow = 0;
 const queue = [];
-let busy = false;
+let busy = false, urgentAt = 0;
 function post(m, transfer) { self.postMessage(m, transfer || []); }
 async function load(useGpu) {
   if (loading) return loading;
@@ -35,7 +35,12 @@ async function pump() {
     /* Speech that is wanted now goes first, then speech wanted soon, then speech for later. */
     let at = queue.findIndex(function (j) { return !j.keep || j.now; });
     if (at < 0) at = queue.findIndex(function (j) { return j.pri; });
-    if (at < 0) at = 0;
+    if (at < 0) {
+      /* Only speech for later is waiting. One piece cannot be interrupted once begun, so it is
+         started only after a quiet few seconds, when nothing urgent is likely to arrive. */
+      if (performance.now() - urgentAt < 3000) { await new Promise(function (r) { setTimeout(r, 400); }); continue; }
+      at = 0;
+    } else urgentAt = performance.now();
     const job = queue.splice(at, 1)[0];
     if (!job.keep && job.seq < cancelBelow) continue;
     const t0 = performance.now();
@@ -48,6 +53,7 @@ async function pump() {
       } else audio = await tts.generate(job.text, { voice: job.voice, speed: job.speed });
       if (!job.keep && job.seq < cancelBelow) continue;
       const data = new Float32Array(audio.audio);
+      if (!job.keep || job.pri || job.now) urgentAt = performance.now();
       post({ type: "audio", id: job.id, seq: job.seq, audio: data, rate: audio.sampling_rate || 24000, ms: Math.round(performance.now() - t0) }, [data.buffer]);
     } catch (e) {
       post({ type: "audio", id: job.id, seq: job.seq, error: String(e && e.message || e) });

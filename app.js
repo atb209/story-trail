@@ -516,6 +516,7 @@
 
     return el("section", { class: "card" }, [
       el("h2", { text: "Setup and settings" }),
+      el("p", { class: "muted small", text: "Story Trail version " + (P.version || "?") + ". To get the newest version, reload this page." }),
       status,
       el("div", { class: "grid2" }, [
         el("div", { class: "field" }, [el("span", { class: "label", text: "1. Pip's voice and the listening" }), modelBars(), el("div", { class: "row" }, [redo]),

@@ -272,7 +272,7 @@
     await pause(500);
   }
   /* I do: what a beat is, then one-, two- and three-beat words clapped slowly, then a body trick. */
-  async function clapLesson(run) {
+  function clapFrames(run) {
     const hold = (run.reader.age || 5) <= 4 ? 950 : 750, frames = [];
     const scene = function (nodes) { return function (stage) { stage.textContent = ""; nodes.forEach(function (n) { stage.appendChild(n); }); }; };
     const drum = el("div", { class: "pic", text: "🥁" }), hands = el("div", { class: "pic", text: "👏" });
@@ -287,13 +287,21 @@
       frames.push({ text: cap(w) + " has " + (n === 1 ? "one beat. One clap." : n + " beats. " + (n === 2 ? "Two" : "Three") + " claps."), gap: hold });
     });
     frames.push({ text: "Here is a trick. Put your hand under your chin, and say the word slowly. Each time your chin drops down, that is a beat.", gap: hold, show: scene([el("div", { class: "pic", text: "✋🙂" })]) });
-    await pictureShow(run, "Words have beats", frames, "Let's clap together");
+    return frames;
+  }
+  async function clapLesson(run) {
+    await pictureShow(run, "Words have beats", clapFrames(run), "Let's clap together");
     await clapAlong(run, "snowman", true);
     await clapAlong(run, "banana", false);
   }
   /* The lesson for one sound game: the idea, worked examples, then one done together. */
   async function paLesson(run, kind) {
     if (kind === "syll") return clapLesson(run);
+    const Lz = C.paLessons[kind], few = (run.reader.age || 7) <= 4, hold = few ? 800 : 650;
+    await pictureShow(run, Lz.title, paFrames(run, kind), "Let's do one together");
+    return paTogether(run, kind);
+  }
+  function paFrames(run, kind) {
     const Lz = C.paLessons[kind], few = (run.reader.age || 7) <= 4, frames = [], hold = few ? 800 : 650;
     const scene = function (nodes) { return function (stage) { stage.textContent = ""; nodes.forEach(function (n) { stage.appendChild(n); }); }; };
     frames.push({ text: Lz.idea, show: function (stage) { stage.textContent = ""; } });
@@ -326,8 +334,11 @@
         frames.push({ text: cap(pr.w[0]) + " and " + pr.w[1] + (pr.ok ? same : diff), gap: hold, show: function () { v.hidden = false; a.classList.add("lit"); b.classList.add("lit"); } });
       });
     }
-    await pictureShow(run, Lz.title, frames, "Let's do one together");
-    /* We do: the same kind of question, with the answer glowing once it has been read out. */
+    return frames;
+  }
+  /* We do: the same kind of question, with the answer glowing once it has been read out. */
+  async function paTogether(run, kind) {
+    const Lz = C.paLessons[kind], few = (run.reader.age || 7) <= 4, hold = few ? 800 : 650;
     const T = Lz.together;
     if (kind === "blend") {
       const others = E.shuffle(Object.keys(C.pics).filter(function (w) { return w !== T[2] && w.indexOf(T[0]) < 0 && w.indexOf(T[1]) < 0; })).slice(0, few ? 1 : 2);
@@ -347,9 +358,9 @@
     }
   }
   /* How a sound-game lesson begins, for making its speech ahead of time. */
-  function paOpening(kind) {
-    if (kind === "syll") return ["Words have beats, like a drum.", "When we say a word slowly, we clap our hands one time for each beat."];
-    return [C.paLessons[kind].idea];
+  function paOpening(kind, run) {
+    const frames = kind === "syll" ? clapFrames(run) : paFrames(run, kind);
+    return frames.map(function (f) { return { text: f.text, ipa: f.ipa }; });
   }
   /* One item of a sound game, with the choices read slowly and feedback that says why. */
   function paAsk(it, remind) {
@@ -389,7 +400,7 @@
       made = null;
       const kind = queue[0];
       if (!kind || !Voice.prime) return;
-      if (!met[kind] && E.paNeedsLesson(r, kind)) { ahead(paOpening(kind)); return; }
+      if (!met[kind] && E.paNeedsLesson(r, kind)) { ahead(paOpening(kind, run), { max: 24 }); return; }
       made = { kind: kind, it: E.makePA(kind, null, few) };
       aheadAsk(paAsk(made.it, met[kind] ? null : "Remember. " + C.paLessons[kind].idea));
     };
@@ -1884,7 +1895,7 @@
     soundtap: function (a) { a._items = a._items || E.soundTapItems(a.pool, a.focus, a.n); return tapLine(a._items[0].target); },
     pa: function (a, run) {
       const r = run.reader, kind = a.kinds[0];
-      if (E.paNeedsLesson(r, kind)) return paOpening(kind);
+      if (E.paNeedsLesson(r, kind)) return paOpening(kind, run);
       a._first = a._first || { kind: kind, it: E.makePA(kind, null, (r.age || 7) <= 4) };
       const o = paAsk(a._first.it, "Remember. " + C.paLessons[kind].idea);
       return (Array.isArray(o.say) ? o.say : [o.say]).concat((o.options || []).map(function (t) { return cap(String(t)) + "."; }));
@@ -1903,7 +1914,7 @@
   function openAhead(run, i) {
     const a = run.acts[i];
     if (!a || !OPEN[a.type] || !Voice.prime) return;
-    try { ahead(OPEN[a.type](a, run)); } catch (e) { /* only a head start */ }
+    try { ahead(OPEN[a.type](a, run), { max: 24 }); } catch (e) { /* only a head start */ }
   }
   function introLines(run) {
     const r = run.reader, lvl = C.levels[r.level], due = E.dueWords(r, 9).length;
