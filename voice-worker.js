@@ -1,0 +1,58 @@
+/* Story Trail voice worker: Pip's voice, made on this device by a small speech model. */
+import { KokoroTTS, env } from "./vendor/kokoro.web.js";
+
+const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
+env.wasmPaths = new URL("./vendor/", import.meta.url).href;
+let tts = null, loading = null, cancelBelow = 0;
+const queue = [];
+let busy = false;
+function post(m, transfer) { self.postMessage(m, transfer || []); }
+async function load(useGpu) {
+  if (loading) return loading;
+  loading = (async function () {
+    const t0 = performance.now();
+    let device = "wasm", dtype = "q8";
+    if (useGpu && self.navigator.gpu) {
+      try { const a = await self.navigator.gpu.requestAdapter(); if (a) { device = "webgpu"; dtype = "fp32"; } } catch (e) { /* no GPU */ }
+    }
+    try {
+      tts = await KokoroTTS.from_pretrained(MODEL, { dtype: dtype, device: device, progress_callback: function (p) { if (p && p.status === "progress" && p.file && /onnx/.test(p.file)) post({ type: "progress", loaded: p.loaded, total: p.total }); } });
+    } catch (e) {
+      if (device !== "webgpu") throw e;
+      device = "wasm"; dtype = "q8";
+      tts = await KokoroTTS.from_pretrained(MODEL, { dtype: dtype, device: device });
+    }
+    const w0 = performance.now();
+    await tts.generate("Hi.", { voice: "af_heart", speed: 1 });
+    post({ type: "ready", ms: Math.round(performance.now() - t0), warm: Math.round(performance.now() - w0), device: device });
+  })().catch(function (e) { loading = null; post({ type: "error", message: String(e && e.message || e) }); throw e; });
+  return loading;
+}
+async function pump() {
+  if (busy) return;
+  busy = true;
+  while (queue.length) {
+    const job = queue.shift();
+    if (job.seq < cancelBelow) continue;
+    try {
+      await load(job.gpu);
+      let audio;
+      if (job.ipa) {
+        const ids = tts.tokenizer(job.ipa, { truncation: true }).input_ids;
+        audio = await tts.generate_from_ids(ids, { voice: job.voice, speed: job.speed });
+      } else audio = await tts.generate(job.text, { voice: job.voice, speed: job.speed });
+      if (job.seq < cancelBelow) continue;
+      const data = new Float32Array(audio.audio);
+      post({ type: "audio", id: job.id, seq: job.seq, audio: data, rate: audio.sampling_rate || 24000 }, [data.buffer]);
+    } catch (e) {
+      post({ type: "audio", id: job.id, seq: job.seq, error: String(e && e.message || e) });
+    }
+  }
+  busy = false;
+}
+self.onmessage = function (e) {
+  const m = e.data || {};
+  if (m.type === "load") { load(m.gpu).catch(function () {}); return; }
+  if (m.type === "cancel") { cancelBelow = m.seq; queue.length = 0; return; }
+  if (m.type === "say") { queue.push(m); pump(); }
+};

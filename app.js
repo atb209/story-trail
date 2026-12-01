@@ -1,0 +1,597 @@
+/* Story Trail screens: home, a reader's trail, the add-reader form and the Grown-ups area. */
+(function () {
+  "use strict";
+  const RR = window.RR, C = RR.CURR, E = RR.engine, P = RR.platform, L = RR.lessons;
+  const el = P.el, S = P.S, Voice = P.Voice, Mic = P.Mic, Gen = P.Gen, Sfx = P.Sfx;
+  const app = (RR.app = {});
+  let screen = "home", gateAt = 0;
+  const $ = function (id) { return document.getElementById(id); };
+
+  function mount(node) { const st = $("stage"); st.textContent = ""; st.appendChild(node); st.scrollTop = 0; return node; }
+  function setBar(right) {
+    $("barMid").textContent = "";
+    const r = $("barRight");
+    r.textContent = "";
+    (right || []).forEach(function (n) { r.appendChild(n); });
+  }
+  function option(value, label, selected) { return el("option", { value: String(value), text: label, selected: selected }); }
+  function levelLabel(i) { const l = C.levels[i]; return "Stop " + (i + 1) + ": " + l.name + " (" + l.band + ")"; }
+  function day(ts) { return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" }); }
+
+  /* ---------- Modal ---------- */
+  app.modal = function (kids) {
+    const o = $("overlay");
+    o.textContent = "";
+    o.appendChild(el("div", { class: "modal", role: "dialog", "aria-modal": "true" }, kids));
+    o.hidden = false;
+  };
+  app.closeModal = function () { $("overlay").hidden = true; $("overlay").textContent = ""; };
+
+  /* ---------- Scenes: the backdrop changes with the story or the day ---------- */
+  app.setScene = function (name) {
+    name = C.scenes.indexOf(name) >= 0 ? name : "meadow";
+    document.body.dataset.scene = name;
+    const layer = $("props");
+    if (!layer || layer.dataset.scene === name) return;
+    layer.dataset.scene = name; layer.textContent = "";
+    /* The scene's animals and things, around the edges where the lesson card does not cover them. */
+    const spots = [[2, 20], [91, 16], [4, 56], [93, 50], [12, 80], [86, 76]];
+    ((C.sceneProps || {})[name] || []).slice(0, spots.length).forEach(function (p, i) {
+      layer.appendChild(el("span", { class: "prop p" + i, style: "left:" + spots[i][0] + "%;top:" + spots[i][1] + "%", text: p }));
+    });
+  };
+
+  /* ---------- Status: the two on-device models, new stories, where progress is kept ---------- */
+  function modelChip(state, p, ready, loading, failed) {
+    if (state === "ready") return el("span", { class: "chip on", text: ready });
+    if (state === "loading") return el("span", { class: "chip", text: loading + " " + Math.round((p || 0) * 100) + "%" });
+    if (state === "failed") return el("span", { class: "chip off", text: failed });
+    return el("span", { class: "chip off", text: ready.replace("ready", "not set up") });
+  }
+  function statusRow() {
+    const row = el("div", { class: "status" }), m = S.models;
+    row.appendChild(modelChip(m.voice, m.voiceP, "Pip's voice ready", "Loading Pip's voice", "Pip's voice did not load"));
+    row.appendChild(modelChip(m.ears, m.earsP, "Listening ready", "Loading the listening", "Listening did not load"));
+    const fresh = Gen.ok();
+    row.appendChild(el("span", { class: "chip " + (fresh ? "on" : "off"), text: fresh ? "New stories on" : "Built-in stories" }));
+    row.appendChild(el("span", { class: "chip " + (S.save === "unsaved" ? "off" : "on"), text: S.save === "unsaved" ? "Progress is not being saved" : "Progress saved on this device" }));
+    return row;
+  }
+  /* A live view of the two downloads. It stops updating once it leaves the page. */
+  function modelBars() {
+    const box = el("div", { class: "bars" });
+    function bar(label, state, p, err) {
+      const pct = state === "ready" ? 100 : Math.round((p || 0) * 100);
+      return el("div", { class: "barrow" }, [el("span", { class: "small", text: label }), el("div", { class: "meter" }, [el("span", { style: "width:" + pct + "%" })]),
+        el("span", { class: "muted small", text: state === "ready" ? "Ready" : state === "failed" ? "Did not load: " + (err || "unknown error") : state === "loading" ? pct + "%" : "Waiting" })]);
+    }
+    function draw() {
+      if (!box.isConnected && box._drawn) { if (S.onModels === draw) S.onModels = null; return; }
+      box._drawn = true;
+      const m = S.models;
+      box.textContent = "";
+      box.appendChild(bar("Pip's voice", m.voice, m.voiceP, m.voiceErr));
+      box.appendChild(bar("Listening", m.ears, m.earsP, m.earsErr));
+    }
+    draw();
+    S.onModels = draw;
+    return box;
+  }
+  function setupCard() {
+    const go = el("button", { class: "btn big", type: "button", text: "Set up Pip's voice and listening" });
+    const bars = el("div");
+    go.addEventListener("click", function () { go.disabled = true; go.textContent = "Downloading…"; bars.appendChild(modelBars()); P.downloadModels(); });
+    if (S.models.voice === "loading" || S.models.ears === "loading") { go.disabled = true; go.textContent = "Downloading…"; bars.appendChild(modelBars()); }
+    return el("section", { class: "card setup" }, [
+      el("h2", { text: "One-time setup" }),
+      el("p", { text: "Pip's voice and the listening run on this computer, so a child's voice never leaves it. They download once, about half a gigabyte, and the browser keeps them. Use Wi-Fi; it takes a few minutes." }),
+      el("p", { class: "muted small", text: "Works best in Chrome or Edge on a computer. Keep this tab open until both bars are full." }),
+      go, bars,
+    ]);
+  }
+
+  /* ---------- Home ---------- */
+  app.showHome = function () {
+    screen = "home"; S.reader = null; gateAt = 0;
+    document.body.dataset.age = "older";
+    app.setScene("meadow");
+    P.Coach.hide();
+    setBar([el("button", { class: "btn quiet", type: "button", text: "Grown-ups", onclick: app.showGrown })]);
+    const wrap = el("div", { class: "wrap" });
+    if (!S.settings.setup) wrap.appendChild(setupCard());
+    if (!S.readers.length) {
+      wrap.appendChild(el("section", { class: "card hero" }, [
+        el("div", {}, [
+          el("h1", { text: "Reading practice that listens." }),
+          el("p", { class: "lead", text: "Story Trail hears your child read out loud, finds the words and sounds that trip them up, and builds the next lesson around them. It runs from first letter sounds to eighth-grade passages." }),
+          el("div", { class: "row", style: "margin-top:18px" }, [el("button", { class: "btn big", type: "button", text: "Add your first reader", onclick: function () { app.showReaderForm(null); } })]),
+        ]),
+        el("ul", { class: "steps" }, ["Add each reader. It takes about a minute.", "A short evaluation finds what each child already knows and builds their plan.", "Sessions stay short: about 5 minutes at age three, 8 at five, 15 at nine."].map(function (t) { return el("li", {}, [el("span", { class: "blaze" }), el("span", { text: t })]); })),
+      ]));
+    } else {
+      wrap.appendChild(el("h1", { text: "Who is reading today?" }));
+      const grid = el("div", { class: "readers" });
+      S.readers.forEach(function (r) {
+        const lvl = C.levels[r.level], due = Object.keys(r.words || {}).length;
+        grid.appendChild(el("button", { class: "reader", type: "button", onclick: function () { app.showReader(r); } }, [
+          el("span", { class: "face", text: r.avatar }), el("span", { class: "name", text: r.name }),
+          el("span", { text: E.trailOf(r.level).name + ": " + lvl.name }),
+          el("span", { class: "muted small", text: r.sessions.length ? "Last read " + day(r.sessions[0].d) + (due ? ", " + due + " tricky word" + (due > 1 ? "s" : "") : "") : "Ready for a first session" }),
+        ]));
+      });
+      grid.appendChild(el("button", { class: "reader add", type: "button", text: "+ Add a reader", onclick: function () { app.showReaderForm(null); } }));
+      wrap.appendChild(grid);
+    }
+    wrap.appendChild(statusRow());
+    mount(wrap);
+  };
+
+  /* ---------- A reader's trail ---------- */
+  const NS = "http://www.w3.org/2000/svg";
+  function svg(tag, attrs, text) {
+    const n = document.createElementNS(NS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  const SCENERY = ["🌲", "🌼", "⛺", "🌳", "🦋", "🌲", "🍄", "🏕️", "🌻", "🌳", "⛰️", "🌲", "🚩"];
+  function stickerRow(r) {
+    const got = (r.stickers || []).slice(-14), row = el("div", { class: "stickers", role: "img", "aria-label": got.length + " stickers collected" });
+    got.forEach(function (st) { row.appendChild(el("span", { class: "sticker", text: st })); });
+    for (let k = 0; k < Math.max(1, 5 - got.length); k++) row.appendChild(el("span", { class: "sticker empty", text: "?" }));
+    return row;
+  }
+  /* One trail per grade. It shows the stops inside the current trail only, and the path runs on
+     past the last stop with no finish line: the trail ends when the reader is proficient. */
+  function trail(r) {
+    const t = E.trailOf(r.level), prof = E.proficiency(r), single = t.from === t.to;
+    const n = single ? prof.need : t.to - t.from + 1;
+    const at = single ? Math.min(prof.passes, n - 1) : r.level - t.from;
+    const step = Math.max(124, Math.floor(700 / n)), w = 80 + n * step + 80;
+    const pt = function (i) { return [80 + i * step, 112 + 38 * Math.sin(i * 0.95 + t.from)]; };
+    const s = svg("svg", { class: "trail", viewBox: "0 0 " + w + " 210", role: "img", "aria-label": t.name + ". " + r.name + " is at stop " + (at + 1) + " of " + n + "." });
+    let d = "";
+    for (let i = 0; i <= n; i++) {
+      const p = pt(i);
+      if (!i) d += "M" + p[0] + " " + p[1];
+      else { const q = pt(i - 1); d += " C" + (q[0] + step / 2) + " " + q[1] + " " + (p[0] - step / 2) + " " + p[1] + " " + p[0] + " " + p[1]; }
+      if (i === n - 1) { s.appendChild(svg("path", { class: "path", d: d })); s.appendChild(svg("path", { class: "dash", d: d })); d = "M" + p[0] + " " + p[1]; }
+    }
+    s.insertBefore(svg("path", { class: "path fade", d: d }), s.firstChild);
+    s.appendChild(svg("text", { class: "band", x: 80, y: 22 }, t.name));
+    for (let i = 0; i < n; i++) {
+      const p = pt(i), here = i === at, done = single ? i < prof.passes : i < at;
+      const lvl = single ? null : C.levels[t.from + i];
+      s.appendChild(svg("circle", { class: "stop" + (done ? " done" : here ? " here" : ""), cx: p[0], cy: p[1], r: here ? 19 : 14 }));
+      s.appendChild(svg("text", { class: "num" + (done || here ? " light" : ""), x: p[0], y: p[1] + 4.5 }, done ? "✓" : String(i + 1)));
+      s.appendChild(svg("text", { x: p[0], y: p[1] + (here ? 40 : 34) }, single ? (C.levels[r.level].kind === "pre" ? "letter " : "strong reading ") + (i + 1) : lvl.sub.split(" ").slice(0, 4).join(" ")));
+      if (here) s.appendChild(svg("text", { class: "me", x: p[0], y: p[1] - 28 }, r.avatar));
+      else if (i % 2 === 0) s.appendChild(svg("text", { class: "deco", x: p[0] + step / 2 - 14, y: p[1] > 112 ? p[1] - 44 : p[1] + 78 }, SCENERY[(i + t.from) % SCENERY.length]));
+    }
+    return el("div", { class: "trailbox" }, [s]);
+  }
+  function proficiencyCard(r) {
+    const t = E.trailOf(r.level), lvl = C.levels[r.level], prof = E.proficiency(r), last = r.level === C.levels.length - 1;
+    const multi = t.from !== t.to;
+    return el("section", { class: "card", style: "display:grid;gap:10px" }, [
+      el("h3", { text: multi ? "To finish this stop" : "To finish the " + t.name }),
+      el("ul", { class: "checks" }, prof.items.map(function (it) {
+        return el("li", { class: it.ok ? "ok" : "" }, [el("span", { class: "tick", text: it.ok ? "✓" : "" }), el("span", { text: it.label }), el("span", { class: "muted small", text: it.detail })]);
+      })),
+      lvl.kind === "pre" ? null : el("p", {}, [el("strong", { text: cap(prof.unit) + ": " + prof.passes + " of " + prof.need + ". " }),
+        "A strong " + (lvl.kind === "grade" ? "reading" : "session") + " meets every mark above in one go, reading the whole story."]),
+      el("p", { class: "muted small", text: last ? "This is the last trail. It keeps going with new stories for as long as you like."
+        : multi ? "Finish every stop to move on to the " + C.trails[C.trails.indexOf(t) + 1].name + "."
+          : "There is no finish line until then. After that, the " + C.trails[C.trails.indexOf(t) + 1].name + " opens." }),
+    ]);
+  }
+  function cap(x) { return x.charAt(0).toUpperCase() + x.slice(1); }
+  app.showReader = function (r) {
+    screen = "reader"; S.reader = r;
+    document.body.dataset.age = (r.age || 7) <= 7 ? "young" : "older";
+    app.setScene(C.scenes[r.sessionCount % C.scenes.length]);
+    P.Coach.hide();
+    setBar([el("button", { class: "btn quiet", type: "button", text: "Switch reader", onclick: app.showHome })]);
+    const lvl = C.levels[r.level], mins = E.minutes(r), tricky = Object.keys(r.words).length, t = E.trailOf(r.level);
+    const actions = el("div", { class: "row" });
+    const needsEval = E.needsEval(r);
+    if (needsEval) {
+      actions.appendChild(el("button", { class: "btn big", type: "button", text: "Start with a quick check", "data-primary": true, onclick: function () { L.evaluate(r); } }));
+      actions.appendChild(el("span", { class: "muted", text: "About " + ((r.age || 7) <= 6 ? "four" : "two") + " minutes. Pip finds out what " + r.name + " already knows and builds the plan from it." }));
+      actions.appendChild(el("button", { class: "ghost", type: "button", text: "Grown-up: skip the check", onclick: function () { app.gate(function () { r.placed = true; r.eval = { at: Date.now(), skipped: true }; P.saveReader(r); app.showReader(r); }); } }));
+    } else if (L.canResume(r)) {
+      actions.appendChild(el("button", { class: "btn big", type: "button", text: "Pick up where you left off", "data-primary": true, onclick: function () { L.start(r, { resume: true }); } }));
+      actions.appendChild(el("button", { class: "btn quiet", type: "button", text: "Start a new session", onclick: function () { L.start(r, {}); } }));
+    } else {
+      actions.appendChild(el("button", { class: "btn big", type: "button", text: "Start today's reading", "data-primary": true, onclick: function () { L.start(r, {}); } }));
+      actions.appendChild(el("span", { class: "muted", text: "About " + mins + " minutes" }));
+    }
+    const memory = [], focus = r.placed ? E.focus(r) : null;
+    if (r.last && r.last.title) memory.push("Last time: " + r.last.title + ".");
+    if (focus) memory.push("Next lesson: " + (focus.type === "pattern" ? E.patternName[focus.pattern] : focus.type === "pause" ? "stopping at periods" : focus.type === "comp" ? E.compName[focus.kind] : "smooth reading") + ".");
+    if (tricky) memory.push(tricky + " tricky word" + (tricky > 1 ? "s" : "") + " on the practice list.");
+    if (r.fixed) memory.push(r.fixed + " tricky word" + (r.fixed > 1 ? "s" : "") + " mastered.");
+    if (r.next && r.next.level === r.level && r.next.title) memory.push("A new story is waiting: " + r.next.title + ".");
+    const streak = E.streak(r);
+    const free = r.placed && !E.needsEval(r) && lvl.kind !== "pre" ? el("section", { class: "card freeread" }, [
+      el("div", { class: "pic", text: "✏️" }),
+      el("div", { style: "flex:1;min-width:220px" }, [el("h3", { text: "Free read" }), el("p", { text: "Pick who the story is about and where it happens. Pip writes it at your level, then you read it." }),
+        Gen.ok() ? null : el("p", { class: "muted small", text: "Grown-ups: " + (Gen.blocker() || "new stories are not available right now.") })]),
+      el("button", { class: "btn green", type: "button", text: "Make my own story", disabled: !Gen.ok(), onclick: function () { L.freeRead(r); } }),
+    ]) : null;
+    mount(el("div", { class: "wrap" }, [
+      el("div", { class: "row" }, [el("span", { style: "font-size:3.4rem;line-height:1", text: r.avatar }), el("h1", { text: r.name + "'s trail" }), el("span", { class: "stars", text: "⭐ " + r.stars }),
+        streak >= 2 ? el("span", { class: "chip streak", text: "🔥 " + streak + " days in a row" }) : null]),
+      trail(r),
+      el("section", { class: "card", style: "display:grid;gap:14px" }, [
+        el("div", {}, [el("p", { class: "muted", text: t.name }), el("h2", { text: lvl.name }), el("p", { text: lvl.sub })]),
+        memory.length ? el("p", { text: memory.join(" ") }) : null,
+        actions,
+      ]),
+      r.placed && !needsEval ? L.planCard(r) : null,
+      free,
+      r.placed && !needsEval ? proficiencyCard(r) : null,
+      el("section", { class: "card", style: "display:grid;gap:10px" }, [
+        el("h3", { text: "Sticker book" }), stickerRow(r),
+        el("p", { class: "muted small", text: "One new sticker for every session where you read the whole story." }),
+      ]),
+    ]));
+  };
+
+  /* ---------- Add or edit a reader ---------- */
+  app.showReaderForm = function (existing) {
+    screen = "form";
+    setBar([]);
+    const st = { avatar: existing ? existing.avatar : C.avatars[S.readers.length % C.avatars.length], interests: existing ? existing.interests.slice() : [], touched: false };
+    const name = el("input", { type: "text", id: "f-name", maxlength: "20", autocomplete: "off", value: existing ? existing.name : "", placeholder: "First name" });
+    const age = el("select", { id: "f-age" }, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(function (a) { return option(a, a === 14 ? "14 or older" : String(a), (existing ? existing.age : 6) === a); }));
+    const faces = el("div", { class: "picks", role: "group", "aria-label": "Picture" }, C.avatars.map(function (a) {
+      const b = el("button", { class: "pick face", type: "button", text: a, "aria-pressed": String(a === st.avatar) });
+      b.addEventListener("click", function () { st.avatar = a; Array.prototype.forEach.call(faces.children, function (x) { x.setAttribute("aria-pressed", String(x === b)); }); });
+      return b;
+    }));
+    const likes = el("div", { class: "picks", role: "group", "aria-label": "Interests" }, C.interests.map(function (t) {
+      const b = el("button", { class: "pick", type: "button", text: t, "aria-pressed": String(st.interests.indexOf(t) >= 0) });
+      b.addEventListener("click", function () {
+        const k = st.interests.indexOf(t);
+        if (k >= 0) st.interests.splice(k, 1); else st.interests.push(t);
+        b.setAttribute("aria-pressed", String(k < 0));
+      });
+      return b;
+    }));
+    const level = el("select", { id: "f-level" }, C.levels.map(function (_, i) { return option(i, levelLabel(i), i === 1); }));
+    const radios = {};
+    function radio(value, title, sub) {
+      radios[value] = el("input", { type: "radio", name: "start", id: "f-start-" + value, value: value });
+      radios[value].addEventListener("change", function () { st.touched = true; level.hidden = !radios.pick.checked; });
+      return el("label", { class: "radio", for: "f-start-" + value }, [radios[value], el("span", {}, [el("strong", { text: title }), el("br"), el("span", { class: "muted small", text: sub })])]);
+    }
+    const startBox = el("div", { class: "field" }, [
+      el("span", { class: "label", text: "Where should the trail start?" }),
+      radio("check", "Evaluate first, then build the plan", "Recommended for every age. Letters, sound skills and word reading: about four minutes for a young child, two for an older one."),
+      radio("begin", "Start at the beginning", "Sounds and letters. Best for a child who is not reading yet."),
+      radio("pick", "I will choose", "Pick a stop yourself. You can change it later."),
+      level,
+    ]);
+    level.hidden = true;
+    function defaults() { if (st.touched) return; radios.check.checked = true; }
+    age.addEventListener("change", defaults);
+    defaults();
+    const err = el("p", { style: "color:var(--bad)", role: "alert" });
+    function save() {
+      const nm = name.value.trim();
+      if (!nm) { err.textContent = "Type a first name to continue."; name.focus(); return; }
+      const a = parseInt(age.value, 10);
+      if (existing) {
+        existing.name = nm; existing.age = a; existing.avatar = st.avatar; existing.interests = st.interests;
+        P.saveReader(existing);
+        app.showGrown();
+        return;
+      }
+      const r = E.newReader({ name: nm, age: a, avatar: st.avatar, interests: st.interests });
+      if (radios.pick.checked) { r.level = parseInt(level.value, 10); r.placed = true; r.eval = { at: Date.now(), skipped: true }; }
+      else if (radios.begin.checked) { r.level = a <= 4 ? 0 : 1; r.placed = true; r.eval = { at: Date.now(), skipped: true }; }
+      else { r.level = 1; r.placed = false; }
+      P.addReader(r);
+      app.showReader(r);
+    }
+    mount(el("div", { class: "wrap", style: "max-width:680px" }, [
+      el("section", { class: "card form" }, [
+        el("h1", { text: existing ? "Edit reader" : "Add a reader" }),
+        el("div", { class: "field" }, [el("label", { for: "f-name", text: "First name" }), name]),
+        el("div", { class: "field" }, [el("label", { for: "f-age", text: "Age" }), age, el("span", { class: "muted small", text: "Age sets how long a session lasts and how the app talks. Reading level is set separately." })]),
+        el("div", { class: "field" }, [el("span", { class: "label", text: "Picture" }), faces]),
+        el("div", { class: "field" }, [el("span", { class: "label", text: "Likes (used to pick story topics)" }), likes]),
+        existing ? null : startBox,
+        err,
+        el("div", { class: "row" }, [
+          el("button", { class: "btn", type: "button", text: existing ? "Save" : "Add reader", onclick: save }),
+          el("button", { class: "ghost", type: "button", text: "Cancel", onclick: existing ? app.showGrown : app.showHome }),
+        ]),
+      ]),
+    ]));
+    name.focus();
+  };
+
+  /* ---------- Grown-ups ---------- */
+  /* A question a young child cannot answer. A pass lasts a minute and a half, so a grown-up is not
+     asked twice in a row, but a child cannot ride on it later. */
+  app.gate = function (then) {
+    if (Date.now() - gateAt < 90000) { gateAt = Date.now(); return then(); }
+    const a = 6 + Math.floor(Math.random() * 4), b = 6 + Math.floor(Math.random() * 4);
+    const input = el("input", { type: "number", id: "gate-answer", inputmode: "numeric", autocomplete: "off" });
+    const err = el("p", { style: "color:var(--bad)", role: "alert" });
+    function go() { if (parseInt(input.value, 10) === a * b) { gateAt = Date.now(); app.closeModal(); then(); } else { err.textContent = "That is not it. Try again."; input.value = ""; input.focus(); } }
+    input.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); });
+    app.modal([
+      el("h2", { text: "Grown-ups only" }), el("label", { for: "gate-answer", text: "What is " + a + " × " + b + "?" }), input, err,
+      el("div", { class: "row" }, [el("button", { class: "btn", type: "button", text: "Open", onclick: go }), el("button", { class: "ghost", type: "button", text: "Cancel", onclick: app.closeModal })]),
+    ]);
+    input.focus();
+  };
+  function pct(x) { return x == null ? "–" : x + "%"; }
+  const STORY_CODES = { ok: "worked", not_granted: "was not allowed (permission declined)", rate_limited: "hit the usage limit", too_short: "came back too short and was thrown away", off_word_list: "used words the reader has not learned yet and was thrown away", bad_length: "came back the wrong length and was thrown away", error: "failed" };
+  function storyNote(r) {
+    if (!r.diag || !r.diag.story) return [];
+    return ["Last try at writing something new for " + r.name + " (" + day(r.diag.at) + "): it " + (STORY_CODES[r.diag.story] || "failed (" + r.diag.story + ")") + "."];
+  }
+  function readerCard(r) {
+    const lvl = C.levels[r.level];
+    const levelSel = el("select", { id: "g-level-" + r.id }, C.levels.map(function (_, i) { return option(i, levelLabel(i), i === r.level); }));
+    levelSel.addEventListener("change", function () { E.setLevel(r, parseInt(levelSel.value, 10)); r.placed = true; if (!r.eval) r.eval = { at: Date.now(), skipped: true }; P.saveReader(r); app.showGrown(); });
+    const auto = C.minutesForAge(r.age || 7);
+    const minSel = el("select", { id: "g-min-" + r.id }, [option("", "Automatic for age " + r.age + " (" + auto + " min)", !r.minutes)].concat([5, 8, 10, 12, 15, 20, 25, 30].map(function (m) { return option(m, m + " minutes", r.minutes === m); })));
+    minSel.addEventListener("change", function () { r.minutes = minSel.value ? parseInt(minSel.value, 10) : null; P.saveReader(r); });
+    const sp = r.speed || 0;
+    const rateSel = el("select", { id: "g-rate-" + r.id }, [option("-2", "Slowest", sp === -2), option("-1", "Slower", sp === -1), option("0", "Usual for age " + r.age, sp === 0), option("1", "Faster", sp === 1), option("2", "Fastest", sp === 2)]);
+    rateSel.addEventListener("change", function () {
+      r.speed = parseInt(rateSel.value, 10) || 0; r.rate = null; P.saveReader(r);
+      const was = S.reader; S.reader = r;
+      Voice.say("This is how fast I will talk to " + r.name + ". I stop after each sentence. Then I go on.").then(function () { if (S.reader === r && screen === "grown") S.reader = was; });
+    });
+    const micBox = el("input", { type: "checkbox", id: "g-mic-" + r.id, checked: !r.noMic });
+    micBox.addEventListener("change", function () { r.noMic = !micBox.checked; P.saveReader(r); });
+    const rows = r.sessions.slice(0, 8).map(function (s) {
+      return el("tr", { class: s.valid === false ? "void" : "" }, [el("td", { text: day(s.d) + (s.valid === false ? " *" : "") }), el("td", { text: String(s.min) }), el("td", { text: String(s.lvl + 1) }), el("td", { text: pct(s.w) }), el("td", { text: pct(s.r) }), el("td", { text: s.wcpm == null ? "–" : String(s.wcpm) }), el("td", { text: pct(s.q) }), el("td", { text: s.missed && s.missed.length ? s.missed.join(", ") : "–" })]);
+    });
+    const words = Object.keys(r.words).sort(function (a, b) { return r.words[b].miss - r.words[a].miss; }).slice(0, 30);
+    const pats = Object.keys(r.patterns).filter(function (p) { return r.patterns[p][0] >= 4; }).sort(function (a, b) { return E.patternUnit[a] - E.patternUnit[b]; });
+    return el("section", { class: "card" }, [
+      el("div", { class: "row" }, [el("span", { style: "font-size:2.4rem;line-height:1", text: r.avatar }), el("h2", { text: r.name }), el("span", { class: "muted", text: "Age " + r.age + " · Stop " + (r.level + 1) + " of " + C.levels.length + ": " + lvl.name + " (" + lvl.band + ")" })]),
+      el("ul", { class: "plain" }, E.insights(r).concat(storyNote(r)).map(function (t) { return el("li", { text: t }); })),
+      L.planCard(r),
+      el("div", { class: "grid2" }, [
+        el("div", { class: "field" }, [el("label", { for: "g-level-" + r.id, text: "Stop on the trail" }), levelSel]),
+        el("div", { class: "field" }, [el("label", { for: "g-min-" + r.id, text: "Session length" }), minSel]),
+        el("div", { class: "field" }, [el("label", { for: "g-rate-" + r.id, text: "Voice speed" }), rateSel]),
+        el("div", { class: "field" }, [el("span", { class: "label", text: "Listening" }), el("label", { class: "radio", for: "g-mic-" + r.id }, [micBox, el("span", { text: "Use the microphone for this reader" })])]),
+      ]),
+      rows.length ? el("div", { class: "tablebox" }, [el("table", {}, [
+        el("thead", {}, [el("tr", {}, ["Date", "Minutes", "Stop", "Word cards", "Read aloud", "Pace (wcpm)", "Questions", "Missed words"].map(function (h) { return el("th", { text: h, scope: "col" }); }))]),
+        el("tbody", {}, rows),
+      ]), r.sessions.slice(0, 8).some(function (x) { return x.valid === false; }) ? el("p", { class: "muted small", text: "* The story was not read through, so this session does not count toward finishing the trail." }) : null]) : null,
+      words.length ? el("div", {}, [el("h3", { text: "Practice list" }), el("div", { class: "status", style: "margin-top:8px" }, words.map(function (w) { return el("span", { class: "chip miss", text: w, title: "Missed " + r.words[w].miss + " time(s)" }); }))]) : null,
+      pats.length ? el("div", {}, [el("h3", { text: "Accuracy by spelling pattern" }), el("div", { class: "bars", style: "margin-top:8px" }, pats.map(function (p) {
+        const s = r.patterns[p], v = Math.round(100 * s[1] / s[0]);
+        return el("div", { class: "bar" }, [el("span", { text: E.patternName[p] }), el("div", { class: "track" }, [el("div", { class: "fill" + (v < 85 ? " low" : v < 95 ? " mid" : ""), style: "width:" + v + "%" })]), el("span", { text: v + "%" })]);
+      }))]) : null,
+      el("div", { class: "row" }, [
+        el("button", { class: "btn quiet", type: "button", text: "Edit name, age, interests", onclick: function () { app.showReaderForm(r); } }),
+        el("button", { class: "btn quiet", type: "button", text: "Run the evaluation again", onclick: function () { r.eval = null; r.placed = false; P.saveReader(r); app.showReader(r); } }),
+        el("button", { class: "ghost", type: "button", text: "Remove reader", onclick: function () {
+          app.modal([el("h2", { text: "Remove " + r.name + "?" }), el("p", { text: "This deletes " + r.name + "'s progress. It cannot be undone." }),
+            el("div", { class: "row" }, [el("button", { class: "btn quiet", type: "button", text: "Keep", onclick: app.closeModal }), el("button", { class: "btn", type: "button", text: "Remove", onclick: function () { P.removeReader(r); app.closeModal(); app.showGrown(); } })])]);
+        } }),
+      ]),
+    ]);
+  }
+  function checksCard() {
+    let status = statusRow();
+    const refresh = function () { const fresh = statusRow(); status.replaceWith(fresh); status = fresh; };
+
+    /* 1. The two models */
+    const redo = el("button", { class: "btn quiet small", type: "button", text: S.settings.setup ? "Load again" : "Download now" });
+    redo.addEventListener("click", function () { P.downloadModels(true); });
+
+    /* 2. Microphone: say a sentence and see each word as it was judged */
+    const heard = el("div", { class: "heardrow" }, [el("span", { class: "muted small", text: "Press the button, then read: the cat sat on the mat." })]);
+    const micBtn = el("button", { class: "btn quiet", type: "button", text: "Test the microphone" });
+    micBtn.addEventListener("click", async function () {
+      if (S.models.ears !== "ready") { heard.textContent = "Set up the listening first (step 1)."; return; }
+      micBtn.disabled = true; heard.textContent = "Starting.";
+      const words = ["the", "cat", "sat", "on", "the", "mat"];
+      Mic.expect(words, "read");
+      const draw = function () {
+        heard.textContent = "";
+        const got = Mic.log.slice(-12).filter(function (x) { return x.info; });
+        if (!got.length) { heard.appendChild(el("span", { class: "muted small", text: "Listening… read: the cat sat on the mat." })); return; }
+        got.forEach(function (x) { heard.appendChild(el("span", { class: "chip " + (x.info.ok ? "on" : "off"), title: "heard " + x.info.heard, text: x.info.ok ? x.info.word : x.info.word + " → " + x.info.heard })); });
+      };
+      const off = Mic.on(draw);
+      const ok = await Mic.start();
+      if (!ok) { off(); micBtn.disabled = false; heard.textContent = Mic.lastError === "not_granted" ? "The microphone was not allowed. Click the icon at the left of the address bar, allow the microphone, then reload." : "The microphone did not start (" + Mic.lastError + ")."; return; }
+      draw();
+      setTimeout(async function () { await Mic.stop(); off(); micBtn.disabled = false; draw(); }, 9000);
+    });
+
+    /* 3. Listening self-test: Pip says right and wrong versions of hard words; the listening must
+       accept the right ones and catch the wrong ones. */
+    const testOut = el("div");
+    const testBtn = el("button", { class: "btn quiet", type: "button", text: "Run the listening self-test" });
+    const last = S.settings.selfTest;
+    const testNote = el("span", { class: "muted small", text: last ? "Last run " + day(last.at) + ": " + last.passed + " of " + last.of + " correct." : "Takes about a minute. Pip talks; you do not need to." });
+    testBtn.addEventListener("click", async function () {
+      testBtn.disabled = true; testOut.textContent = ""; testNote.textContent = "Getting the voice and listening ready…";
+      const table = el("table", { class: "results" }, [el("tr", {}, ["Word", "Pip said", "Should be", "Marked", "Heard as", ""].map(function (h) { return el("th", { text: h }); }))]);
+      testOut.appendChild(table);
+      const res = await P.selfTest(function (row, n, of) {
+        testNote.textContent = "Testing " + n + " of " + of + "…";
+        table.appendChild(el("tr", { class: row.pass ? "pass" : "fail" }, [row.word, row.expect ? "right" : "wrong", row.expect ? "accepted" : "caught", row.ok ? "accepted" : "caught", row.heard || "–", row.pass ? "✓" : "✗"].map(function (t) { return el("td", { text: t }); })));
+      });
+      testBtn.disabled = false;
+      testNote.textContent = res.error ? res.error : res.passed + " of " + res.of + " correct" + (res.rtf ? ". Listening speed: " + (Math.round(1 / res.rtf * 10) / 10) + "× real time" + (res.threads > 1 ? " on " + res.threads + " threads" : "") : "") + ".";
+    });
+
+    /* 4. How strict the listening is */
+    const strictSel = el("select", { id: "g-strict" }, [option("gentle", "Gentle: only clear mistakes", S.settings.strict === "gentle"), option("standard", "Standard (recommended)", S.settings.strict === "standard" || !S.settings.strict), option("strict", "Strict: every sound must be right", S.settings.strict === "strict")]);
+    strictSel.addEventListener("change", function () { S.settings.strict = strictSel.value; P.saveSettings(); });
+    const youngBox = el("input", { type: "checkbox", id: "g-young", checked: S.settings.young !== false });
+    youngBox.addEventListener("change", function () { S.settings.young = youngBox.checked; P.saveSettings(); });
+
+    /* 5. The voice */
+    const voiceNote = el("span", { class: "muted small" });
+    function testVoice() {
+      voiceNote.textContent = Voice.ready() ? "Playing." : "Loading the voice first…";
+      Voice.say("Hi! I am Pip. I will be your reading guide. Let's read the word cat. C, a, t. Cat.").then(function () { voiceNote.textContent = Voice.ready() ? "If you heard Pip, the voice works." : "That was the browser's own voice. Pip's voice is not set up yet."; });
+    }
+    const VOICES = [["af_heart", "Heart (warm)"], ["af_bella", "Bella (bright)"], ["af_nicole", "Nicole (soft)"], ["am_michael", "Michael (calm)"], ["bf_emma", "Emma (British)"]];
+    const voiceSel = el("select", { id: "g-voice" }, VOICES.map(function (v) { return option(v[0], v[1], S.settings.voice === v[0]); }));
+    voiceSel.addEventListener("change", function () { S.settings.voice = voiceSel.value; P.saveSettings(); testVoice(); });
+    const gapBox = el("input", { type: "checkbox", id: "g-gaps", checked: S.settings.gaps !== false });
+    gapBox.addEventListener("change", function () { S.settings.gaps = gapBox.checked; P.saveSettings(); });
+    const fixWord = el("input", { type: "text", id: "g-fixw", placeholder: "the word, as written", autocomplete: "off" });
+    const fixSay = el("input", { type: "text", id: "g-fixs", placeholder: "spell it the way it should sound", autocomplete: "off" });
+    const fixList = el("div", { class: "status" }), fixNote = el("span", { class: "muted small" });
+    function drawFixes() {
+      fixList.textContent = "";
+      const mine = S.settings.sayAs || {};
+      Object.keys(mine).forEach(function (w) {
+        fixList.appendChild(el("button", { class: "chip", type: "button", title: "Remove this fix", text: w + " → " + mine[w] + "  ×", onclick: function () { delete S.settings.sayAs[w]; P.saveSettings(); drawFixes(); } }));
+      });
+    }
+    function tryFix(save) {
+      const w = fixWord.value.trim().toLowerCase().replace(/[^a-z']/g, ""), to = fixSay.value.trim().toLowerCase().replace(/[^a-z' -]/g, "");
+      if (!w) { fixNote.textContent = "Type the word first."; return; }
+      if (save && !to) { fixNote.textContent = "Type how it should sound, then press Hear it to check."; return; }
+      if (save) { S.settings.sayAs = S.settings.sayAs || {}; S.settings.sayAs[w] = to; P.saveSettings(); drawFixes(); fixNote.textContent = "Saved. The screen still shows \"" + w + "\"; only the voice changes."; fixWord.value = ""; fixSay.value = ""; return; }
+      const was = (S.settings.sayAs || {})[w];
+      S.settings.sayAs = S.settings.sayAs || {};
+      if (to) S.settings.sayAs[w] = to; else delete S.settings.sayAs[w];
+      fixNote.textContent = to ? "Playing it your way." : "Playing it the way the voice says it now.";
+      Voice.say("The fox said " + w + " to the bird. " + w.charAt(0).toUpperCase() + w.slice(1) + ".").then(function () { if (was) S.settings.sayAs[w] = was; else delete S.settings.sayAs[w]; });
+    }
+    drawFixes();
+
+    /* 6. New stories with a Claude API key (optional) */
+    const keyIn = el("input", { type: "password", id: "g-key", placeholder: S.settings.apiKey ? "Key saved on this device" : "sk-ant-…", autocomplete: "off" });
+    const keyNote = el("span", { class: "muted small", text: Gen.ok() ? "On. Stories are written around each reader's practice words." : "Optional. Without a key, the built-in stories are used." });
+    const keySave = el("button", { class: "btn quiet small", type: "button", text: "Save and test" });
+    keySave.addEventListener("click", async function () {
+      const v = keyIn.value.trim();
+      if (v) S.settings.apiKey = v;
+      if (!S.settings.apiKey) { keyNote.textContent = "Paste a key first."; return; }
+      S.settings.fresh = true; P.saveSettings(); keyIn.value = ""; keyIn.placeholder = "Key saved on this device";
+      keyNote.textContent = "Checking…";
+      const ok = await Gen.ping();
+      keyNote.textContent = ok ? "Working. New stories and free read are on." : "That key did not work: " + (Gen.blocker() || "check it and try again.");
+      refresh();
+    });
+    const keyDrop = el("button", { class: "btn quiet small", type: "button", text: "Remove key" });
+    keyDrop.addEventListener("click", function () { S.settings.apiKey = ""; S.settings.freshOk = false; P.saveSettings(); keyIn.placeholder = "sk-ant-…"; keyNote.textContent = "Removed. Built-in stories are used."; refresh(); });
+
+    /* 7. Backup */
+    const backBtn = el("button", { class: "btn quiet small", type: "button", text: "Download a backup" });
+    backBtn.addEventListener("click", function () {
+      const blob = new Blob([P.backup()], { type: "application/json" }), url = URL.createObjectURL(blob);
+      const a = el("a", { href: url, download: "story-trail-backup-" + new Date().toISOString().slice(0, 10) + ".json" });
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+    });
+    const restoreIn = el("input", { type: "file", id: "g-restore", accept: ".json,application/json" });
+    const restoreNote = el("span", { class: "muted small" });
+    restoreIn.addEventListener("change", function () {
+      const f = restoreIn.files && restoreIn.files[0];
+      if (!f) return;
+      f.text().then(function (t) {
+        try { const n = P.restore(t); restoreNote.textContent = "Restored: " + n.added + " added, " + n.updated + " updated."; setTimeout(app.showGrown, 900); }
+        catch (e) { restoreNote.textContent = e.message || "That file could not be read."; }
+      });
+    });
+
+    return el("section", { class: "card" }, [
+      el("h2", { text: "Setup and settings" }),
+      status,
+      el("div", { class: "grid2" }, [
+        el("div", { class: "field" }, [el("span", { class: "label", text: "1. Pip's voice and the listening" }), modelBars(), el("div", { class: "row" }, [redo]),
+          el("span", { class: "muted small", text: "Both run on this computer. A child's voice is never sent anywhere." })]),
+        el("div", { class: "field" }, [el("span", { class: "label", text: "2. Microphone" }), micBtn, heard]),
+        el("div", { class: "field wide" }, [el("span", { class: "label", text: "3. Listening self-test" }), el("div", { class: "row" }, [testBtn, testNote]), testOut]),
+        el("div", { class: "field" }, [el("label", { class: "label", for: "g-strict", text: "4. How strict the listening is" }), strictSel,
+          el("label", { class: "radio", for: "g-young" }, [youngBox, el("span", { text: "Allow young-child speech (w for r, f for th) for readers 7 and under" })]),
+          el("span", { class: "muted small", text: "Standard catches made-up words like shaddy for shady, while accepting normal accents." })]),
+        el("div", { class: "field" }, [el("label", { class: "label", for: "g-voice", text: "5. Pip's voice" }), voiceSel, el("button", { class: "btn quiet small", type: "button", text: "Hear it", onclick: testVoice }), voiceNote,
+          el("label", { class: "radio", for: "g-gaps" }, [gapBox, el("span", { text: "Stop after each sentence (young readers)" })]),
+          el("span", { class: "muted small", text: "Speed is set for each reader in their card above." })]),
+        el("div", { class: "field" }, [el("span", { class: "label", text: "Fix a word Pip says wrong" }), fixWord, fixSay,
+          el("div", { class: "row" }, [el("button", { class: "btn quiet small", type: "button", text: "Hear it", onclick: function () { tryFix(false); } }), el("button", { class: "btn quiet small", type: "button", text: "Save the fix", onclick: function () { tryFix(true); } })]),
+          fixNote, fixList]),
+        el("div", { class: "field" }, [el("label", { class: "label", for: "g-key", text: "6. New stories (optional)" }), keyIn, el("div", { class: "row" }, [keySave, keyDrop]), keyNote,
+          el("span", { class: "muted small", text: "Uses your own Claude API key. The key stays on this device. Story requests include age, interests and practice words, never names or voices." })]),
+        el("div", { class: "field" }, [el("span", { class: "label", text: "7. Backup" }), backBtn, el("label", { class: "muted small", for: "g-restore", text: "Restore from a backup file" }), restoreIn, restoreNote,
+          el("span", { class: "muted small", text: "Progress lives in this browser. Keep a backup, and use it to move readers to another computer." })]),
+      ]),
+    ]);
+  }
+  function link(href, text) { return el("a", { href: href, target: "_blank", rel: "noopener", text: text }); }
+  function methodCard() {
+    const item = function (title, body, src) { return el("li", {}, [el("strong", { text: title + " " }), body + " ", src]); };
+    return el("section", { class: "card" }, [
+      el("h2", { text: "How Story Trail teaches" }),
+      el("ul", { class: "plain" }, [
+        item("Five strands, taught on purpose.", "Sound awareness, phonics, fluency, vocabulary and comprehension each get direct practice, which is the approach the National Reading Panel found works best.", link("https://www.nichd.nih.gov/research/supported/nrp", "National Reading Panel")),
+        item("Sounds and spellings in a fixed order.", "The Kindergarten, Grade 1 and Grade 2 trails move from single letters to blends, magic e, vowel teams and long words. Each stop has the child sound out words, build them with letter tiles, and read them in sentences, following the federal practice guide for kindergarten to grade 3.", link("https://ies.ed.gov/ncee/wwc/PracticeGuide/21", "IES foundational skills guide")),
+        item("Heart words, not flash-card memorizing.", "Common irregular words are taught by matching the letters to sounds and marking the one part that breaks the rules, which is how words stick in memory.", link("https://www.readingrockets.org/reading-101/reading-and-writing-basics/sight-words-and-orthographic-mapping", "Orthographic mapping")),
+        item("Reading out loud with feedback, then again.", "Every session has the child read connected text aloud. Missed words get an instant mini-lesson and come back in later sessions. Pace is compared with published norms for the grade.", link("https://www.readingrockets.org/article/fluency-norms-chart-2017-update", "Hasbrouck and Tindal fluency norms")),
+        item("Older readers: long words, word parts, meaning.", "From grade 3 the focus shifts to breaking long words into syllables, prefixes, suffixes and roots, building word knowledge, and answering detail, inference, vocabulary and main-idea questions.", link("https://ies.ed.gov/ncee/wwc/PracticeGuide/29", "IES grades 4 to 9 guide")),
+        item("Short and often.", "Sessions run 5 to 20 minutes by age. Research on five-to-ten-minute tutoring bursts for young children showed real gains.", link("https://ed.stanford.edu/news/short-bursts-tutoring-improves-young-readers-skills-only-minutes-day-stanford-study-finds", "Stanford short-burst tutoring study")),
+      ]),
+      el("h3", { text: "How a lesson runs" }),
+      el("ul", { class: "plain" }, [
+        el("li", { text: "It starts with an evaluation: letters, sound skills, then word reading. Each reader's game plan is built from it and changes after every session." }),
+        el("li", { text: "I do, we do, you do. Every new skill is taught first: a reading rule gets several screens with worked examples, Pip sounds the words out syllable by syllable, the reader picks the word they hear, then reads words and a sentence that use the rule." }),
+        el("li", { text: "Minimal pairs. When the listening hears a reader swap two sounds (shady read as shaddy), the next lesson teaches those two sounds side by side with words that differ only by them." }),
+        el("li", { text: "Spaced review. Missed words come back in later sessions until they stick, and rules are reviewed every few lessons." }),
+        el("li", { text: "Decodable text, then repeated reading. Beginners read sentences made only of what they have been taught; older readers reread for smoothness." }),
+        el("li", { text: "The voice slows down for young readers, stops after each sentence, and reads answer choices one at a time." }),
+      ]),
+      el("h3", { text: "How it listens" }),
+      el("ul", { class: "plain" }, [
+        el("li", { text: "It listens to the sounds, not for a dictionary word. Shaddy for shady, jugger for jogger, fair for far, or nandy for Nadia is marked wrong, and the review shows what was heard." }),
+        el("li", { text: "It follows along. If a reader goes back to fix a word, the highlight goes back with them and the fix counts." }),
+        el("li", { text: "Pause stops the listening during story reading, so talk in the room is not judged. The listening also pauses itself while Pip is talking." }),
+        el("li", { text: "Nothing is sent anywhere: the listening and Pip's voice run on this computer." }),
+        el("li", { text: "If a word is marked wrong that was read right, use \"Grown-up: change what was marked\" on the results screen, or set the listening to Gentle above." }),
+      ]),
+    ]);
+  }
+  app.showGrown = function () {
+    if (S.run) return;
+    if (Date.now() - gateAt >= 90000 && screen !== "grown" && screen !== "form") return app.gate(app.showGrown);
+    gateAt = Date.now();
+    screen = "grown"; S.reader = null;
+    document.body.dataset.age = "older";
+    app.setScene("meadow");
+    P.Coach.hide();
+    setBar([el("button", { class: "btn quiet", type: "button", text: "Done", onclick: app.showHome })]);
+    mount(el("div", { class: "wrap grown" }, [el("h1", { text: "Grown-ups" })]
+      .concat(S.readers.length ? S.readers.map(readerCard) : [el("section", { class: "card" }, [el("p", { text: "No readers yet." }), el("button", { class: "btn", type: "button", text: "Add a reader", onclick: function () { app.showReaderForm(null); } })])])
+      .concat([checksCard(), methodCard()])));
+  };
+
+  /* ---------- Boot ---------- */
+  document.addEventListener("pointerdown", function () { Sfx.wake(); }, { passive: true });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !$("overlay").hidden) { e.preventDefault(); app.closeModal(); return; }
+    if (e.code !== "Space" || e.repeat) return;
+    const t = document.activeElement, tag = t && t.tagName;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || tag === "BUTTON" || tag === "A") return;
+    if (!$("overlay").hidden) return;
+    const b = document.querySelector("#stage [data-primary]:not([disabled])");
+    if (b) { e.preventDefault(); b.click(); }
+  });
+  $("homeBtn").addEventListener("click", function () { if (S.run) L.askStop(); else app.showHome(); });
+  $("coachAgain").addEventListener("click", function () { if (Voice.last) Voice.say(Voice.last, { quiet: Voice.lastQuiet }); });
+  S.onChange = function () { if (screen === "home" && !S.run) app.showHome(); };
+  P.loadLocal();
+  app.showHome();
+  P.init();
+})();

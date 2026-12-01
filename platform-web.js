@@ -1,0 +1,859 @@
+/* Story Trail, standalone: storage, Pip's voice, listening, sounds and story writing.
+   Everything runs on this device. The voice and the listening are two small models that download
+   once (about 450 MB together) and are then kept by the browser. A child's audio never leaves the
+   device; progress is saved in this browser, with a backup file a grown-up can keep. */
+(function () {
+  "use strict";
+  const RR = window.RR, C = RR.CURR, E = RR.engine, K = window.EarsCore;
+  const P = (RR.platform = {});
+  RR.STANDALONE = true;
+
+  P.el = function (tag, props, kids) {
+    const n = document.createElement(tag);
+    if (props) Object.keys(props).forEach(function (k) {
+      const v = props[k];
+      if (v === null || v === undefined || v === false) return;
+      if (k === "class") n.className = v;
+      else if (k === "text") n.textContent = v;
+      else if (k === "html") n.innerHTML = v;
+      else if (k.slice(0, 2) === "on" && typeof v === "function") n.addEventListener(k.slice(2), v);
+      else if (v === true) n.setAttribute(k, "");
+      else n.setAttribute(k, v);
+    });
+    (Array.isArray(kids) ? kids : kids != null ? [kids] : []).forEach(function (c) {
+      if (c === null || c === undefined || c === false) return;
+      n.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+    });
+    return n;
+  };
+  P.pause = function (ms) { return new Promise(function (res) { setTimeout(res, ms); }); };
+
+  /* ---------- State ---------- */
+  const S = (P.S = {
+    caps: { tts: null, mic: null, sample: null },
+    capsReady: false,
+    flags: { ttsOff: false, micOff: false, sampleOff: false, ttsCool: 0, sampleCool: 0 },
+    readers: [], deleted: [],
+    settings: { voice: "af_heart", fresh: true, gaps: true, strict: "standard", young: true, sayAs: {}, apiKey: "", checks: {}, setup: false },
+    models: { voice: "idle", ears: "idle", voiceP: 0, earsP: 0, voiceErr: "", earsErr: "", rtf: null, device: "" },
+    reader: null, run: null, save: "local",
+    onChange: null,
+  });
+  function changed() { if (S.onChange) { try { S.onChange(); } catch (e) { console.error(e); } } }
+  P.changed = changed;
+  /* Download progress goes to whatever is showing it; a model becoming ready also redraws the page.
+     Once both are in, the browser keeps them and later visits load them straight away. */
+  function modelsMoved(done) {
+    if (S.models.voice === "ready" && S.models.ears === "ready" && !S.settings.setup) { S.settings.setup = true; P.saveSettings(); }
+    if (S.onModels) { try { S.onModels(); } catch (e) { console.error(e); } }
+    if (done) changed();
+  }
+
+  /* ---------- Saved progress: this browser, plus a backup file ---------- */
+  const LS = "storytrail.web.v1";
+  P.loadLocal = function () {
+    try {
+      const j = JSON.parse(localStorage.getItem(LS) || "null");
+      if (j) { S.readers = (j.readers || []).map(E.migrate); S.deleted = j.deleted || []; Object.assign(S.settings, j.settings || {}); }
+    } catch (e) { /* storage can be missing; the app still works */ }
+  };
+  function saveLocal() {
+    try { localStorage.setItem(LS, JSON.stringify({ readers: S.readers, settings: S.settings, deleted: S.deleted })); S.save = "local"; }
+    catch (e) { S.save = "unsaved"; }
+  }
+  P.saveReader = function (r) { r.updatedAt = Date.now(); saveLocal(); };
+  P.saveSettings = function () { saveLocal(); };
+  P.addReader = function (r) { S.readers.push(r); P.saveReader(r); };
+  P.removeReader = function (r) { S.readers = S.readers.filter(function (x) { return x.id !== r.id; }); S.deleted.push(r.id); saveLocal(); };
+  /* A backup a grown-up can download and restore on this or another device. The story key stays out. */
+  P.backup = function () {
+    const settings = Object.assign({}, S.settings); delete settings.apiKey;
+    return JSON.stringify({ app: "story-trail", v: 1, exported: new Date().toISOString(), readers: S.readers, settings: settings }, null, 1);
+  };
+  P.restore = function (text) {
+    const j = JSON.parse(text);
+    if (!j || !Array.isArray(j.readers)) throw new Error("This is not a Story Trail backup file.");
+    let added = 0, updated = 0;
+    j.readers.forEach(function (raw) {
+      if (!raw || !raw.id || !raw.name) return;
+      const r = E.migrate(JSON.parse(JSON.stringify(raw)));
+      const i = S.readers.findIndex(function (x) { return x.id === r.id; });
+      if (i < 0) { S.readers.push(r); added++; }
+      else if ((r.updatedAt || 0) >= (S.readers[i].updatedAt || 0)) { S.readers[i] = r; updated++; }
+    });
+    S.deleted = S.deleted.filter(function (id) { return !j.readers.some(function (r) { return r && r.id === id; }); });
+    if (j.settings) ["voice", "gaps", "strict", "young", "sayAs"].forEach(function (k) { if (j.settings[k] !== undefined) S.settings[k] = j.settings[k]; });
+    S.readers.sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+    saveLocal(); changed();
+    return { added: added, updated: updated };
+  };
+
+  /* ---------- Pip the guide: whatever is spoken is also shown in the speech bubble ---------- */
+  const $ = function (id) { return document.getElementById(id); };
+  const Coach = (P.Coach = {
+    show: function (text) {
+      const c = $("coach"), t = $("coachText");
+      if (!c || !t) return;
+      t.textContent = text; c.classList.remove("quiet");
+    },
+    hide: function () { const c = $("coach"); if (c) c.classList.add("quiet"); },
+    talk: function (on) { const c = $("coach"); if (c) c.classList.toggle("talk", !!on); },
+    cheer: function () { const c = $("coach"); if (!c) return; c.classList.remove("cheer"); void c.offsetWidth; c.classList.add("cheer"); },
+  });
+  const CONFETTI = ["#ff7a1a", "#ffd23f", "#2fb36a", "#3aa7ff", "#ff5c8a"];
+  P.burst = function (target, count) {
+    const fx = $("fx");
+    if (!fx || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+    const r = target ? target.getBoundingClientRect() : { left: window.innerWidth / 2 - 50, top: window.innerHeight / 3, width: 100, height: 40 };
+    for (let i = 0; i < (count || 18); i++) {
+      const d = document.createElement("i");
+      d.style.left = (r.left + r.width / 2) + "px"; d.style.top = (r.top + r.height / 2) + "px";
+      d.style.background = CONFETTI[i % CONFETTI.length];
+      d.style.setProperty("--dx", (Math.random() * 260 - 130) + "px");
+      d.style.setProperty("--dy", (-Math.random() * 200 - 40) + "px");
+      d.style.setProperty("--rot", (Math.random() * 720 - 360) + "deg");
+      fx.appendChild(d);
+      setTimeout(function () { d.remove(); }, 1300);
+    }
+  };
+
+  /* ---------- Sound effects and the shared audio output ---------- */
+  const Sfx = (P.Sfx = {
+    ctx: null,
+    wake: function () {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        if (!this.ctx) this.ctx = new AC();
+        if (this.ctx.state === "suspended") this.ctx.resume().catch(function () {});
+        return this.ctx;
+      } catch (e) { return null; }
+    },
+    tone: function (notes) {
+      const ctx = this.ctx;
+      if (!ctx || S.settings.mute) return;
+      try {
+        let t = ctx.currentTime;
+        notes.forEach(function (n) {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = n[2] || "sine"; o.frequency.value = n[0];
+          g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + n[1]);
+          o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + n[1] + 0.02);
+          t += n[1] * 0.8;
+        });
+      } catch (e) { /* ignore */ }
+    },
+    good: function () { this.tone([[660, 0.12], [880, 0.18]]); },
+    bad: function () { this.tone([[230, 0.2, "triangle"]]); },
+    win: function () { this.tone([[523, 0.12], [659, 0.12], [784, 0.12], [1047, 0.3]]); },
+  });
+
+  /* ---------- Pip's voice ----------
+     Each sentence is made separately, so the pause after it is exactly as long as it should be.
+     Young readers get a slower voice and longer stops. Words can also be said one syllable at a
+     time, or stretched out sound by sound, because the voice model takes sounds as well as text. */
+  function sentencesOf(text) {
+    const out = [];
+    String(text).split(/(?<=[.!?]["”’)]?)\s+/).forEach(function (bit) {
+      bit = bit.trim();
+      if (!bit) return;
+      if (!/[a-z0-9]/i.test(bit) && out.length) out[out.length - 1] += " " + bit; else out.push(bit);
+    });
+    return out;
+  }
+  function speakable(text) {
+    const mine = S.settings.sayAs || {}, base = C.sayAs || {};
+    return String(text).replace(/·/g, "").replace(/[A-Za-z']+/g, function (w) {
+      const k = w.toLowerCase(), to = mine[k] || base[k];
+      if (!to) return w;
+      return w[0] === w[0].toUpperCase() ? to.charAt(0).toUpperCase() + to.slice(1) : to;
+    });
+  }
+  /* For young listeners: a long sentence is said in short phrases with a breath between them, at a
+     natural speed, instead of slowing the whole voice down (which sounds stretched and strange).
+     Each phrase but the last ends with a comma so the voice keeps the sentence's tune. */
+  const LINK = /^(and|but|or|so|then|because|when|while|on|in|at|with|from|into|under|over|by|after|before|until|who|which|where)$/i;
+  function phrasesOf(s) {
+    const out = [];
+    String(s).split(/(?<=[,;:])\s+/).forEach(function (part) {
+      const w = part.split(/\s+/).filter(Boolean);
+      if (w.length <= 5) { out.push(part); return; }
+      let cur = [];
+      w.forEach(function (x, i) {
+        if (cur.length >= 3 && w.length - i >= 2 && LINK.test(x.replace(/[^A-Za-z]/g, ""))) { const t = cur.join(" "); out.push(/[,;:]$/.test(t) ? t : t + ","); cur = []; }
+        cur.push(x);
+      });
+      if (cur.length) out.push(cur.join(" "));
+    });
+    return out.length ? out : [s];
+  }
+  const pendingAudio = {};
+  let jobId = 0;
+  const cache = new Map();
+  function cacheGet(k) { if (!cache.has(k)) return null; const v = cache.get(k); cache.delete(k); cache.set(k, v); return v; }
+  function cachePut(k, v) { cache.set(k, v); if (cache.size > 160) cache.delete(cache.keys().next().value); }
+  const Voice = (P.Voice = {
+    seq: 0, lineCb: null, worker: null, sources: [], last: null,
+    ready: function () { return S.models.voice === "ready"; },
+    can: function () {
+      if (S.settings.mute || S.flags.ttsOff) return false;
+      return this.ready() || S.models.voice === "loading" || !!window.speechSynthesis;
+    },
+    init: function () {
+      if (this.worker || typeof Worker === "undefined") return;
+      try { this.worker = new Worker("voice-worker.js", { type: "module" }); }
+      catch (e) { S.models.voice = "failed"; S.models.voiceErr = "This browser cannot run Pip's voice."; changed(); return; }
+      this.worker.onmessage = function (e) {
+        const m = e.data || {};
+        if (m.type === "progress") { S.models.voiceP = m.total ? m.loaded / m.total : 0; modelsMoved(); }
+        else if (m.type === "ready") { S.models.voice = "ready"; S.models.voiceP = 1; S.models.device = m.device; S.caps.tts = true; modelsMoved(true); }
+        else if (m.type === "error") { S.models.voice = "failed"; S.models.voiceErr = m.message; changed(); }
+        else if (m.type === "audio") { const p = pendingAudio[m.id]; if (p) { delete pendingAudio[m.id]; p(m); } }
+      };
+      this.worker.onerror = function (e) { S.models.voice = "failed"; S.models.voiceErr = String(e && e.message || "worker error"); changed(); };
+    },
+    load: function () { this.init(); if (this.worker && S.models.voice !== "ready") { if (S.models.voice !== "loading") { S.models.voice = "loading"; changed(); } this.worker.postMessage({ type: "load", gpu: true }); } },
+    /* How fast, and how long to stop between sentences, for the current reader. */
+    pace: function () {
+      const r = S.reader;
+      const age = r ? r.age || 8 : 9, step = r ? Math.max(-2, Math.min(2, r.speed || 0)) : 0;
+      /* Close to natural speed at every age: young readers get longer stops between sentences and a
+         short breath between phrases instead of a slowed-down voice. */
+      let rate = age <= 4 ? 0.93 : age <= 6 ? 0.95 : age <= 8 ? 0.97 : 1.0;
+      let gap = age <= 4 ? 1100 : age <= 6 ? 900 : age <= 8 ? 550 : 250;
+      let phrase = age <= 4 ? 380 : age <= 6 ? 280 : 0;
+      rate = Math.max(0.85, Math.min(1.2, rate + 0.04 * step));
+      gap = Math.max(150, gap - 200 * step);
+      phrase = step > 0 ? Math.max(0, phrase - 120 * step) : phrase - 60 * step;
+      if (S.settings.gaps === false) { gap = 150; phrase = 0; }
+      return { rate: rate, gap: gap, phrase: phrase };
+    },
+    rate: function () { return this.pace().rate; },
+    stop: function () {
+      this.seq++;
+      if (this.worker) this.worker.postMessage({ type: "cancel", seq: this.seq });
+      this.sources.forEach(function (s) { try { s.onended = null; s.stop(); } catch (e) { /* already stopped */ } if (s._done) s._done(); });
+      this.sources = [];
+      Object.keys(pendingAudio).forEach(function (k) { const p = pendingAudio[k]; delete pendingAudio[k]; p({ error: "stopped" }); });
+      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+      Coach.talk(false);
+    },
+    /* Ask the voice model for one piece of speech. */
+    make: function (piece, my) {
+      const key = S.settings.voice + "|" + piece.speed + "|" + (piece.ipa ? "ipa:" + piece.ipa : piece.text);
+      const hit = cacheGet(key);
+      if (hit) return Promise.resolve(hit);
+      const id = ++jobId;
+      const self = this;
+      return new Promise(function (res) {
+        pendingAudio[id] = function (m) {
+          if (m.error || !m.audio) return res(null);
+          const out = { audio: m.audio, rate: m.rate };
+          cachePut(key, out);
+          res(out);
+        };
+        self.worker.postMessage({ type: "say", id: id, seq: my, ipa: piece.ipa || null, text: piece.ipa ? null : piece.text, voice: S.settings.voice, speed: piece.speed, gpu: true });
+      });
+    },
+    play: function (clip, my) {
+      const self = this, ctx = Sfx.wake();
+      if (!ctx || !clip) return Promise.resolve();
+      return new Promise(function (res) {
+        if (my !== self.seq) return res();
+        try {
+          const buf = ctx.createBuffer(1, clip.audio.length, clip.rate);
+          buf.copyToChannel ? buf.copyToChannel(clip.audio, 0) : buf.getChannelData(0).set(clip.audio);
+          const src = ctx.createBufferSource();
+          src.buffer = buf; src.connect(ctx.destination);
+          src.onended = function () { self.sources = self.sources.filter(function (s) { return s !== src; }); res(); };
+          src._done = res;
+          self.sources.push(src);
+          src.start();
+          setTimeout(res, buf.duration * 1000 + 1500);
+        } catch (e) { res(); }
+      });
+    },
+    /* say("text") or say([...]). A line may be a string or { text, id, show, gap, ipa, speed }.
+       id: handed to lineCb as that line starts. gap: the stop before that line. ipa: exact sounds for
+       the voice (used for syllables and sounding out). Resolves when finished or stopped; never rejects. */
+    say: async function (what, opt) {
+      opt = opt || {};
+      const lines = (Array.isArray(what) ? what : [what]).map(function (x) { return typeof x === "string" ? { text: x } : x; })
+        .filter(function (x) { return x && ((x.text && String(x.text).trim()) || x.ipa); });
+      if (!lines.length) return;
+      const my = ++this.seq;
+      if (this.worker) this.worker.postMessage({ type: "cancel", seq: my });
+      this.last = lines;
+      if (!opt.quiet) Coach.show(lines.map(function (l) { return l.show != null ? l.show : l.text || ""; }).join(" ").trim());
+      if (S.settings.mute || S.flags.ttsOff) return;
+      /* Pip's own voice must not be heard as the reader: listening pauses while Pip talks. */
+      const hush = Mic.state === "listening" && !Mic.hush;
+      if (hush) { Mic.hush = true; VAD.flush(false); }
+      try { await this.speak(lines, opt, my); } finally { if (hush) { Mic.hush = false; VAD.reset(); } }
+    },
+    speak: async function (lines, opt, my) {
+      const pace = this.pace(), pieces = [];
+      lines.forEach(function (l) {
+        const speed = l.speed || (opt.slow ? pace.rate * 0.96 : pace.rate);
+        if (l.ipa) { pieces.push({ ipa: l.ipa, id: l.id, gap: l.gap != null ? l.gap : pace.gap, speed: speed, show: l.text || "" }); return; }
+        sentencesOf(speakable(String(l.text).trim())).forEach(function (bit, k) {
+          const parts = pace.phrase > 0 ? phrasesOf(bit) : [bit];
+          parts.forEach(function (ph, j) {
+            pieces.push({ text: ph.slice(0, 480), id: k === 0 && j === 0 ? l.id : null, gap: j > 0 ? pace.phrase : k === 0 && l.gap != null ? l.gap : pace.gap, speed: speed });
+          });
+        });
+      });
+      if (!this.ready()) {
+        if (S.models.voice === "loading") {
+          for (let i = 0; i < 40 && !this.ready() && my === this.seq; i++) await P.pause(250);
+        }
+        if (!this.ready()) { await browserSay(pieces, my); return; }
+      }
+      Coach.talk(true);
+      try {
+        /* Ask for every piece at once; the model works through them while the first one plays. */
+        const clips = pieces.map(function (p) { return Voice.make(p, my); });
+        for (let i = 0; i < pieces.length; i++) {
+          const clip = await clips[i];
+          if (my !== this.seq) break;
+          if (i > 0) await P.pause(pieces[i].gap);
+          if (my !== this.seq) break;
+          if (this.lineCb && pieces[i].id) { try { this.lineCb({ line: i, id: pieces[i].id }); } catch (e) { /* display hook */ } }
+          await this.play(clip, my);
+        }
+      } finally { if (my === this.seq) Coach.talk(false); }
+    },
+    /* One word, said inside a sentence and a little slower: short words like "an" come out clearly. */
+    word: function (w, opt) { return this.say([{ text: "This word is " + w + ".", speed: this.pace().rate * 0.96 }], opt || { quiet: true }); },
+    /* The exact sounds of a word, as the voice should say them. */
+    ipaOf: function (word) {
+      const prons = K.lookup(word);
+      return prons ? K.wordVoice(prons[0]) : null;
+    },
+    /* Lines that say a word one syllable at a time, matched to the written chunks when they line up.
+       Returns null when the sounds of the word are not known. */
+    syllableLines: function (word, chunks) {
+      const prons = K.lookup(word);
+      if (!prons) return null;
+      let syl = K.syllables(prons[0]);
+      if (chunks && chunks.length !== syl.length) return null;
+      /* rab-bit: when the written syllable ends with a consonant, so does the spoken one. */
+      if (chunks) syl = syl.map(function (s, i) {
+        const ch = chunks[i], next = syl[i + 1];
+        if (next && /[^aeiouy]$/i.test(ch) && K.isVowel(s.ph[s.ph.length - 1]) && !K.isVowel(next.ph[0])) return { ph: s.ph + next.ph[0], stress: s.stress };
+        return s;
+      });
+      const slow = this.pace().rate * 0.95;
+      return syl.map(function (s, i) { return { ipa: K.toVoice(s.ph, s.stress || syl.length === 1), id: "s" + i, gap: 450, speed: slow, text: chunks ? chunks[i] : "" }; });
+    },
+    /* A short word stretched out without stopping ("sssaaat"), the way children are taught to blend. */
+    stretchLine: function (word) {
+      const prons = K.lookup(word);
+      if (!prons) return null;
+      return { ipa: K.toVoice(prons[0].ph, true, true), id: "stretch", speed: Math.max(0.8, this.pace().rate * 0.9), gap: 300 };
+    },
+    /* Raw audio for the self-test. */
+    synth: function (ipa) { const my = this.seq; return this.make({ ipa: ipa, speed: 1 }, my); },
+  });
+  function browserSay(pieces, my) {
+    return new Promise(function (res) {
+      const ss = window.speechSynthesis;
+      if (!ss || typeof window.SpeechSynthesisUtterance === "undefined") return setTimeout(res, 600);
+      let done = false;
+      const finish = function () { if (!done) { done = true; res(); } };
+      try {
+        ss.cancel();
+        let i = 0;
+        const next = function () {
+          if (my !== Voice.seq || i >= pieces.length) return finish();
+          const p = pieces[i];
+          if (!p.text) { i++; return next(); }
+          const u = new window.SpeechSynthesisUtterance(p.text);
+          u.lang = "en-US"; u.rate = Math.max(0.5, Math.min(1.2, p.speed * 0.95));
+          if (Voice.lineCb && p.id) Voice.lineCb({ line: i, id: p.id });
+          i++;
+          const wait = (pieces[i] && pieces[i].gap) || 0;
+          u.onend = function () { setTimeout(next, wait); }; u.onerror = finish;
+          ss.speak(u);
+        };
+        next();
+        setTimeout(finish, 8000 + 120 * pieces.reduce(function (a, p) { return a + (p.text || "").length; }, 0));
+      } catch (e) { finish(); }
+    });
+  }
+
+  /* ---------- Listening ----------
+     The microphone's sound goes through three steps, all on this device:
+     1. Find the stretches where someone is talking (and skip the silence in between).
+     2. Run the listening model on each stretch: it reports the sounds it heard.
+     3. Line those sounds up with the words the reader was meant to say and judge each word.
+     The result is handed to the lessons as a string of words, like a transcript: a word read right
+     appears as itself; a word read wrong appears the way it was said ("shaddy"); a skipped word does
+     not appear. Nothing is ever corrected to the word the reader was meant to say. */
+  const RATE = 16000, FR = 320;
+  const Mic = (P.Mic = {
+    finals: "", partial: "", state: "idle", reason: null, lastError: null, subs: [], free: false,
+    mode: "read", words: [], ptr: 0, paused: false, hush: false, busy: 0, details: {}, times: {}, log: [],
+    ok: function () { return !!S.caps.mic && !S.flags.micOff && S.models.ears !== "failed" && !(S.reader && S.reader.noMic); },
+    text: function () { return (this.finals + " " + this.partial).trim(); },
+    on: function (fn) { const subs = this.subs; subs.push(fn); return function () { const i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); }; },
+    emit: function (kind) { this.subs.slice().forEach(function (fn) { try { fn(kind); } catch (e) { console.error(e); } }); },
+    /* What the reader is about to say: one word ("word") or a passage ("read"). */
+    expect: function (words, mode) {
+      this.mode = mode || (words.length === 1 ? "word" : "read");
+      this.words = words.map(function (w) { return { text: String(w), prons: K.lookup(w) }; });
+      this.ptr = 0; this.carry = null;
+      const unknown = this.words.filter(function (w) { return !w.prons && K.clean(w.text); }).map(function (w) { return K.clean(w.text); });
+      if (unknown.length) Ears.g2p(unknown).then(function (map) {
+        Mic.words.forEach(function (w) { const ipa = map[K.clean(w.text)]; if (!w.prons && ipa) { const codes = K.fromIPA(ipa); if (codes.replace(/[',]/g, "")) { K.addPron(K.clean(w.text), [codes]); w.prons = K.lookup(w.text); } } });
+      });
+    },
+    /* Must be called from a tap. Resolves true once the microphone is on. */
+    start: function (keep) {
+      if (!keep) { this.finals = ""; this.details = {}; this.times = {}; this.ptr = 0; this.carry = null; }
+      this.partial = ""; this.lastError = null; this.paused = false;
+      Voice.stop();
+      const self = this;
+      Sfx.wake();
+      if (S.models.ears === "idle") Ears.load();
+      return Capture.open().then(function () {
+        self.state = "listening"; self.reason = null; self.emit("state");
+        return true;
+      }, function (e) {
+        self.lastError = (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) ? "not_granted" : "upstream_error";
+        if (self.lastError === "not_granted") { S.flags.micOff = true; changed(); }
+        return false;
+      });
+    },
+    /* Stop, finish judging everything already heard, then report idle. */
+    stop: function () {
+      const self = this;
+      if (this.state === "idle") return Promise.resolve();
+      this.state = "finishing";
+      Capture.close();
+      VAD.flush(true);
+      return Ears.drain().then(function () {
+        self.state = "idle"; self.reason = "stopped"; self.emit("state");
+      });
+    },
+    pause: function () { this.paused = true; VAD.flush(false); this.emit("paused"); },
+    resume: function () { this.paused = false; VAD.reset(); this.emit("paused"); },
+    show: function (token) { return token; },
+    /* A word was judged. */
+    put: function (token, info) {
+      if (!token) return;
+      this.finals += " " + token;
+      if (info) this.details[info.word] = info;
+      if (info && info.index != null && info.at != null && this.times[info.index] == null) this.times[info.index] = info.at;
+      this.log.push({ t: Date.now(), token: token, info: info || null });
+      if (this.log.length > 200) this.log.shift();
+      this.emit("text");
+    },
+  });
+
+  /* Microphone capture, turned into 16 kHz audio. */
+  const Capture = {
+    stream: null, node: null, src: null,
+    open: async function () {
+      if (this.stream) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("no microphone");
+      const ctx = Sfx.wake();
+      if (!ctx) throw new Error("no audio");
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      this.src = ctx.createMediaStreamSource(this.stream);
+      const ratio = ctx.sampleRate / RATE;
+      let acc = 0, accN = 0, pos = 0;
+      const out = [];
+      const feed = function (data) {
+        /* Average down to 16 kHz: simple, and plenty for speech. */
+        for (let i = 0; i < data.length; i++) {
+          acc += data[i]; accN++; pos += 1;
+          if (pos >= ratio) { out.push(acc / accN); acc = 0; accN = 0; pos -= ratio; }
+        }
+        while (out.length >= FR) VAD.frame(Float32Array.from(out.splice(0, FR)));
+      };
+      VAD.reset();
+      if (ctx.audioWorklet && window.AudioWorkletNode) {
+        const code = "class T extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('st-tap',T);";
+        const url = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+        if (!Capture.loaded) { await ctx.audioWorklet.addModule(url); Capture.loaded = true; }
+        this.node = new AudioWorkletNode(ctx, "st-tap");
+        this.node.port.onmessage = function (e) { if (!Mic.paused && !Mic.hush) feed(e.data); };
+        this.src.connect(this.node);
+      } else {
+        this.node = ctx.createScriptProcessor(2048, 1, 1);
+        this.node.onaudioprocess = function (e) { if (!Mic.paused && !Mic.hush) feed(e.inputBuffer.getChannelData(0)); };
+        this.src.connect(this.node); this.node.connect(ctx.destination);
+      }
+      this.stream.getAudioTracks().forEach(function (t) {
+        t.onended = function () { if (Mic.state === "listening") { Capture.close(); VAD.flush(true); Ears.drain().then(function () { Mic.state = "idle"; Mic.reason = "ended"; Mic.emit("state"); }); } };
+      });
+    },
+    close: function () {
+      try { if (this.node) { this.node.disconnect(); if (this.node.port) this.node.port.onmessage = null; } } catch (e) { /* ignore */ }
+      try { if (this.src) this.src.disconnect(); } catch (e) { /* ignore */ }
+      if (this.stream) this.stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); });
+      this.stream = null; this.node = null; this.src = null;
+    },
+  };
+
+  /* Finding the stretches of speech. */
+  const VAD = {
+    noise: -60, on: false, count: 0, quiet: 0, seg: [], pre: [], level: 0,
+    reset: function () { this.on = false; this.count = 0; this.quiet = 0; this.seg = []; this.pre = []; },
+    endFrames: function () {
+      const r = S.reader, lvl = r ? C.levels[r.level] : null;
+      const slow = !lvl || lvl.kind === "pre" || (lvl.kind === "unit" && lvl.unit < 8);
+      return Mic.mode === "word" ? 30 : slow ? 33 : 22;        /* 20 ms frames: 600 / 660 / 440 ms of quiet ends a stretch */
+    },
+    frame: function (f) {
+      let e = 0;
+      for (let i = 0; i < f.length; i++) e += f[i] * f[i];
+      const db = 10 * Math.log10(e / f.length + 1e-12);
+      this.level = db;
+      if (!this.on) {
+        if (db < this.noise + 6) this.noise = this.noise * 0.96 + db * 0.04;
+        this.noise = Math.max(-80, Math.min(-35, this.noise));
+      }
+      const loud = db > Math.max(this.noise + 11, -55);
+      if (!this.on) {
+        this.pre.push(f); if (this.pre.length > 12) this.pre.shift();
+        this.count = loud ? this.count + 1 : 0;
+        if (this.count >= 3) { this.on = true; this.seg = this.pre.slice(); this.t0 = performance.now() - this.seg.length * 20; this.pre = []; this.quiet = 0; this.voiced = this.count; }
+        return;
+      }
+      this.seg.push(f);
+      if (loud) { this.quiet = 0; this.voiced++; } else this.quiet++;
+      if (this.quiet >= this.endFrames()) this.close(false);
+      else if (this.seg.length >= 400) this.close(false);            /* 8 seconds without a pause */
+    },
+    close: function (final) {
+      const frames = this.seg.slice(0, Math.max(0, this.seg.length - Math.max(0, this.quiet - 8)));
+      const voiced = this.voiced || 0;
+      this.on = false; this.seg = []; this.quiet = 0; this.count = 0; this.pre = []; this.voiced = 0;
+      if (voiced < 6 || frames.length < 10) { if (final) Ears.push(null, true); return; }      /* a click or a bump, not speech */
+      const audio = new Float32Array(frames.length * FR);
+      frames.forEach(function (fr, i) { audio.set(fr, i * FR); });
+      Ears.push(audio, final, this.t0);
+    },
+    flush: function (final) { if (this.on) this.close(final); else if (final) Ears.push(null, true); },
+  };
+
+  /* The listening model and the judging. */
+  const Ears = (P.Ears = {
+    worker: null, queue: [], running: false, waiters: [], g2pWait: {}, id: 0, idle: [],
+    init: function () {
+      if (this.worker || typeof Worker === "undefined") return;
+      try { this.worker = new Worker("ears-worker.js", { type: "module" }); }
+      catch (e) { S.models.ears = "failed"; S.models.earsErr = "This browser cannot run the listening model."; changed(); return; }
+      this.worker.onmessage = function (e) {
+        const m = e.data || {};
+        if (m.type === "progress") { S.models.earsP = m.total ? m.loaded / m.total : 0; modelsMoved(); }
+        else if (m.type === "ready") { S.models.ears = "ready"; S.models.earsP = 1; S.models.rtf = m.rtf; S.models.threads = m.threads; S.models.isolated = m.isolated; modelsMoved(true); }
+        else if (m.type === "error") { S.models.ears = "failed"; S.models.earsErr = m.message; changed(); }
+        else if (m.type === "result") { const w = Ears.waiters[m.id]; if (w) { delete Ears.waiters[m.id]; w(m); } }
+        else if (m.type === "g2p") { const w = Ears.g2pWait[m.id]; if (w) { delete Ears.g2pWait[m.id]; w(m.ipa || {}); } }
+      };
+      this.worker.onerror = function (e) { S.models.ears = "failed"; S.models.earsErr = String(e && e.message || "worker error"); changed(); };
+    },
+    load: function () { this.init(); if (this.worker && S.models.ears !== "ready") { if (S.models.ears !== "loading") { S.models.ears = "loading"; changed(); } this.worker.postMessage({ type: "load" }); } },
+    g2p: function (words) {
+      this.init();
+      if (!this.worker) return Promise.resolve({});
+      const id = ++this.id, self = this;
+      return new Promise(function (res) { self.g2pWait[id] = res; self.worker.postMessage({ type: "g2p", id: id, words: words }); setTimeout(function () { if (self.g2pWait[id]) { delete self.g2pWait[id]; res({}); } }, 15000); });
+    },
+    run: function (audio) {
+      this.init();
+      const id = ++this.id, self = this;
+      return new Promise(function (res) { self.waiters[id] = res; self.worker.postMessage({ type: "run", id: id, audio: audio }); });
+    },
+    push: function (audio, final, t0) {
+      this.queue.push({ audio: audio, final: final, mode: Mic.mode, t0: t0 || performance.now() });
+      Mic.busy = this.queue.length + (this.running ? 1 : 0);
+      this.pump();
+    },
+    drain: function () {
+      const self = this;
+      if (!this.running && !this.queue.length) return Promise.resolve();
+      return new Promise(function (res) { self.idle.push(res); });
+    },
+    pump: async function () {
+      if (this.running) return;
+      this.running = true;
+      while (this.queue.length) {
+        const job = this.queue.shift();
+        Mic.busy = this.queue.length + 1;
+        try { await this.handle(job); } catch (e) { console.error(e); }
+      }
+      this.running = false; Mic.busy = 0;
+      const w = this.idle.splice(0); w.forEach(function (f) { f(); });
+    },
+    opt: function () {
+      const r = S.reader;
+      return { tau: K.STRICT[S.settings.strict] || K.STRICT.standard, young: S.settings.young !== false && (!r || (r.age || 9) <= 7) };
+    },
+    handle: async function (job) {
+      let audio = job.audio, carryMs = 0, carryT0 = 0;
+      if (Mic.carry && audio) {
+        const gap = new Float32Array(2400), joined = new Float32Array(Mic.carry.length + gap.length + audio.length);
+        joined.set(Mic.carry, 0); joined.set(gap, Mic.carry.length); joined.set(audio, Mic.carry.length + gap.length);
+        carryMs = Mic.carry.length / 16; carryT0 = Mic.carryT0;
+        audio = joined; Mic.carry = null;
+      } else if (Mic.carry && job.final) { audio = Mic.carry; job.t0 = Mic.carryT0; Mic.carry = null; }
+      if (!audio) return;
+      /* When, on the page's clock, a frame of this audio was said: used to measure stops at periods. */
+      const timeOf = function (f) { const ms = f * 20; return carryMs && ms < carryMs ? carryT0 + ms : job.t0 + ms - (carryMs ? carryMs + 150 : 0); };
+      const m = await this.run(audio);
+      if (!m || m.error || !m.logits) return;
+      const Sx = K.prepare(m.logits, m.T, m.V, MAP), heard = K.greedy(Sx);
+      if (S.models.rtf == null || m.seconds > 0.6) S.models.rtf = m.ms / 1000 / Math.max(0.3, m.seconds);
+      if (!heard.length) return;
+      const opt = this.opt();
+      if (job.mode === "word") {
+        const w = Mic.words[0];
+        if (!w) return;
+        if (!w.prons) { Mic.put(w.text, { word: K.clean(w.text), ok: true, why: "unknown word" }); return; }
+        const t0 = Math.max(0, heard[0].f0 - 3), t1 = Math.min(Sx.T - 1, heard[heard.length - 1].f1 + 3);
+        const j = K.judge(Sx, t0, t1, w.prons, heard, Object.assign({ alone: true }, opt));
+        Mic.put(j.ok ? w.text : heardToken(j, w), { word: K.clean(w.text), ok: j.ok, heard: K.spell(j.heard), diffs: j.diffs, gap: j.gap, why: j.why });
+        return;
+      }
+      /* Reading: line the sounds up with a window of the text around where the reader is. */
+      const lo = Math.max(0, Mic.ptr - 4), hi = Math.min(Mic.words.length, Mic.ptr + 16);
+      const win = Mic.words.slice(lo, hi).map(function (w) { return w.prons ? w : { text: w.text, prons: [K.parse(K.clean(w.text).replace(/[^a-z]/g, "").split("").map(function (ch) { return "aeiou".indexOf(ch) >= 0 ? "x" : "t"; }).join(""))] }; });
+      const L = K.lineUp(win, Mic.ptr - lo, heard, opt);
+      for (let n = 0; n < L.items.length; n++) {
+        const it = L.items[n], k = lo + it.w, w = Mic.words[k];
+        if (!it.complete && !job.final) {
+          /* The speech stopped in the middle of this word: hold on to its sound and finish it with the next stretch. */
+          const from = Math.max(0, (it.heard[0].f0 - 3) * FR);
+          Mic.carry = audio.slice(from); Mic.carryT0 = timeOf(Math.max(0, it.heard[0].f0 - 3));
+          break;
+        }
+        const t0 = Math.max(0, it.heard[0].f0 - 2), t1 = Math.min(Sx.T - 1, it.heard[it.heard.length - 1].f1 + 2);
+        if (!w.prons) { Mic.put(w.text, { word: K.clean(w.text), ok: true, why: "unknown word" }); Mic.ptr = Math.max(Mic.ptr, k + 1); continue; }
+        const j = K.judge(Sx, t0, t1, w.prons, it.heard, opt);
+        const soft = K.clean(w.text).length === 1;            /* "I" and "a" are too short to judge fairly */
+        const good = j.ok || soft;
+        Mic.put(good ? w.text : heardToken(j, w), { word: K.clean(w.text), ok: good, heard: K.spell(j.heard), diffs: j.diffs, gap: j.gap, why: j.why, index: k, at: timeOf(it.heard[0].f0) });
+        Mic.ptr = Math.max(Mic.ptr, k + 1);
+      }
+    },
+  });
+  /* What to put in the transcript for a word read wrong: the way it was said, never the word itself. */
+  function heardToken(j, w) {
+    const target = E.tokens(w.text)[0];
+    let s = K.spell(j.heard);
+    if (!s || E.tokens(s)[0] === target) {
+      const d = j.diffs && j.diffs[0];
+      if (d && d.i >= 0 && j.pron) { const ph = j.pron.ph.split(""); if (d.got) ph[d.i] = d.got; else ph.splice(d.i, 1); s = K.spell(ph.join("")); }
+      if (!s || E.tokens(s)[0] === target) s = (s || "uh") + "h";
+    }
+    return s;
+  }
+  const VOCAB = { " ": 16, "[PAD]": 41, "[UNK]": 40, "aɪ": 5, "aʊ": 4, "b": 6, "d": 8, "eɪ": 13, "f": 14, "g": 15, "h": 17, "i": 19, "j": 38, "k": 21, "l": 22, "m": 23, "n": 24, "oʊ": 26, "p": 28, "s": 30, "t": 32, "u": 35, "v": 36, "w": 37, "z": 39, "|": 0, "æ": 2, "ð": 9, "ŋ": 25, "ɑ": 1, "ɔɪ": 27, "ə": 3, "ɛ": 11, "ɝ": 12, "ɪ": 18, "ɹ": 29, "ɾ": 10, "ʃ": 31, "ʊ": 34, "ʤ": 20, "ʧ": 7, "θ": 33 };
+  const MAP = K.makeMap(VOCAB);
+
+  /* Check the whole chain with Pip's own voice: say words right and wrong, and see whether the
+     listening tells them apart. Used by the grown-up check and to tune how strict it is. */
+  P.selfTest = async function (onStep) {
+    const cases = [
+      ["shady", "ʃˈeɪdi", true], ["shady", "ʃˈædi", false], ["jogger", "dʒˈɑːɡɚ", true], ["jogger", "dʒˈʌɡɚ", false],
+      ["far", "fˈɑːɹ", true], ["far", "fˈɛɹ", false], ["Nadia", "nˈɑːdiə", true], ["Nadia", "nˈændi", false],
+      ["an", "ˈæn", true], ["an", "ˈɪn", false], ["stopped", "stˈɑːpt", true], ["stopped", "stˈɑːmpt", false],
+    ];
+    const out = [];
+    Voice.load(); Ears.load();
+    for (let i = 0; i < 600 && (!Voice.ready() || S.models.ears !== "ready"); i++) {
+      if (S.models.voice === "failed" || S.models.ears === "failed") break;
+      await P.pause(500);
+    }
+    if (!Voice.ready() || S.models.ears !== "ready") return { error: "The voice or the listening is not ready.", cases: out };
+    for (const c of cases) {
+      const clip = await Voice.make({ ipa: c[1], speed: 0.95 }, Voice.seq);
+      if (!clip) { out.push({ word: c[0], said: c[1], expect: c[2], error: "no audio" }); continue; }
+      /* 24 kHz to 16 kHz, with a little silence around it. */
+      const n = Math.floor(clip.audio.length * RATE / clip.rate), a = new Float32Array(n + 6400);
+      for (let k = 0; k < n; k++) a[k + 3200] = clip.audio[Math.floor(k * clip.rate / RATE)];
+      const m = await Ears.run(a);
+      const Sx = K.prepare(m.logits, m.T, m.V, MAP), heard = K.greedy(Sx), prons = K.lookup(c[0]);
+      const j = heard.length ? K.judge(Sx, Math.max(0, heard[0].f0 - 3), Math.min(Sx.T - 1, heard[heard.length - 1].f1 + 3), prons, heard, Object.assign({ alone: true }, Ears.opt())) : { ok: false, heard: "", gap: 0 };
+      const row = { word: c[0], said: c[1], expect: c[2], ok: j.ok, pass: j.ok === c[2], heard: K.spell(j.heard), codes: j.heard, gap: Math.round(j.gap * 10) / 10, why: j.why, ms: Math.round(m.ms) };
+      out.push(row);
+      if (onStep) onStep(row, out.length, cases.length);
+    }
+    const passed = out.filter(function (r) { return r.pass; }).length;
+    S.settings.selfTest = { at: Date.now(), passed: passed, of: cases.length };
+    P.saveSettings();
+    return { cases: out, passed: passed, of: cases.length, rtf: S.models.rtf, device: S.models.device, threads: S.models.threads, isolated: S.models.isolated };
+  };
+
+  /* ---------- New stories (Claude, with the grown-up's own key) ----------
+     Off until a grown-up adds a Claude API key in Grown-ups. The key stays on this device and is
+     sent only to Anthropic. Story requests carry the reader's age, interests and practice words,
+     never their name. */
+  const Gen = (P.Gen = {});
+  Gen.ok = function () { return !!S.settings.apiKey && S.settings.fresh !== false && !S.flags.sampleOff && Date.now() > S.flags.sampleCool; };
+  Gen.blocker = function () {
+    if (!S.settings.apiKey) return "To turn on new stories and free read, add a Claude API key in Grown-ups.";
+    if (S.settings.fresh === false) return "New stories are switched off in Grown-ups.";
+    if (S.flags.sampleOff) return "The Claude API key was not accepted. Check it in Grown-ups.";
+    if (Date.now() <= S.flags.sampleCool) return "Claude is busy or at its limit. New stories will be tried again in a few minutes.";
+    return "";
+  };
+  function note(code) { S.flags.genLast = { code: code, at: Date.now() }; }
+  Gen.json = async function (prompt, tier, force) {
+    if (!force && !Gen.ok()) return null;
+    if (!S.settings.apiKey) return null;
+    try {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": S.settings.apiKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+        body: JSON.stringify({ model: tier === "quick" ? "claude-haiku-5-5" : "claude-sonnet-5-5", max_tokens: 2400, messages: [{ role: "user", content: prompt + "\n\nReply with the JSON object only, no other text." }] }),
+      });
+      if (res.status === 401 || res.status === 403) { note("not_granted"); S.flags.sampleOff = true; changed(); return null; }
+      if (res.status === 429 || res.status === 529) { note("rate_limited"); S.flags.sampleCool = Date.now() + 5 * 60000; changed(); return null; }
+      if (!res.ok) { note("error"); return null; }
+      const body = await res.json();
+      const text = (body.content || []).map(function (c) { return c.text || ""; }).join("");
+      const a = text.indexOf("{"), b = text.lastIndexOf("}");
+      if (a < 0 || b < a) { note("bad_shape"); return null; }
+      const j = JSON.parse(text.slice(a, b + 1));
+      note("ok");
+      return j;
+    } catch (e) { note("error"); return null; }
+  };
+  function str(x, max) { return typeof x === "string" ? x.trim().slice(0, max) : ""; }
+  function emo(x) { return typeof x === "string" && x.trim() && x.trim().length <= 8 ? x.trim() : ""; }
+  function normQs(qs, max) {
+    if (!Array.isArray(qs)) return [];
+    return qs.filter(function (q) {
+      return q && typeof q.q === "string" && Array.isArray(q.choices) && q.choices.length >= 3 && q.choices.length <= 4 &&
+        q.choices.every(function (c) { return typeof c === "string" && c.trim(); }) && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < q.choices.length;
+    }).slice(0, max).map(function (q) { return { q: str(q.q, 200), c: q.choices.map(function (c) { return str(c, 120); }), a: q.answer, k: ["detail", "inference", "vocab", "main"].indexOf(q.kind) >= 0 ? q.kind : "" }; });
+  }
+  function topicFor(r) { const list = r.interests && r.interests.length ? r.interests : C.interests; return list[Math.floor(Math.random() * list.length)]; }
+  function namesOf(j) { return Array.isArray(j.names) ? j.names.filter(function (n) { return typeof n === "string"; }).slice(0, 12).map(function (n) { return n.slice(0, 30); }) : []; }
+  function sceneOf(j) { return C.scenes.indexOf(j.scene) >= 0 ? j.scene : ""; }
+  function pointsOf(j) { return Array.isArray(j.points) ? j.points.filter(function (p) { return typeof p === "string" && p.trim(); }).slice(0, 4).map(function (p) { return str(p, 140); }) : []; }
+  const SAFE = "Keep it gentle and suitable for a young child: nothing scary, sad, violent or mature. No brand names and no real people.";
+  const SCENE = 'Also pick the "scene" that best fits where the story happens, one of: ' + C.scenes.join(", ") + ".";
+  Gen.story = async function (r, opt) {
+    opt = opt || {};
+    const lvl = C.levels[r.level];
+    if (lvl.kind === "pre") return null;
+    const focus = E.focus(r), pat = focus && focus.type === "pattern" ? focus.pattern : null;
+    const patWords = pat ? E.shuffle(C.units[E.patternUnit[pat]].words).slice(0, 8).map(E.plain) : [];
+    const due = E.dueWords(r, 6).concat(Object.keys(r.words)).filter(function (w, i, a) { return a.indexOf(w) === i; }).slice(0, 6);
+    const wish = opt.wish ? "The reader asked for this story: a " + opt.wish.kind + " story about " + opt.wish.hero + " " + opt.wish.place + "." : "";
+    if (lvl.kind === "unit") {
+      const ui = lvl.unit, u = C.units[ui], strict = ui < 8, allowed = E.allowed(ui);
+      const fresh = [];
+      for (let k = 0; k < 6; k++) fresh.push(E.plain(u.words[(r.unit.ptrW + k) % u.words.length]));
+      const practice = fresh.concat(due, patWords).filter(function (w) { return !strict || allowed.has(w); });
+      const prompt = [
+        "You are writing a tiny story for a child who is learning to read. Reply with only JSON.",
+        "The reader is about " + r.age + " years old.",
+        "Write " + (ui < 4 ? "4" : ui < 8 ? "5" : "6 to 8") + " sentences. Each sentence has at most " + (ui < 4 ? 6 : ui < 8 ? 9 : 12) + " words.",
+        strict
+          ? "STRICT RULE: use ONLY words from the word list below. You may add s to the end of a listed word and you may capitalise. Do not use any other word at all, not even a name that is missing from the list.\nWORD LIST: " + Array.from(allowed).join(" ")
+          : "Use short, common words that a beginning reader can sound out. The reader has learned these spelling patterns: " + C.units.slice(0, ui + 1).map(function (x) { return x.sub; }).join(", ") + ". Avoid harder patterns, apart from very common words.",
+        "Use as many of these practice words as fit naturally: " + practice.join(", ") + ".",
+        pat && !strict ? "The reader needs extra practice with " + E.patternName[pat] + ", so use several words with that pattern." : "",
+        wish ? wish + (strict ? " Follow it only as far as the word list allows." : "") : "The story must make sense from start to finish and be a little bit funny. Story idea: " + topicFor(r) + (strict ? " (only if the word list allows it; otherwise any simple idea)." : "."),
+        SAFE, SCENE,
+        'JSON shape: {"title": "2 to 4 words", "scene": "meadow", "pages": ["one sentence", "one sentence"], "emoji": ["one emoji per sentence"], "names": ["any names used"], "points": ["3 short key points of the story"], "questions": [{"q": "question", "choices": ["a", "b", "c"], "answer": 0, "kind": "detail"}]}',
+        'Write exactly 2 questions with 3 choices each. Put the right answer at a random position and set "answer" to its index.',
+      ].filter(Boolean).join("\n");
+      const j = await Gen.json(prompt, opt.tier || "default");
+      if (!j || !Array.isArray(j.pages)) return null;
+      const pages = j.pages.filter(function (p) { return typeof p === "string" && p.trim(); }).map(function (p) { return p.trim().slice(0, 220); }).slice(0, 10);
+      if (pages.length < 3) { note("too_short"); return null; }
+      if (strict && !E.decodable(pages.join(" "), ui).ok) { note("off_word_list"); return null; }
+      const em = Array.isArray(j.emoji) ? j.emoji : [];
+      return { id: "gen" + Date.now(), gen: true, level: r.level, title: str(j.title, 60), scene: sceneOf(j), pages: pages.map(function (t, k) { return { t: t, e: emo(em[k]) }; }), questions: normQs(j.questions, 2), focus: [], names: namesOf(j), points: pointsOf(j), pattern: pat };
+    }
+    const g = lvl.grade, kind = opt.wish ? (opt.wish.kind === "true facts" ? "facts" : "story") : r.sessionCount % 2 ? "facts" : "story";
+    const target = { 3: 120, 4: 150, 5: 170, 6: 190, 7: 210, 8: 230 }[g];
+    const comp = focus && focus.type === "comp" ? focus.kind : null;
+    const prompt = [
+      "You are writing an original reading passage for a one-to-one reading lesson. Reply with only JSON.",
+      "The reader reads at a grade " + g + " level and is about " + r.age + " years old. Pitch it at that level, with four or five words that stretch them a little.",
+      "Type: " + (kind === "facts" ? "nonfiction. Use only well-established facts and leave out any figure you are not sure of." : "fiction with a clear problem and a satisfying ending.") + (wish ? " " + wish : " Topic idea: " + topicFor(r) + "."),
+      "Length: about " + target + " words in 3 or 4 paragraphs. Vocabulary and sentence length should suit grade " + g + ".",
+      "Write every number as a word, never as digits. Use first names that are common and easy to say.",
+      due.length ? "Work these words in naturally, because the reader is practicing them: " + due.join(", ") + "." : "",
+      pat ? "The reader needs practice with " + E.patternName[pat] + ". Use at least eight different words with that pattern, such as: " + patWords.join(", ") + "." : "",
+      SAFE, SCENE,
+      'JSON shape: {"title": "...", "scene": "meadow", "paragraphs": ["..."], "names": ["every proper name used"], "points": ["3 short key points a child could use to retell it"], "hard": [{"word": "a challenging word from the passage", "syllables": "chal·leng·ing", "meaning": "short child-friendly meaning"}], "questions": [{"q": "...", "choices": ["...", "...", "...", "..."], "answer": 0, "kind": "detail"}]}',
+      'Give exactly 4 "hard" words and exactly 4 questions: one "detail", one "inference", one "vocab" about a word in the passage, and one "main" about the main idea or theme.' + (comp ? ' Make the questions fair but careful for the "' + comp + '" kind, since the reader is working on it.' : ""),
+    ].filter(Boolean).join("\n");
+    const j = await Gen.json(prompt, opt.tier || "default");
+    if (!j || !Array.isArray(j.paragraphs)) return null;
+    const paras = j.paragraphs.filter(function (p) { return typeof p === "string" && p.trim(); }).map(function (p) { return p.trim().slice(0, 1500); }).slice(0, 6);
+    const n = paras.join(" ").split(/\s+/).length;
+    if (!paras.length || n < 60 || n > 420) { note("bad_length"); return null; }
+    const text = paras.join(" ").toLowerCase();
+    const hard = (Array.isArray(j.hard) ? j.hard : []).filter(function (x) { return x && typeof x.word === "string" && typeof x.meaning === "string" && text.indexOf(x.word.toLowerCase()) >= 0; }).slice(0, 4)
+      .map(function (x) {
+        const w = x.word.toLowerCase().replace(/[^a-z'-]/g, "");
+        const syl = typeof x.syllables === "string" && x.syllables.replace(/[·.\-\s]/g, "").toLowerCase() === w ? x.syllables.toLowerCase().replace(/[.\-\s]/g, "·") : w;
+        return [syl, str(x.meaning, 90)];
+      });
+    return { id: "gen" + Date.now(), gen: true, level: r.level, kind: kind, title: str(j.title, 80), scene: sceneOf(j), emoji: "", pages: paras.map(function (t) { return { t: t }; }), questions: normQs(j.questions, 4), focus: hard, names: namesOf(j), points: pointsOf(j), pattern: pat };
+  };
+  Gen.fix = async function (r, words) {
+    const lvl = C.levels[r.level];
+    const strict = lvl.kind === "unit" && lvl.unit < 8;
+    const allowed = strict ? new Set(Array.from(E.allowed(lvl.unit)).concat(words)) : null;
+    const prompt = [
+      "A child is learning to read and just had trouble with these words: " + words.join(", ") + ".",
+      "Write 3 new short sentences for them to read aloud. Each sentence must use at least one of those words. Reply with only JSON.",
+      lvl.kind === "grade" ? "Write at a grade " + lvl.grade + " reading level, 8 to 14 words per sentence."
+        : strict ? "STRICT RULE: use ONLY words from this list (you may add s to a listed word, and capitalise). At most 8 words per sentence.\nWORD LIST: " + Array.from(allowed).join(" ")
+          : "Use short, common words a beginning reader can sound out. At most 10 words per sentence.",
+      SAFE,
+      'JSON shape: {"sentences": ["...", "...", "..."]}',
+    ].join("\n");
+    const j = await Gen.json(prompt, "quick");
+    if (!j || !Array.isArray(j.sentences)) return null;
+    const out = j.sentences.filter(function (x) { return typeof x === "string" && x.trim(); }).map(function (x) { return x.trim().slice(0, 200); }).slice(0, 3);
+    if (!out.length) return null;
+    if (strict) {
+      const bad = E.plainWords(out.join(" ")).some(function (w) { return !allowed.has(w) && !(w.slice(-1) === "s" && allowed.has(w.slice(0, -1))); });
+      if (bad) return null;
+    }
+    return out;
+  };
+  Gen.retell = async function () { return null; };
+  Gen.ping = async function () {
+    S.flags.sampleOff = false;
+    const j = await Gen.json('Reply with only this JSON: {"ok": true}', "quick", true);
+    const ok = !!(j && j.ok);
+    S.settings.freshOk = ok; P.saveSettings(); changed();
+    return ok;
+  };
+
+  /* ---------- Start-up ---------- */
+  P.init = function () {
+    P.ready = (async function () {
+      S.caps.mic = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && typeof Worker !== "undefined";
+      S.caps.tts = typeof Worker !== "undefined";
+      S.caps.sample = !!S.settings.apiKey;
+      S.capsReady = true;
+      /* Once the models have been downloaded, start loading them from the browser's store right away. */
+      if (S.settings.setup) { Voice.load(); Ears.load(); }
+      changed();
+    })();
+    return P.ready;
+  };
+  /* again: start over after a failed download. */
+  P.downloadModels = function (again) {
+    if (again) {
+      if (S.models.voice === "failed" && Voice.worker) { Voice.worker.terminate(); Voice.worker = null; S.models.voice = "idle"; }
+      if (S.models.ears === "failed" && Ears.worker) { Ears.worker.terminate(); Ears.worker = null; S.models.ears = "idle"; }
+    }
+    Voice.load(); Ears.load();
+  };
+})();

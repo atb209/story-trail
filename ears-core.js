@@ -1,0 +1,499 @@
+/* Story Trail listening core.
+   The listening model hears sounds, not words: for every 20 ms of audio it gives a score for each
+   of 38 English sounds. This file turns those scores into a decision about each word the reader
+   was meant to say: right, wrong (and what was said instead), or skipped.
+
+   How a word is judged, the way a tutor would:
+   1. Line the sounds heard up against the sounds of the words on the page (the reader may skip,
+      repeat or go back, so the line-up allows for that).
+   2. For each word, compare how well the audio fits the word as it should be said against how well
+      it fits what the model actually heard. A big gap means the word was said differently
+      ("shaddy" for "shady"). A small gap is normal noise and the word counts.
+   3. Differences that are not reading mistakes are let through: a flapped t ("budder" for butter),
+      unstressed vowels, and, for young children, the speech sounds they cannot make yet (w for r).
+
+   Pure functions only, so the same code runs in the page and in tests. */
+(function (root) {
+  "use strict";
+  const K = {};
+
+  /* ---------- Sounds ----------
+     One letter per sound. Vowels first. These match the listening model's 38 sounds. */
+  K.VOWELS = "A@xWYEReiIoOUu";
+  K.CONS = "bCdDFfghJklmnGprsStTvwyz";
+  K.CODES = K.VOWELS + K.CONS;
+  const VOW = new Set(K.VOWELS.split(""));
+  K.isVowel = function (c) { return VOW.has(c); };
+  /* The model's own symbols. */
+  K.TOK = {
+    "ɑ": "A", "æ": "@", "ə": "x", "aʊ": "W", "aɪ": "Y", "ɛ": "E", "ɝ": "R", "eɪ": "e", "i": "i", "ɪ": "I", "oʊ": "o", "ɔɪ": "O", "ʊ": "U", "u": "u",
+    "b": "b", "ʧ": "C", "d": "d", "ð": "D", "ɾ": "F", "f": "f", "g": "g", "h": "h", "ʤ": "J", "k": "k", "l": "l", "m": "m", "n": "n", "ŋ": "G",
+    "p": "p", "ɹ": "r", "s": "s", "ʃ": "S", "t": "t", "θ": "T", "v": "v", "w": "w", "j": "y", "z": "z",
+  };
+  /* Sounds as the voice should say them (espeak-style IPA, which the voice model was trained on). */
+  const VOICE_IPA = {
+    A: "ɑː", "@": "æ", x: "ə", W: "aʊ", Y: "aɪ", E: "ɛ", R: "ɚ", e: "eɪ", i: "i", I: "ɪ", o: "oʊ", O: "ɔɪ", U: "ʊ", u: "uː",
+    b: "b", C: "tʃ", d: "d", D: "ð", F: "ɾ", f: "f", g: "ɡ", h: "h", J: "dʒ", k: "k", l: "l", m: "m", n: "n", G: "ŋ",
+    p: "p", r: "ɹ", s: "s", S: "ʃ", t: "t", T: "θ", v: "v", w: "w", y: "j", z: "z",
+  };
+  const VOICE_IPA_STRESSED = { x: "ʌ", R: "ɜː", i: "iː" };
+  /* Sounds that can be held without stopping (used when stretching a word out to sound it). */
+  K.CONTINUOUS = new Set("A@xWYEReiIoOUufvDTszSmnlrwy".split(""));
+
+  /* ---------- Pronunciations ---------- */
+  let PRON = null;
+  const EXTRA = new Map();
+  K.loadPron = function (raw) {
+    PRON = new Map();
+    String(raw || "").split(";").forEach(function (e) {
+      const i = e.indexOf(":");
+      if (i > 0) PRON.set(e.slice(0, i), e.slice(i + 1).split("|"));
+    });
+    return PRON.size;
+  };
+  K.addPron = function (word, prons) { EXTRA.set(String(word).toLowerCase(), prons); };
+  /* "S'edi" -> { ph: "Sedi", st: [1], sec: [] }: st holds the positions of stressed vowels. */
+  K.parse = function (p) {
+    let ph = "";
+    const st = [], sec = [];
+    for (let i = 0; i < p.length; i++) {
+      const ch = p[i];
+      if (ch === "'") st.push(ph.length);
+      else if (ch === ",") sec.push(ph.length);
+      else ph += ch;
+    }
+    return { ph: ph, st: st, sec: sec, raw: p };
+  };
+  K.clean = function (w) { return String(w || "").toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z']/g, "").replace(/^'+|'+$/g, ""); };
+  /* In the page, the dictionary arrives as RR.PRON_RAW (prons.js) and is read the first time it is needed. */
+  function rawOf(w) {
+    if (!PRON) { const g = typeof globalThis !== "undefined" ? globalThis : {}; if (g.RR && g.RR.PRON_RAW) K.loadPron(g.RR.PRON_RAW); }
+    return EXTRA.get(w) || (PRON && PRON.get(w)) || null;
+  }
+  /* All the ways a word may be said, or null when it is not known (the page then asks the
+     phonemizer). Simple endings are worked out from the base word. */
+  K.lookup = function (word) {
+    const w = K.clean(word);
+    if (!w) return null;
+    let raw = rawOf(w);
+    if (!raw && /'s$/.test(w)) { const b = rawOf(w.slice(0, -2)); if (b) raw = b.map(function (p) { return p + (/[sSzCJ]$/.test(p) ? "Iz" : /[ptkfT]$/.test(p) ? "s" : "z"); }); }
+    if (!raw && /s$/.test(w) && w.length > 3) { const b = rawOf(w.slice(0, -1)); if (b) raw = b.map(function (p) { return p + (/[ptkfT]$/.test(p) ? "s" : "z"); }); }
+    if (!raw && /ed$/.test(w) && w.length > 4) {
+      const b = rawOf(w.slice(0, -2)) || rawOf(w.slice(0, -1));
+      if (b) raw = b.map(function (p) { return p + (/[td]$/.test(p) ? "Id" : /[pkfsSCT]$/.test(p) ? "t" : "d"); });
+    }
+    if (!raw && /ing$/.test(w) && w.length > 5) { const b = rawOf(w.slice(0, -3)) || rawOf(w.slice(0, -3) + "e"); if (b) raw = b.map(function (p) { return p + "IG"; }); }
+    return raw ? raw.map(K.parse) : null;
+  };
+  /* espeak IPA (from the phonemizer) to sound letters, with stress marks kept. */
+  K.fromIPA = function (ipa) {
+    const s = String(ipa || "").replace(/ː/g, "").replace(/[ˑ̩̯̃]/g, "");
+    const two = { "eɪ": "e", "aɪ": "Y", "aʊ": "W", "oʊ": "o", "ɔɪ": "O", "əʊ": "o", "dʒ": "J", "tʃ": "C", "ɪɹ": "Ir", "ʊɹ": "Ur", "ɛɹ": "Er", "ɑɹ": "Ar", "ɔɹ": "or" };
+    const one = { "ɑ": "A", "ɒ": "A", "ɔ": "A", "æ": "@", "ʌ": "x", "ə": "x", "ɐ": "x", "ᵻ": "I", "ɚ": "R", "ɜ": "R", "ɝ": "R", "ɛ": "E", "e": "E", "ɪ": "I", "i": "i", "ʊ": "U", "u": "u", "o": "o", "a": "@",
+      "ɾ": "F", "ɹ": "r", "r": "r", "ɡ": "g", "g": "g", "ŋ": "G", "ʃ": "S", "ʒ": "S", "θ": "T", "ð": "D", "j": "y", "ʔ": "t", "x": "k", "ç": "h",
+      b: "b", d: "d", f: "f", h: "h", k: "k", l: "l", m: "m", n: "n", p: "p", s: "s", t: "t", v: "v", w: "w", z: "z", "ɫ": "l" };
+    let out = "";
+    for (let i = 0; i < s.length;) {
+      const ch = s[i];
+      if (ch === "ˈ") { out += "'"; i++; continue; }
+      if (ch === "ˌ") { out += ","; i++; continue; }
+      const pair = s.substr(i, 2);
+      if (two[pair]) { out += two[pair]; i += 2; continue; }
+      if (one[ch]) out += one[ch];
+      i++;
+    }
+    /* Stress marks sit before the onset in some phonemizer output: move each one to its vowel. */
+    let fixed = "", pending = "";
+    for (let i = 0; i < out.length; i++) {
+      const c = out[i];
+      if (c === "'" || c === ",") { pending = c; continue; }
+      if (pending && K.isVowel(c)) { fixed += pending; pending = ""; }
+      fixed += c;
+    }
+    return fixed;
+  };
+
+  /* ---------- Syllables and the voice ---------- */
+  const ONSETS = new Set(("b C d D f g h J k l m n p r s S t T v w y z " +
+    "pl pr py bl br by tr tw dr dw kl kr kw ky gl gr gw fl fr fy Tr Tw Sr sp st sk sm sn sl sw sf spr spl str skr skw sky my hy vy ny").split(" "));
+  /* Split a pronunciation into syllables (each vowel is one; consonants go to the next syllable when
+     they can start one). Returns [{ ph, stress }]. */
+  K.syllables = function (pron) {
+    const p = typeof pron === "string" ? K.parse(pron) : pron, ph = p.ph;
+    const vi = [];
+    for (let i = 0; i < ph.length; i++) if (K.isVowel(ph[i])) vi.push(i);
+    if (vi.length <= 1) return [{ ph: ph, stress: p.st.length > 0 || vi.length === 1 }];
+    const cuts = [0];
+    for (let k = 0; k + 1 < vi.length; k++) {
+      const a = vi[k] + 1, b = vi[k + 1];        /* consonants between two vowels: ph[a..b) */
+      let cut = b;
+      for (let j = a; j <= b; j++) { if (j === b || ONSETS.has(ph.slice(j, b))) { cut = j; break; } }
+      cuts.push(cut);
+    }
+    const out = [];
+    for (let k = 0; k < cuts.length; k++) {
+      const from = cuts[k], to = k + 1 < cuts.length ? cuts[k + 1] : ph.length;
+      out.push({ ph: ph.slice(from, to), stress: p.st.some(function (s) { return s >= from && s < to; }) });
+    }
+    return out.filter(function (s) { return s.ph; });
+  };
+  /* Sound letters to what the voice reads. stretch: hold the sounds that can be held (for sounding a
+     word out slowly without breaking it into pieces). */
+  K.toVoice = function (ph, stressed, stretch) {
+    let out = "", markDone = false;
+    for (let i = 0; i < ph.length; i++) {
+      const c = ph[i];
+      const v = K.isVowel(c);
+      if (v && stressed && !markDone) { out += "ˈ"; markDone = true; }
+      out += (v && stressed && VOICE_IPA_STRESSED[c]) || VOICE_IPA[c] || "";
+      if (stretch && K.CONTINUOUS.has(c)) out += "ːː";
+    }
+    return out;
+  };
+  /* A whole word for the voice, stress where the dictionary puts it. */
+  K.wordVoice = function (pron) {
+    const p = typeof pron === "string" ? K.parse(pron) : pron;
+    let out = "";
+    for (let i = 0; i < p.ph.length; i++) {
+      const c = p.ph[i], stressed = p.st.indexOf(i) >= 0;
+      if (stressed) out += "ˈ";
+      out += (stressed && VOICE_IPA_STRESSED[c]) || VOICE_IPA[c] || "";
+    }
+    return out;
+  };
+
+  /* ---------- Spelling what was heard ("shaddy"), for the grown-up and the word review ---------- */
+  const SPELL = { A: "o", "@": "a", x: "u", W: "ow", Y: "i", E: "e", R: "er", e: "ay", i: "ee", I: "i", o: "oa", O: "oy", U: "oo", u: "oo",
+    b: "b", C: "ch", d: "d", D: "th", F: "d", f: "f", g: "g", h: "h", J: "j", k: "k", l: "l", m: "m", n: "n", G: "ng", p: "p", r: "r", s: "s", S: "sh", t: "t", T: "th", v: "v", w: "w", y: "y", z: "z" };
+  const SHORT = new Set("@EIAxU".split(""));
+  K.spell = function (codes) {
+    const c = String(codes || "");
+    let out = "";
+    for (let i = 0; i < c.length; i++) {
+      const x = c[i], next = c[i + 1], after = c[i + 2];
+      let s = SPELL[x] || "";
+      if (x === "k" && i === 0 && next && "ieIEy".indexOf(next) < 0) s = "c";
+      if (x === "i" && i === c.length - 1 && i > 0) s = "y";
+      if (x === "o" && (i === c.length - 1 || !K.isVowel(next))) s = i === c.length - 1 ? "o" : "oa";
+      if (x === "E" && next === "r") s = "ai";
+      if (x === "A" && next === "r") s = "a";
+      if (x === "Y" && i === c.length - 1) s = "y";
+      /* A short vowel, one consonant, then another vowel: double it, so "sh-a-d-ee" reads "shaddy". */
+      if (!K.isVowel(x) && s.length === 1 && i > 0 && SHORT.has(c[i - 1]) && next && K.isVowel(next) && !(after === undefined && next === "x")) s = s + s;
+      if (x === "k" && i > 0 && SHORT.has(c[i - 1]) && !next) s = "ck";
+      out += s;
+    }
+    return out.replace(/cc/g, "ck").replace(/^c(?=[ei])/, "k");
+  };
+
+  /* ---------- Comparing sounds ---------- */
+  const PAIRS = {};
+  function pair(a, b, cost) { a.split("").forEach(function (x) { b.split("").forEach(function (y) { if (x !== y) { PAIRS[x + y] = Math.min(PAIRS[x + y] || 9, cost); PAIRS[y + x] = Math.min(PAIRS[y + x] || 9, cost); } }); }); }
+  pair("tdF", "tdF", 0.2);                 /* butter said with a flap */
+  pair("bp", "bp", 0.5); pair("dt", "dt", 0.5); pair("gk", "gk", 0.5); pair("vf", "vf", 0.5); pair("zs", "zs", 0.5);
+  pair("JC", "JC", 0.5); pair("SC", "SC", 0.5); pair("mn", "mn", 0.5); pair("nG", "nG", 0.5); pair("DT", "DT", 0.5);
+  pair("rR", "rR", 0.4); pair("yi", "yi", 0.4); pair("wu", "wu", 0.5);
+  /* Sounds a young child may not make yet. These are speech, not reading, so they are let through. */
+  const YOUNG = { rw: 1, wr: 1, lw: 1, wl: 1, Tf: 1, fT: 1, Dd: 1, dD: 1, Dv: 1, vD: 1, sT: 1, Ts: 1, zD: 1, Dz: 1, Ss: 1, sS: 1, CS: 1, SC: 1 };
+  K.subCost = function (exp, got) {
+    if (exp === got) return 0;
+    const vv = K.isVowel(exp), gv = K.isVowel(got);
+    if (PAIRS[exp + got] != null) return PAIRS[exp + got];
+    if (vv && gv) return 0.7;
+    if (!vv && !gv) return 0.85;
+    return 1.3;
+  };
+  /* Is this difference a reading mistake at all? exp is the sound on the page, got what was heard. */
+  K.benign = function (exp, got, ctx) {
+    if (exp === got) return true;
+    ctx = ctx || {};
+    if ("tdF".indexOf(exp) >= 0 && "tdF".indexOf(got) >= 0) return true;
+    if (ctx.young && YOUNG[exp + got]) return true;
+    if (K.isVowel(exp) && K.isVowel(got) && !ctx.stressed) {
+      /* Unstressed vowels drift toward "uh" in ordinary speech: the "a" in "about". */
+      if ("xIiEU".indexOf(exp) >= 0 && "xIiEU".indexOf(got) >= 0) return true;
+      if (exp === "R" && got === "x") return true;
+    }
+    if (exp === "z" && got === "s" && ctx.last) return true;
+    if (!ctx.stressed && ((exp === "y" && got === "i") || (exp === "i" && got === "y"))) return true;   /* Na-dya and Na-dee-a */
+    if ((exp === "E" || exp === "@" || exp === "e") && (got === "E" || got === "@" || got === "e") && ctx.beforeR) return true;   /* Mary, merry, marry */
+    return false;
+  };
+  /* Edit-distance alignment of what was heard against one way of saying the word, counting only the
+     differences that matter. Returns { cost, ops: [{ e: index in word or -1, g: index in heard or -1 }] } */
+  K.compare = function (pron, heard, opt) {
+    const p = typeof pron === "string" ? K.parse(pron) : pron, e = p.ph, g = heard;
+    const n = e.length, m = g.length, D = [], B = [];
+    for (let i = 0; i <= n; i++) { D.push(new Float64Array(m + 1)); B.push(new Int8Array(m + 1)); }
+    const ctxOf = function (i) { return { young: opt && opt.young, stressed: p.st.indexOf(i) >= 0 || p.sec.indexOf(i) >= 0, last: i === n - 1, beforeR: e[i + 1] === "r" }; };
+    const delC = function (i) { return e[i] === "x" || e[i] === "h" ? 0.5 : 1; };
+    const insC = function (j) { return g[j] === "x" || g[j] === "h" ? 0.4 : 0.8; };
+    for (let i = 1; i <= n; i++) { D[i][0] = D[i - 1][0] + delC(i - 1); B[i][0] = 1; }
+    for (let j = 1; j <= m; j++) { D[0][j] = D[0][j - 1] + insC(j - 1); B[0][j] = 2; }
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
+      const s = D[i - 1][j - 1] + (K.benign(e[i - 1], g[j - 1], ctxOf(i - 1)) ? 0 : K.subCost(e[i - 1], g[j - 1]));
+      const d = D[i - 1][j] + delC(i - 1), ins = D[i][j - 1] + insC(j - 1);
+      if (s <= d && s <= ins) { D[i][j] = s; B[i][j] = 0; } else if (d <= ins) { D[i][j] = d; B[i][j] = 1; } else { D[i][j] = ins; B[i][j] = 2; }
+    }
+    const ops = [];
+    for (let i = n, j = m; i > 0 || j > 0;) {
+      const b = i > 0 && j > 0 ? B[i][j] : i > 0 ? 1 : 2;
+      if (b === 0) { ops.unshift({ e: i - 1, g: j - 1 }); i--; j--; } else if (b === 1) { ops.unshift({ e: i - 1, g: -1 }); i--; } else { ops.unshift({ e: -1, g: j - 1 }); j--; }
+    }
+    return { cost: D[n][m], ops: ops };
+  };
+
+  /* ---------- The model's scores ---------- */
+  /* Turn raw model output (T frames x V symbols) into log-probabilities over 39 classes: class 0 is
+     "no new sound" (the model's blank and its word gaps), classes 1..38 follow K.CODES. */
+  K.makeMap = function (vocab) {
+    const ids = new Int32Array(K.CODES.length).fill(-1), blanks = [];
+    Object.keys(vocab).forEach(function (tok) {
+      const id = vocab[tok], code = K.TOK[tok];
+      if (code) ids[K.CODES.indexOf(code)] = id;
+      else blanks.push(id);
+    });
+    return { ids: ids, blanks: blanks, NC: K.CODES.length + 1 };
+  };
+  K.prepare = function (logits, T, V, map) {
+    const NC = map.NC, lp = new Float32Array(T * NC);
+    for (let t = 0; t < T; t++) {
+      const o = t * V;
+      let mx = -Infinity;
+      for (let v = 0; v < V; v++) if (logits[o + v] > mx) mx = logits[o + v];
+      let sum = 0;
+      for (let v = 0; v < V; v++) sum += Math.exp(logits[o + v] - mx);
+      const lse = mx + Math.log(sum);
+      let bs = 0;
+      for (let k = 0; k < map.blanks.length; k++) bs += Math.exp(logits[o + map.blanks[k]] - lse);
+      lp[t * NC] = Math.log(Math.max(bs, 1e-30));
+      for (let c = 0; c < K.CODES.length; c++) lp[t * NC + 1 + c] = map.ids[c] >= 0 ? logits[o + map.ids[c]] - lse : -30;
+    }
+    return { lp: lp, T: T, NC: NC };
+  };
+  /* The single most likely string of sounds, with the frames each sound covers. */
+  K.greedy = function (S, t0, t1) {
+    const lp = S.lp, NC = S.NC, out = [];
+    t0 = t0 || 0; t1 = t1 == null ? S.T - 1 : t1;
+    let prev = 0;
+    for (let t = t0; t <= t1; t++) {
+      let best = 0, bv = lp[t * NC];
+      for (let k = 1; k < NC; k++) if (lp[t * NC + k] > bv) { bv = lp[t * NC + k]; best = k; }
+      if (best !== 0 && best !== prev) out.push({ c: K.CODES[best - 1], f0: t, f1: t });
+      else if (best !== 0 && best === prev && out.length) out[out.length - 1].f1 = t;
+      prev = best;
+    }
+    return out;
+  };
+  function lse2(a, b) { if (a === -Infinity) return b; if (b === -Infinity) return a; return a > b ? a + Math.log1p(Math.exp(b - a)) : b + Math.log1p(Math.exp(a - b)); }
+  /* How well frames t0..t1 fit a string of sounds (CTC log-likelihood). */
+  K.fit = function (S, t0, t1, codes) {
+    const lp = S.lp, NC = S.NC, L = codes.length, N = 2 * L + 1;
+    const lab = new Int32Array(N);
+    for (let s = 0; s < N; s++) lab[s] = s % 2 ? K.CODES.indexOf(codes[(s - 1) >> 1]) + 1 : 0;
+    let prev = new Float64Array(N).fill(-Infinity), cur = new Float64Array(N);
+    prev[0] = lp[t0 * NC];
+    if (L) prev[1] = lp[t0 * NC + lab[1]];
+    for (let t = t0 + 1; t <= t1; t++) {
+      for (let s = 0; s < N; s++) {
+        let v = prev[s];
+        if (s > 0) v = lse2(v, prev[s - 1]);
+        if (s > 1 && s % 2 && lab[s] !== lab[s - 2]) v = lse2(v, prev[s - 2]);
+        cur[s] = v + lp[t * NC + lab[s]];
+      }
+      const tmp = prev; prev = cur; cur = tmp;
+    }
+    return L ? lse2(prev[N - 1], prev[N - 2]) : prev[0];
+  };
+  /* Which frames went to which sound when the frames are made to fit a given string (best path).
+     Returns for each sound the frames [f0, f1] and how far its score falls below the strongest
+     other sound in those frames (0 means it was the model's first choice), plus that other sound. */
+  K.force = function (S, t0, t1, codes) {
+    const lp = S.lp, NC = S.NC, L = codes.length, N = 2 * L + 1, T = t1 - t0 + 1;
+    if (!L || T < 1) return [];
+    const lab = new Int32Array(N);
+    for (let s = 0; s < N; s++) lab[s] = s % 2 ? K.CODES.indexOf(codes[(s - 1) >> 1]) + 1 : 0;
+    const V = new Float64Array(T * N).fill(-Infinity), BP = new Int8Array(T * N);
+    V[0] = lp[t0 * NC]; V[1] = lp[t0 * NC + lab[1]];
+    for (let t = 1; t < T; t++) for (let s = 0; s < N; s++) {
+      let best = V[(t - 1) * N + s], from = 0;
+      if (s > 0 && V[(t - 1) * N + s - 1] > best) { best = V[(t - 1) * N + s - 1]; from = 1; }
+      if (s > 1 && s % 2 && lab[s] !== lab[s - 2] && V[(t - 1) * N + s - 2] > best) { best = V[(t - 1) * N + s - 2]; from = 2; }
+      V[t * N + s] = best + lp[(t0 + t) * NC + lab[s]]; BP[t * N + s] = from;
+    }
+    let s = V[(T - 1) * N + N - 1] >= V[(T - 1) * N + N - 2] ? N - 1 : N - 2;
+    const frames = codes.split("").map(function () { return []; });
+    for (let t = T - 1; t >= 0; t--) {
+      if (s % 2) frames[(s - 1) >> 1].push(t0 + t);
+      s -= BP[t * N + s];
+      if (s < 0) break;
+    }
+    return codes.split("").map(function (c, i) {
+      const fr = frames[i].sort(function (a, b) { return a - b; });
+      if (!fr.length) return { c: c, f0: -1, f1: -1, gop: -9, other: null };
+      const k = K.CODES.indexOf(c) + 1;
+      let gop = 0;
+      const votes = {};
+      fr.forEach(function (t) {
+        let mx = -Infinity, arg = 0;
+        for (let q = 1; q < NC; q++) if (q !== k && lp[t * NC + q] > mx) { mx = lp[t * NC + q]; arg = q; }
+        gop += Math.min(0, lp[t * NC + k] - mx);
+        votes[arg] = (votes[arg] || 0) + 1;
+      });
+      const other = Object.keys(votes).sort(function (a, b) { return votes[b] - votes[a]; })[0];
+      return { c: c, f0: fr[0], f1: fr[fr.length - 1], gop: gop / fr.length, other: K.CODES[other - 1] };
+    });
+  };
+
+  /* ---------- Judging one word ----------
+     prons: the ways the word may be said; heard: the sounds the model heard for it; frames t0..t1.
+     opt: { tau (how much worse the expected sounds may fit before it counts as wrong), young }.
+     Returns { ok, why, heard, pron, gap, diffs: [{ i, exp, got }] } */
+  K.STRICT = { gentle: 7, standard: 4.5, strict: 2.5 };
+  K.judge = function (S, t0, t1, prons, heard, opt) {
+    opt = opt || {};
+    const tau = opt.tau == null ? K.STRICT.standard : opt.tau;
+    /* A word read on its own is said in full: "an" as "an", not the quick "un" used in a sentence. */
+    if (opt.alone && prons.some(function (p) { return p.st.length; })) prons = prons.filter(function (p) { return p.st.length; });
+    /* Several tries in one breath ("fair... far", or "c-a... cat"): the last good try is the one that
+       counts, as in a running record. Sounds after it still count against the word. */
+    if (heard.length > 2 && heard.length <= 24) {
+      let bestSpan = null;
+      for (let a = 0; a < heard.length; a++) for (let b = a + 1; b <= heard.length; b++) {
+        const sub = heard.slice(a, b).map(function (h) { return h.c; }).join("");
+        let c = Infinity;
+        prons.forEach(function (p) { c = Math.min(c, K.compare(p, sub, opt).cost); });
+        c += 0.12 * a + 0.8 * (heard.length - b);
+        if (!bestSpan || c <= bestSpan.c + 1e-9) bestSpan = { a: a, b: b, c: c };
+      }
+      if (bestSpan && (bestSpan.a > 0 || bestSpan.b < heard.length)) {
+        const kept = heard.slice(bestSpan.a, bestSpan.b);
+        if (bestSpan.a > 0 && S) t0 = Math.max(t0, kept[0].f0 - 2);
+        heard = kept;
+      }
+    }
+    const got = heard.map(function (h) { return h.c; }).join("");
+    let best = null;
+    prons.forEach(function (p) {
+      const cmp = K.compare(p, got, opt);
+      const score = { p: p, cmp: cmp };
+      if (!best || cmp.cost < best.cmp.cost) best = score;
+    });
+    if (!best) return { ok: true, why: "unknown word", heard: got, gap: 0, diffs: [] };
+    const diffs = [];
+    best.cmp.ops.forEach(function (op) {
+      const e = op.e >= 0 ? best.p.ph[op.e] : "", g = op.g >= 0 ? got[op.g] : "";
+      if (e === g) return;
+      const ctx = { young: opt.young, stressed: op.e >= 0 && (best.p.st.indexOf(op.e) >= 0 || best.p.sec.indexOf(op.e) >= 0), last: op.e === best.p.ph.length - 1, beforeR: best.p.ph[op.e + 1] === "r" };
+      if (e && g && K.benign(e, g, ctx)) return;
+      if (!e && (g === "x" || g === "h")) return;            /* a breath or "uh" around the word */
+      if (!g && e === "x" && !ctx.stressed) return;          /* a swallowed unstressed vowel */
+      diffs.push({ i: op.e, exp: e, got: g, stressed: ctx.stressed });
+    });
+    if (!diffs.length) return { ok: true, why: "sounds match", heard: got, pron: best.p, gap: 0, diffs: [] };
+    if (!S || t1 < t0) return { ok: false, why: "sounds differ", heard: got, pron: best.p, gap: 99, diffs: diffs };
+    /* The sounds heard differ. Was it really said differently, or is the model unsure? Compare how
+       well the audio fits the word as written against what was heard. */
+    const fitHeard = K.fit(S, t0, t1, got);
+    let fitWord = -Infinity, bestP = best.p;
+    prons.forEach(function (p) { const f = K.fit(S, t0, t1, p.ph); if (f > fitWord) { fitWord = f; bestP = p; } });
+    const gap = Math.max(0, fitHeard - fitWord);
+    /* The stressed vowel carries the word. If the model was sure it heard another vowel there, that
+       alone is a mistake ("sh-a-dy" for "shady"), whatever the overall fit. */
+    let vowelSlip = null;
+    if (gap > tau * 0.4) {
+      const al = K.force(S, t0, t1, bestP.ph);
+      al.forEach(function (a, i) {
+        if (!K.isVowel(a.c) || bestP.st.indexOf(i) < 0) return;
+        if (a.gop < -2.5 && a.other && K.isVowel(a.other) && !K.benign(a.c, a.other, { stressed: true, beforeR: bestP.ph[i + 1] === "r" })) vowelSlip = { i: i, exp: a.c, got: a.other, stressed: true };
+      });
+    }
+    const ok = gap < tau && !vowelSlip;
+    return { ok: ok, why: ok ? "close enough" : vowelSlip ? "vowel" : "sounds differ", heard: got, pron: bestP, gap: gap, diffs: vowelSlip ? [vowelSlip] : diffs };
+  };
+
+  /* ---------- Lining up a stretch of speech with the words on the page ----------
+     words: [{ text, prons }] for a window of the text; from: index in the window where the reader is
+     expected to be. heard: greedy sounds with frames. Returns the words the speech covered, in
+     order: [{ w: window index, heard: [sounds], complete }], plus skipped words. */
+  K.lineUp = function (words, from, heard, opt) {
+    opt = opt || {};
+    const cols = [], wordAt = [], starts = [];
+    words.forEach(function (w, k) {
+      const p = w.prons && w.prons.length ? w.prons[0].ph : "";
+      starts.push(cols.length);
+      for (let i = 0; i < p.length; i++) { cols.push(p[i]); wordAt.push(k); }
+    });
+    starts.push(cols.length);
+    const N = cols.length, M = heard.length, INF = 1e9;
+    if (!N || !M) return { items: [], skipped: [], end: from };
+    const D = [], B = [];
+    for (let j = 0; j <= M; j++) { D.push(new Float64Array(N + 1).fill(INF)); B.push(new Int32Array(N + 1).fill(-1)); }
+    /* Where the reader may start: at the expected word (free), a few words back (going back to fix
+       or repeat), or a few words ahead (skipped). */
+    for (let k = 0; k < words.length; k++) {
+      const back = from - k, fwd = k - from;
+      if (back > 4 || fwd > 6) continue;
+      D[0][starts[k]] = back > 0 ? 0.25 * back : fwd > 0 ? 1.2 * fwd : 0;
+      B[0][starts[k]] = -2;
+    }
+    const insC = function (c, edge) { return edge ? 0.3 : c === "x" || c === "h" ? 0.45 : 0.85; };
+    const delC = function (col) { return cols[col] === "x" || cols[col] === "h" ? 0.55 : 1.0; };
+    for (let j = 0; j <= M; j++) {
+      for (let c = 0; c <= N; c++) {
+        let v = D[j][c];
+        /* skip a whole word at a word start */
+        if (c > 0) {
+          const d = D[j][c - 1] + delC(c - 1);
+          if (d < v) { v = d; B[j][c] = 1; }
+          const k = wordAt[c - 1];
+          if (starts[k + 1] === c) {
+            const len = starts[k + 1] - starts[k], sk = D[j][starts[k]] + 0.9 + 0.15 * len;
+            if (sk < v) { v = sk; B[j][c] = 3; }
+          }
+        }
+        if (j > 0) {
+          const ins = D[j - 1][c] + insC(heard[j - 1].c, c === 0 || c === N);
+          if (ins < v) { v = ins; B[j][c] = 2; }
+          if (c > 0) {
+            const m = D[j - 1][c - 1] + K.subCost(cols[c - 1], heard[j - 1].c);
+            if (m < v) { v = m; B[j][c] = 0; }
+          }
+        }
+        D[j][c] = v;
+      }
+    }
+    /* End anywhere: the speech may stop mid-sentence. */
+    let endC = 0, ev = INF;
+    for (let c = 0; c <= N; c++) { const v = D[M][c] + (starts.indexOf(c) >= 0 ? 0 : 0.6); if (v < ev) { ev = v; endC = c; } }
+    const perWord = words.map(function () { return { heard: [], matched: 0, touched: false, skipped: false }; });
+    let j = M, c = endC, startC = 0;
+    while (j > 0 || c > 0) {
+      const b = B[j][c];
+      if (b === -2 || (b === -1 && j === 0)) { startC = c; break; }
+      if (b === 0) { const k = wordAt[c - 1]; perWord[k].heard.unshift(heard[j - 1]); perWord[k].touched = true; if (cols[c - 1] === heard[j - 1].c) perWord[k].matched++; j--; c--; }
+      else if (b === 1) { perWord[wordAt[c - 1]].touched = true; c--; }
+      else if (b === 3) { const k = wordAt[c - 1]; perWord[k].skipped = true; c = starts[k]; }
+      else if (b === 2) {
+        /* An extra sound belongs to the word it sits next to. */
+        const k = c > 0 ? wordAt[c - 1] : c < N ? wordAt[c] : -1;
+        if (k >= 0 && c > starts[k] && c < starts[k + 1]) perWord[k].heard.unshift(heard[j - 1]);
+        j--;
+      } else break;
+    }
+    const firstW = cols.length ? wordAt[Math.min(startC, N - 1)] : 0;
+    const lastW = endC > 0 ? wordAt[endC - 1] : firstW - 1;
+    const items = [], skipped = [];
+    for (let k = Math.min(firstW, from); k <= lastW; k++) {
+      if (k < firstW) { if (k >= from) skipped.push(k); continue; }
+      const pw = perWord[k], len = starts[k + 1] - starts[k];
+      if (pw.skipped || !pw.heard.length) { skipped.push(k); continue; }
+      const complete = k < lastW || endC === starts[k + 1];
+      items.push({ w: k, heard: pw.heard, complete: complete });
+    }
+    return { items: items, skipped: skipped, start: firstW, end: lastW + 1, cost: ev };
+  };
+
+  root.EarsCore = K;
+  if (typeof module !== "undefined" && module.exports) module.exports = K;
+})(typeof self !== "undefined" ? self : typeof window !== "undefined" ? window : globalThis);
