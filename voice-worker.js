@@ -32,8 +32,12 @@ async function pump() {
   if (busy) return;
   busy = true;
   while (queue.length) {
-    const job = queue.shift();
-    if (job.seq < cancelBelow) continue;
+    /* Speech that is wanted now goes before speech being made ahead of time. */
+    let at = queue.findIndex(function (j) { return !j.keep; });
+    if (at < 0) at = 0;
+    const job = queue.splice(at, 1)[0];
+    if (!job.keep && job.seq < cancelBelow) continue;
+    const t0 = performance.now();
     try {
       await load(job.gpu);
       let audio;
@@ -41,9 +45,9 @@ async function pump() {
         const ids = tts.tokenizer(job.ipa, { truncation: true }).input_ids;
         audio = await tts.generate_from_ids(ids, { voice: job.voice, speed: job.speed });
       } else audio = await tts.generate(job.text, { voice: job.voice, speed: job.speed });
-      if (job.seq < cancelBelow) continue;
+      if (!job.keep && job.seq < cancelBelow) continue;
       const data = new Float32Array(audio.audio);
-      post({ type: "audio", id: job.id, seq: job.seq, audio: data, rate: audio.sampling_rate || 24000 }, [data.buffer]);
+      post({ type: "audio", id: job.id, seq: job.seq, audio: data, rate: audio.sampling_rate || 24000, ms: Math.round(performance.now() - t0) }, [data.buffer]);
     } catch (e) {
       post({ type: "audio", id: job.id, seq: job.seq, error: String(e && e.message || e) });
     }
@@ -53,6 +57,6 @@ async function pump() {
 self.onmessage = function (e) {
   const m = e.data || {};
   if (m.type === "load") { load(m.gpu).catch(function () {}); return; }
-  if (m.type === "cancel") { cancelBelow = m.seq; queue.length = 0; return; }
+  if (m.type === "cancel") { cancelBelow = m.seq; for (let i = queue.length - 1; i >= 0; i--) if (!queue[i].keep) queue.splice(i, 1); return; }
   if (m.type === "say") { queue.push(m); pump(); }
 };

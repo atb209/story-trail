@@ -493,6 +493,12 @@ input[type="password"] { width: 100%; }
 .choices.waiting .choice.saying { opacity: 1; filter: none; }
 @media (prefers-reduced-motion: reduce) { .choices.ready .choice:not([disabled]) { outline: 5px solid var(--sun); outline-offset: 3px; } }
 
+/* The letter or word a question is about: big, bright and gently pulsing. */
+.prompt .target { display: inline-block; padding: 0 0.3em; border-radius: 0.35em; background: var(--sun); box-shadow: inset 0 -0.14em 0 rgba(31, 42, 77, 0.18); animation: targetpulse 1.4s ease-in-out infinite; }
+.prompt .target.letter { font-family: var(--read); font-size: 2.3em; font-weight: 700; line-height: 1.1; padding: 0.02em 0.32em 0.08em; margin: 0 0 16px 0.18em; vertical-align: middle; border: 4px solid var(--ink); box-shadow: 0 6px 0 var(--ink); }
+@keyframes targetpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .prompt .target { outline: 4px solid var(--ink); } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

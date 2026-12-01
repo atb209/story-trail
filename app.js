@@ -442,7 +442,12 @@
     const voiceNote = el("span", { class: "muted small" });
     function testVoice() {
       voiceNote.textContent = Voice.ready() ? "Playing." : "Loading the voice first…";
-      Voice.say("Hi! I am Pip. I will be your reading guide. Let's read the word cat. C, a, t. Cat.").then(function () { voiceNote.textContent = Voice.ready() ? "If you heard Pip, the voice works." : "That was the browser's own voice. Pip's voice is not set up yet."; });
+      Voice.say("Hi! I am Pip. I will be your reading guide. Let's read the word cat. C, a, t. Cat.").then(function () {
+        if (!Voice.ready()) { voiceNote.textContent = "That was the browser's own voice. Pip's voice is not set up yet."; return; }
+        /* How quickly this computer makes Pip's speech: slower than it is spoken means waits before Pip talks. */
+        const x = Voice.rtf ? Math.round(10 / Voice.rtf) / 10 : 0, on = S.models.device === "webgpu" ? "graphics chip" : "processor";
+        voiceNote.textContent = "If you heard Pip, the voice works." + (x ? " This computer makes Pip's speech " + x + " times faster than it is spoken (" + on + ")." + (x < 1.3 ? " That is slow, so Pip may wait before talking. Closing other tabs and apps helps." : "") : "");
+      });
     }
     const VOICES = [["af_heart", "Heart (warm)"], ["af_bella", "Bella (bright)"], ["af_nicole", "Nicole (soft)"], ["am_michael", "Michael (calm)"], ["bf_emma", "Emma (British)"]];
     const voiceSel = el("select", { id: "g-voice" }, VOICES.map(function (v) { return option(v[0], v[1], S.settings.voice === v[0]); }));

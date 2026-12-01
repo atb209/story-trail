@@ -169,26 +169,55 @@
       return w[0] === w[0].toUpperCase() ? to.charAt(0).toUpperCase() + to.slice(1) : to;
     });
   }
-  /* For young listeners: a long sentence is said in short phrases with a breath between them, at a
-     natural speed, instead of slowing the whole voice down (which sounds stretched and strange).
-     Each phrase but the last ends with a comma so the voice keeps the sentence's tune. */
+  /* For young listeners a very long sentence gets a comma or two, so the voice takes its own short
+     breath there. It stays one piece of speech: nothing is cut up, and no silence is added. */
   const LINK = /^(and|but|or|so|then|because|when|while|on|in|at|with|from|into|under|over|by|after|before|until|who|which|where)$/i;
-  function phrasesOf(s) {
-    const out = [];
-    String(s).split(/(?<=[,;:])\s+/).forEach(function (part) {
+  function breathe(s) {
+    return String(s).split(/(?<=[,;:])\s+/).map(function (part) {
       const w = part.split(/\s+/).filter(Boolean);
-      if (w.length <= 5) { out.push(part); return; }
-      let cur = [];
+      if (w.length < 9) return part;
+      const out = [];
+      let run = 0;
       w.forEach(function (x, i) {
-        if (cur.length >= 3 && w.length - i >= 2 && LINK.test(x.replace(/[^A-Za-z]/g, ""))) { const t = cur.join(" "); out.push(/[,;:]$/.test(t) ? t : t + ","); cur = []; }
-        cur.push(x);
+        if (run >= 4 && w.length - i >= 3 && LINK.test(x.replace(/[^A-Za-z]/g, ""))) { out[out.length - 1] += ","; run = 0; }
+        out.push(x); run++;
       });
-      if (cur.length) out.push(cur.join(" "));
-    });
-    return out.length ? out : [s];
+      return out.join(" ");
+    }).join(" ");
   }
-  const pendingAudio = {};
+  /* The voice model leaves silence of its own at the start and end of everything it says. That is
+     cut off here, so the stop between two sentences is exactly the stop asked for and no longer. */
+  function trimClip(audio, rate) {
+    const win = Math.max(1, Math.round(rate / 100)), n = Math.floor(audio.length / win);
+    if (n < 4) return { audio: audio, lead: 0, tail: 0 };
+    const rms = new Float32Array(n);
+    let peak = 0;
+    for (let w = 0; w < n; w++) {
+      let sum = 0;
+      for (let i = w * win, e = i + win; i < e; i++) sum += audio[i] * audio[i];
+      rms[w] = Math.sqrt(sum / win);
+      if (rms[w] > peak) peak = rms[w];
+    }
+    const thr = Math.max(0.002, peak * 0.02);
+    let a = 0;
+    while (a < n && rms[a] < thr) a++;
+    if (a >= n) return { audio: audio.slice(0, Math.min(audio.length, win * 2)), lead: 0, tail: 0, silent: true };
+    let b = n - 1;
+    while (b > a && rms[b] < thr) b--;
+    /* Keep a little air: 30 ms before the first sound, 70 ms after the last, for soft starts and endings. */
+    const from = Math.max(0, (a - 3) * win), to = Math.min(audio.length, (b + 8) * win);
+    const out = audio.slice(from, to), fade = Math.min(Math.round(rate * 0.004), out.length >> 1);
+    for (let i = 0; i < fade; i++) { out[i] *= i / fade; out[out.length - 1 - i] *= i / fade; }
+    return { audio: out, lead: Math.round(from / rate * 1000), tail: Math.round((audio.length - to) / rate * 1000) };
+  }
+  P.trimClip = trimClip; P.breathe = breathe;
+  const pendingAudio = {};      /* job id -> { fn, keep }: speech being made right now */
+  const inflight = {};          /* cache key -> promise, for speech being made ahead of time */
   let jobId = 0;
+  /* Anything being made for speech that has been cut off is let go, so nothing waits on it for ever. */
+  function dropPending() {
+    Object.keys(pendingAudio).forEach(function (k) { const p = pendingAudio[k]; if (p.keep) return; delete pendingAudio[k]; p.fn({ error: "stopped" }); });
+  }
   const cache = new Map();
   function cacheGet(k) { if (!cache.has(k)) return null; const v = cache.get(k); cache.delete(k); cache.set(k, v); return v; }
   function cachePut(k, v) { cache.set(k, v); if (cache.size > 160) cache.delete(cache.keys().next().value); }
@@ -208,25 +237,29 @@
         if (m.type === "progress") { S.models.voiceP = m.total ? m.loaded / m.total : 0; modelsMoved(); }
         else if (m.type === "ready") { S.models.voice = "ready"; S.models.voiceP = 1; S.models.device = m.device; S.caps.tts = true; modelsMoved(true); }
         else if (m.type === "error") { S.models.voice = "failed"; S.models.voiceErr = m.message; changed(); }
-        else if (m.type === "audio") { const p = pendingAudio[m.id]; if (p) { delete pendingAudio[m.id]; p(m); } }
+        else if (m.type === "audio") { const p = pendingAudio[m.id]; if (p) { delete pendingAudio[m.id]; p.fn(m); } }
       };
       this.worker.onerror = function (e) { S.models.voice = "failed"; S.models.voiceErr = String(e && e.message || "worker error"); changed(); };
     },
     load: function () { this.init(); if (this.worker && S.models.voice !== "ready") { if (S.models.voice !== "loading") { S.models.voice = "loading"; changed(); } this.worker.postMessage({ type: "load", gpu: true }); } },
-    /* How fast, and how long to stop between sentences, for the current reader. */
+    /* How fast Pip talks and how long Pip stops, for the current reader.
+       gap: the silence between two sentences, in milliseconds. It is exact: each piece of speech has
+       its own silence trimmed off first. About two thirds of a second for a three-year-old and half
+       a second at five or six is a clear stop without dragging; older readers get less.
+       item: lessons ask for longer stops between things said one at a time (answer choices, the two
+       halves of a word, claps). Those were written generously and are scaled by this.
+       breathe: a very long sentence gets a comma so the voice takes its own short breath. */
     pace: function () {
       const r = S.reader;
       const age = r ? r.age || 8 : 9, step = r ? Math.max(-2, Math.min(2, r.speed || 0)) : 0;
-      /* Close to natural speed at every age: young readers get longer stops between sentences and a
-         short breath between phrases instead of a slowed-down voice. */
       let rate = age <= 4 ? 0.93 : age <= 6 ? 0.95 : age <= 8 ? 0.97 : 1.0;
-      let gap = age <= 4 ? 1100 : age <= 6 ? 900 : age <= 8 ? 550 : 250;
-      let phrase = age <= 4 ? 380 : age <= 6 ? 280 : 0;
+      let gap = age <= 4 ? 650 : age <= 6 ? 550 : age <= 8 ? 400 : 280;
+      let item = 0.7;
       rate = Math.max(0.85, Math.min(1.2, rate + 0.04 * step));
-      gap = Math.max(150, gap - 200 * step);
-      phrase = step > 0 ? Math.max(0, phrase - 120 * step) : phrase - 60 * step;
-      if (S.settings.gaps === false) { gap = 150; phrase = 0; }
-      return { rate: rate, gap: gap, phrase: phrase };
+      gap = Math.max(150, gap - 120 * step);
+      item = Math.max(0.4, item - 0.1 * step);
+      if (S.settings.gaps === false) { gap = 150; item = 0.4; }
+      return { rate: rate, gap: gap, item: item, breathe: age <= 6 && S.settings.gaps !== false };
     },
     rate: function () { return this.pace().rate; },
     stop: function () {
@@ -234,26 +267,33 @@
       if (this.worker) this.worker.postMessage({ type: "cancel", seq: this.seq });
       this.sources.forEach(function (s) { try { s.onended = null; s.stop(); } catch (e) { /* already stopped */ } if (s._done) s._done(); });
       this.sources = [];
-      Object.keys(pendingAudio).forEach(function (k) { const p = pendingAudio[k]; delete pendingAudio[k]; p({ error: "stopped" }); });
+      dropPending();
       try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
       Coach.talk(false);
     },
-    /* Ask the voice model for one piece of speech. */
-    make: function (piece, my) {
+    /* Ask the voice model for one piece of speech. keep: it is being made ahead of time, and is
+       finished and kept even if Pip is interrupted meanwhile. */
+    make: function (piece, my, keep) {
       const key = S.settings.voice + "|" + piece.speed + "|" + (piece.ipa ? "ipa:" + piece.ipa : piece.text);
       const hit = cacheGet(key);
       if (hit) return Promise.resolve(hit);
-      const id = ++jobId;
+      if (inflight[key]) return inflight[key];
+      const id = ++jobId, t0 = performance.now();
       const self = this;
-      return new Promise(function (res) {
-        pendingAudio[id] = function (m) {
+      const made = new Promise(function (res) {
+        pendingAudio[id] = { keep: !!keep, fn: function (m) {
+          if (keep) delete inflight[key];
           if (m.error || !m.audio) return res(null);
-          const out = { audio: m.audio, rate: m.rate };
+          const t = trimClip(m.audio, m.rate), out = { audio: t.audio, rate: m.rate, lead: t.lead, tail: t.tail, took: Math.round(performance.now() - t0), work: m.ms || 0 };
+          /* How fast this computer makes speech: time spent making it over how long it lasts. */
+          if (m.ms && m.audio.length > m.rate * 0.4) { const x = m.ms / (m.audio.length / m.rate * 1000); self.rtf = self.rtf ? self.rtf * 0.7 + x * 0.3 : x; }
           cachePut(key, out);
           res(out);
-        };
-        self.worker.postMessage({ type: "say", id: id, seq: my, ipa: piece.ipa || null, text: piece.ipa ? null : piece.text, voice: S.settings.voice, speed: piece.speed, gpu: true });
+        } };
+        self.worker.postMessage({ type: "say", id: id, seq: my, keep: !!keep, ipa: piece.ipa || null, text: piece.ipa ? null : piece.text, voice: S.settings.voice, speed: piece.speed, gpu: true });
       });
+      if (keep) inflight[key] = made;
+      return made;
     },
     play: function (clip, my) {
       const self = this, ctx = Sfx.wake();
@@ -283,6 +323,7 @@
       if (!lines.length) return;
       const my = ++this.seq;
       if (this.worker) this.worker.postMessage({ type: "cancel", seq: my });
+      dropPending();
       this.last = lines;
       if (!opt.quiet) Coach.show(lines.map(function (l) { return l.show != null ? l.show : l.text || ""; }).join(" ").trim());
       if (S.settings.mute || S.flags.ttsOff) return;
@@ -291,18 +332,29 @@
       if (hush) { Mic.hush = true; VAD.flush(false); }
       try { await this.speak(lines, opt, my); } finally { if (hush) { Mic.hush = false; VAD.reset(); } }
     },
-    speak: async function (lines, opt, my) {
-      const pace = this.pace(), pieces = [];
+    /* Lines to the pieces the voice model is asked for: one per sentence (or per set of exact sounds). */
+    pieces: function (lines, opt) {
+      const pace = this.pace(), out = [];
+      const own = function (g) { return Math.round(g * pace.item); };
       lines.forEach(function (l) {
-        const speed = l.speed || (opt.slow ? pace.rate * 0.96 : pace.rate);
-        if (l.ipa) { pieces.push({ ipa: l.ipa, id: l.id, gap: l.gap != null ? l.gap : pace.gap, speed: speed, show: l.text || "" }); return; }
+        const speed = l.speed || (opt && opt.slow ? pace.rate * 0.96 : pace.rate);
+        if (l.ipa) { out.push({ ipa: l.ipa, id: l.id, gap: l.gap != null ? own(l.gap) : pace.gap, speed: speed, show: l.text || "" }); return; }
         sentencesOf(speakable(String(l.text).trim())).forEach(function (bit, k) {
-          const parts = pace.phrase > 0 ? phrasesOf(bit) : [bit];
-          parts.forEach(function (ph, j) {
-            pieces.push({ text: ph.slice(0, 480), id: k === 0 && j === 0 ? l.id : null, gap: j > 0 ? pace.phrase : k === 0 && l.gap != null ? l.gap : pace.gap, speed: speed });
-          });
+          out.push({ text: (pace.breathe ? breathe(bit) : bit).slice(0, 480), id: k === 0 ? l.id : null, gap: k === 0 && l.gap != null ? own(l.gap) : pace.gap, speed: speed });
         });
       });
+      return out;
+    },
+    /* Make speech ahead of time (the next question, the "Yes!" after an answer), so it starts at
+       once when its turn comes instead of after a wait. Nothing is played. */
+    prime: function (what) {
+      if (!this.ready() || S.settings.mute || S.flags.ttsOff) return;
+      const lines = (Array.isArray(what) ? what : [what]).map(function (x) { return typeof x === "string" ? { text: x } : x; })
+        .filter(function (x) { return x && ((x.text && String(x.text).trim()) || x.ipa); });
+      this.pieces(lines).slice(0, 4).forEach(function (p) { Voice.make(p, 0, true); });
+    },
+    speak: async function (lines, opt, my) {
+      const pieces = this.pieces(lines, opt);
       if (!this.ready()) {
         if (S.models.voice === "loading") {
           for (let i = 0; i < 40 && !this.ready() && my === this.seq; i++) await P.pause(250);
@@ -313,13 +365,17 @@
       try {
         /* Ask for every piece at once; the model works through them while the first one plays. */
         const clips = pieces.map(function (p) { return Voice.make(p, my); });
+        let endedAt = 0;
         for (let i = 0; i < pieces.length; i++) {
           const clip = await clips[i];
           if (my !== this.seq) break;
-          if (i > 0) await P.pause(pieces[i].gap);
+          /* The stop is counted from the moment the last piece ended, so time spent waiting for
+             this piece to be made is part of the stop, not added on top of it. */
+          if (i > 0) { const left = pieces[i].gap - (performance.now() - endedAt); if (left > 0) await P.pause(left); }
           if (my !== this.seq) break;
           if (this.lineCb && pieces[i].id) { try { this.lineCb({ line: i, id: pieces[i].id }); } catch (e) { /* display hook */ } }
           await this.play(clip, my);
+          endedAt = performance.now();
         }
       } finally { if (my === this.seq) Coach.talk(false); }
     },

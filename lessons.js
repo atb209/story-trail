@@ -90,6 +90,13 @@
        o.assess    evaluation: one tap, no hints, no penalty, and on to the next
        o.onRight() what to say when it is right (it is said before moving on)
        o.onWrong(i) what to say for a wrong pick */
+  /* A question with the thing it is about picked out, so a child who cannot read the question
+     still sees which letter or word Pip means. */
+  function promptNode(text, target, kind) {
+    const i = target ? String(text).lastIndexOf(target) : -1;
+    if (i < 0) return el("p", { class: "prompt", text: text });
+    return el("p", { class: "prompt" }, [text.slice(0, i), el("span", { class: "target" + (kind ? " " + kind : ""), text: target }), text.slice(i + target.length)]);
+  }
   function ask(run, o) {
     return until(run, new Promise(function (resolve) {
       const r = run.reader, age = r.age || 7, little = age <= 6;
@@ -109,7 +116,7 @@
         o.show ? el("div", { class: "pic" }, [o.show.emoji, o.show.word ? el("small", { text: o.show.word }) : null]) : null,
         partRow, o.extra || null,
         o.context ? el("p", { class: "hint", text: o.context }) : null,
-        el("p", { class: "prompt", text: o.prompt }), box,
+        promptNode(o.prompt, o.target, o.targetKind), box,
         o.story ? el("button", { class: "btn quiet", type: "button", text: "Look back at the story", onclick: function () { showStory(o.story); } }) : null,
       ]);
       function lock(ms) {
@@ -139,6 +146,7 @@
           wake();
           if (o.guide != null && !over) buttons[o.answer].classList.add("glow");
         });
+        if (Voice.prime && o.onRight && !o.assess) { try { const yes = o.onRight(); if (yes) Voice.prime(yes); } catch (e) { /* only a head start */ } }
         /* Only if the voice never finishes (it always should): a long, length-based safety net. */
         setTimeout(wake, Math.min(90000, 8000 + chars * 160 + lines.length * 1200));
       } else { if (o.guide != null) buttons[o.answer].classList.add("glow"); ready(); }
@@ -337,6 +345,7 @@
     const lead = remind ? [remind] : [];
     if (it.kind === "rhyme" || it.kind === "first") {
       const fits = it.kind === "rhyme" ? " rhyme." : " start the same.", not = it.kind === "rhyme" ? " They do not rhyme." : " They do not start the same.";
+      o.target = it.ask;
       o.say = lead.concat([it.q]); o.options = it.choices.map(function (c) { return c.word; });
       o.onWrong = function (i) { return cap(it.ask) + ". " + cap(it.choices[i].word) + "." + not + " Try again."; };
       o.onRight = function () { return "Yes! " + cap(it.ask) + " and " + it.right + fits; };
@@ -350,7 +359,7 @@
       model.hidden = true;
       clap.addEventListener("click", function () { clapSound(); if (mine.children.length < 6) mine.appendChild(el("span", { text: "👏" })); clearTimeout(clap._t); clap._t = setTimeout(function () { mine.textContent = ""; }, 4000); });
       o.extra = el("div", { class: "clapzone" }, [model, el("div", { class: "row center" }, [clap, mine])]);
-      o.prompt = "How many claps in " + it.ask + "?";
+      o.prompt = "How many claps in " + it.ask + "?"; o.target = it.ask;
       o.say = lead.concat(["Say " + it.ask + " slowly, and clap the beats. You can use the clapping hands.", { text: cap(it.ask) + ".", gap: 800 }, { text: "How many claps?", gap: 800 }]);
       o.onLine = function (e) { if (e && /^m\d/.test(e.id)) { model.hidden = false; model.children[+e.id.slice(1)].classList.add("lit"); clapSound(); } };
       o.onWrong = function () { Array.prototype.forEach.call(model.children, function (p) { p.classList.remove("lit"); }); return [{ text: "Not yet. Listen, and count the claps." }].concat(beatLines(it.ask, "m", 800), [{ text: cap(it.ask) + " has " + (n === 1 ? "one clap." : n + " claps.") + " Try again.", gap: 700 }]); };
@@ -2055,13 +2064,17 @@
     const r = run.reader, age = r.age || 5, list = E.evalLetters(age), stopAt = age <= 4 ? 3 : 4;
     const go = el("button", { class: "btn", type: "button", text: "Start", "data-primary": true });
     act([el("div", { class: "pic", text: "🔤" }), el("p", { class: "prompt", text: "First, letters." }), el("p", { class: "hint", text: "Tap the letter you hear. If you do not know one, just pick your best guess." }), go]);
+    const line = function (l) { const info = C.letters[l]; return "Tap the letter " + l.toUpperCase() + ", " + (info.end ? "as in " : "like ") + info.key + "."; };
     gate(go, Voice.say("First, letters. I will say a letter. You tap it. If you do not know one, just pick your best guess."), 90);
+    if (Voice.prime) Voice.prime(line(list[0]));
     await click(run, go);
     let missRun = 0;
     for (let k = 0; k < list.length && missRun < stopAt; k++) {
-      const l = list[k], it = E.evalLetterItem(l, age), info = C.letters[l];
-      const ok = await ask(run, { assess: true, kind: "letter", prompt: "Tap the letter " + l.toUpperCase(), context: "Letter " + (k + 1) + " of " + list.length,
-        say: "Tap the letter " + l.toUpperCase() + ", " + (info.end ? "as in " : "like ") + info.key + ".", choices: it.choices.map(function (x) { return { label: x }; }), answer: it.choices.indexOf(l) });
+      const l = list[k], it = E.evalLetterItem(l, age);
+      const asked = ask(run, { assess: true, kind: "letter", prompt: "Tap the letter " + l.toUpperCase(), target: l.toUpperCase(), targetKind: "letter", context: "Letter " + (k + 1) + " of " + list.length,
+        say: line(l), choices: it.choices.map(function (x) { return { label: x }; }), answer: it.choices.indexOf(l) });
+      if (Voice.prime && list[k + 1]) Voice.prime(line(list[k + 1]));     /* the next question is ready before it is needed */
+      const ok = await asked;
       ev.letters[l] = ok;
       missRun = ok ? 0 : missRun + 1;
     }
