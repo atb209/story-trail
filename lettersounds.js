@@ -16,13 +16,17 @@
   LS.SOURCES = {
     s: ["bˈʌs", "end", "hiss"], f: ["pˈʌf", "end", "hiss"], th: ["bˈæθ", "end", "hiss"], sh: ["fˈɪʃ", "end", "hiss"],
     m: ["hˈʌm", "end", "hum"], n: ["pˈæn", "end", "hum"], ng: ["ɹˈɪŋ", "end", "hum"],
-    z: ["zˈɪp", "start", "buzz"], v: ["vˈæn", "start", "buzz"], l: ["lˈɛɡ", "start", "glide"], r: ["ɹˈɛd", "start", "glide"],
+    z: ["zˈɪp", "start", "buzz"], v: ["vˈæn", "start", "buzz"], l: ["lˈʌl", "start", "glide"], r: ["ɹˈɛd", "start", "glide"],
     a: ["hˈæt", "vowel", "vowel"], e: ["pˈɛt", "vowel", "vowel"], i: ["pˈɪt", "vowel", "vowel"], o: ["hˈɑːt", "vowel", "vowel"], u: ["hˈʌt", "vowel", "vowel"],
     p: ["pˈæt", "start", "puff"], t: ["tˈæp", "start", "puff"], k: ["kˈʌp", "start", "puff"], c: ["kˈʌp", "start", "puff"], h: ["hˈæt", "start", "puff"], ch: ["ʧˈɪp", "start", "puff"],
     b: ["bˈʌs", "start", "pop"], d: ["dˈʌɡ", "start", "pop"], g: ["ɡˈʌm", "start", "pop"], j: ["ʤˈʌɡ", "start", "pop"],
     w: ["wˈʌn", "start", "slide"], y: ["jˈʌm", "start", "slide"], q: ["kwˈɪt", "start", "slide"], x: ["bˈɑːks", "end", "ks"],
   };
   LS.LIST = "abcdefghijklmnopqrstuvwxyz".split("").concat(["sh", "ch", "th", "ng"]);
+  /* Raised whenever the way sounds are made changes, so they are made again. */
+  LS.VERSION = 1;
+  /* The speed the source words are said at: a little slow, so each sound has a steady middle. */
+  LS.SPEED = 0.85;
 
   /* ---------- Measuring the word, 10 ms at a time ----------
      Two numbers per step tell the kinds of sound apart in Pip's voice (measured on its words):
@@ -152,13 +156,19 @@
       const seg = a.slice(at(cut[0]), at(cut[1]));
       out = fade(level(stretch(seg.slice(Math.round(seg.length * 0.15), Math.round(seg.length * 0.9)), rate, hold, false), 0.07), rate, 40, 120);
     } else if (kind === "buzz") {
-      /* Before the vowel: z or v, the buzz (voice and hiss together). */
+      /* Before the vowel: z or v, a voice and a hiss at the same time. Pip's word has the voice
+         first (a low hum) and then the hiss, both short, so each is held on its own and the two
+         are laid on top of each other. */
       const fz = longest(cls, "F", 0, vow[0]);
-      if (!fz) return null;
-      cut = [Math.max(0, fz[0] - 2), fz[1]];
-      if (cut[1] - cut[0] < 3) return null;
-      const seg = a.slice(at(cut[0]), at(cut[1]));
-      out = fade(level(stretch(seg, rate, hold, false), 0.07), rate, 40, 120);
+      if (!fz || fz[1] - fz[0] < 2) return null;
+      const hiss = stretch(a.slice(at(fz[0]), at(fz[1])), rate, hold, true);
+      let v0 = fz[0];
+      while (v0 > 0 && cls[v0 - 1] !== ".") v0--;
+      const voice = fz[0] - v0 >= 2 ? stretch(a.slice(at(v0), at(fz[0])), rate, hold, false) : null;
+      level(hiss, 0.06);
+      if (voice) { level(voice, 0.045); for (let i = 0; i < hiss.length && i < voice.length; i++) hiss[i] += voice[i]; }
+      cut = [v0, fz[1]];
+      out = fade(level(hiss, 0.07), rate, 40, 120);
     } else if (kind === "vowel") {
       /* The steady middle of the vowel, held. */
       cut = vow;
@@ -171,12 +181,12 @@
       const seg = a.slice(0, at(vow[0]) + ms(rate, 6));
       if (g === "h") out = fade(level(stretch(seg.slice(ms(rate, 10)), rate, ms(rate, 240), true), 0.05), rate, 30, 70);
       else if (g === "ch") out = fade(level(seg.slice(), 0.07), rate, 2, 45);
-      else out = fade(level(seg.slice(), 0.06), rate, 2, 30);
+      else out = fade(level(seg.slice(), 0.07), rate, 2, 30);
     } else if (kind === "pop") {
       /* The burst and the first moment of voice, then a quick fade: "b", not "buh". */
       cut = [0, vow[0]];
-      const seg = a.slice(0, at(vow[0]) + ms(rate, g === "j" ? 55 : 40));
-      out = fade(level(seg.slice(), 0.07), rate, 2, g === "j" ? 35 : 28);
+      const seg = a.slice(0, at(vow[0]) + ms(rate, g === "j" ? 30 : 40));
+      out = fade(level(seg.slice(), 0.07), rate, 2, g === "j" ? 25 : 28);
     } else if (kind === "slide") {
       /* w, y and qu glide into the vowel: the glide and a little of the vowel. */
       cut = [0, vow[0]];
