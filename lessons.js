@@ -51,6 +51,8 @@
       const again = setTimeout(function () { if (!run.cancelled && btn.isConnected && !btn.disabled) Voice.say(nudge || "Tap the orange microphone first. Then read out loud."); }, 9000);
       btn.addEventListener("click", function () {
         clearTimeout(again);
+        /* The reminder to tap the microphone is done with: clear it from Pip's bubble. */
+        Coach.hide();
         btn.disabled = true; btn.classList.remove("ask"); btn.classList.add("wait"); Sfx.wake();
         Mic.start().then(function (ok) { btn.classList.remove("wait"); if (ok) btn.classList.add("live"); res(ok); });
       }, { once: true });
@@ -133,7 +135,7 @@
       }
       /* Read the question, then each choice on its own with a pause, lighting it up as it is said. */
       const lines = (Array.isArray(o.say) ? o.say : o.say ? [o.say] : []).map(function (x) { return typeof x === "string" ? { text: x } : x; });
-      const optGap = age <= 4 ? 900 : age <= 6 ? 750 : 450, nOpt = (o.options || []).length;
+      const optGap = age <= 4 ? 750 : age <= 6 ? 650 : 450, nOpt = (o.options || []).length;
       (o.options || []).forEach(function (t, i) { lines.push({ text: cap(String(t)) + ".", id: "c" + i, gap: optGap }); });
       let heard = Promise.resolve();
       /* A child who cannot read yet hears everything before anything can be tapped. When the voice
@@ -232,8 +234,8 @@
     Voice.lineCb = null;
   }
   function lit(node) { return function () { Array.prototype.forEach.call(node.parentNode.children, function (c) { c.classList.remove("lit"); }); node.classList.add("lit"); }; }
-  /* A small word on a card: its picture if there is one, otherwise a speaking mouth. */
-  function partCard(w) { const pic = C.pics[w] || C.morePics[w]; return el("div", { class: "democard" }, [el("span", { class: "emo", text: pic || "🗣️" }), el("span", { text: w })]); }
+  /* A small word on a card, with its picture. Every compound-word part has one (checked by the tests). */
+  function partCard(w) { const pic = C.pics[w] || C.morePics[w]; return el("div", { class: "democard" }, [pic ? el("span", { class: "emo", text: pic }) : null, el("span", { text: w })]); }
   function clapSound() { Sfx.wake(); if (Sfx.clap) Sfx.clap(); else Sfx.tone([[1250, 0.045, "square"], [760, 0.06, "square"]]); }
   /* The two halves of a word like rainbow, said the way they sound inside it ("bow" as in rainbow,
      not as in take a bow). */
@@ -325,9 +327,11 @@
         const a = demoCard(ex[0]), plus = el("span", { class: "op", text: "+" }), b = demoCard(ex[1]), eq = el("span", { class: "op", text: "=" }), c = demoCard(ex[2]);
         c.hidden = true; eq.hidden = true;
         frames.push({ text: n ? "Listen again." : "Listen.", gap: hold, show: function (stage) { scene([a, plus, b, eq, c])(stage); } });
-        frames.push(partLine(ex[0], ex[2], false, { gap: 300, show: function () { a.classList.add("lit"); } }));
-        frames.push(partLine(ex[1], ex[2], true, { gap: hold, show: lit(b) }));
-        frames.push({ text: "Together they make " + ex[2] + ".", gap: hold, show: function () { c.hidden = false; eq.hidden = false; lit(c)(); } });
+        /* The examples are where a young child learns the game: a clear stop between the two
+           halves, and a longer one before they are put together. */
+        frames.push(partLine(ex[0], ex[2], false, { gap: few ? 450 : 300, show: function () { a.classList.add("lit"); } }));
+        frames.push(partLine(ex[1], ex[2], true, { gap: few ? 900 : hold, show: lit(b) }));
+        frames.push({ text: "Together they make " + ex[2] + ".", gap: few ? 1100 : hold, show: function () { c.hidden = false; eq.hidden = false; lit(c)(); } });
       });
     } else if (kind === "syll") {
       Lz.yes.forEach(function (ex, n) {
@@ -346,8 +350,8 @@
         const a = demoCard(pr.w[0]), b = demoCard(pr.w[1]), v = el("div", { class: "verdict " + (pr.ok ? "yes" : "no"), text: pr.ok ? "✓" : "✗" });
         v.hidden = true;
         frames.push({ text: (n ? "Now listen. " : "Listen. ") + cap(pr.w[0]) + ".", gap: hold, show: function (stage) { scene([a, b, v])(stage); a.classList.add("lit"); } });
-        frames.push({ text: cap(pr.w[1]) + ".", gap: hold, show: lit(b) });
-        frames.push({ text: cap(pr.w[0]) + " and " + pr.w[1] + (pr.ok ? same : diff), gap: hold, show: function () { v.hidden = false; a.classList.add("lit"); b.classList.add("lit"); } });
+        frames.push({ text: cap(pr.w[1]) + ".", gap: few ? 950 : hold, show: lit(b) });
+        frames.push({ text: cap(pr.w[0]) + " and " + pr.w[1] + (pr.ok ? same : diff), gap: few ? 1100 : hold, show: function () { v.hidden = false; a.classList.add("lit"); b.classList.add("lit"); } });
       });
     }
     return frames;
@@ -726,7 +730,7 @@
     const sing = async function () {
       tiles.forEach(function (t) { if (t) t.classList.remove("now", "sung"); });
       again.hidden = true;
-      const full = await P.Music.play(ABC_SONG, { bpm: (run.reader.age || 5) <= 4 ? 96 : 108, onNote: light });
+      const full = await P.Music.play(ABC_SONG, { bpm: (run.reader.age || 5) <= 4 ? 80 : 90, onNote: light });
       tiles.forEach(function (t) { if (t) t.classList.remove("now"); });
       again.hidden = false;
       return full;
@@ -1274,6 +1278,25 @@
     const t = TEAM_KEYS[g];
     return t ? { key: t[0], emoji: t[1] } : null;
   }
+  /* Which sound each letter makes in this word, so a letter's own sound is only played where the
+     word really uses it: the y in "my", the s in "is" and the th in "that" do not make the sounds
+     taught for those letters, so Pip names them instead. */
+  const SOUND_OF = { a: "@", e: "E", i: "I", o: "A", u: "x", c: "k", q: "kw", x: "ks", j: "J", y: "y", sh: "S", ch: "C", th: "T", ng: "G" };
+  function wordSounds(w, gs) {
+    const prons = K && K.lookup ? K.lookup(w) : null;
+    if (!prons || !K.letterSounds) return null;
+    const ph = prons[0].ph.replace(/[',]/g, ""), counts = K.letterSounds(gs.map(function (g) { return g.g; }), prons[0].ph, gs.map(function (g) { return g.silent; }));
+    if (!counts) return null;
+    const out = [];
+    let at = 0;
+    gs.forEach(function (g, k) { out.push(ph.slice(at, at + counts[k])); at += counts[k]; });
+    return out;
+  }
+  function letterFits(g, said) {
+    if (!P.Sounds || !P.Sounds.has(g) || said == null) return false;
+    const k = P.Sounds.key(g);
+    return (SOUND_OF[k] || k) === said;
+  }
   function spellOut(g) { return g.toUpperCase().split("").join(" "); }
   function keyLine(g) { const k = keyOf(g); return k ? spellOut(g) + ", " + (k.end ? "as in " : "like ") + k.key + "." : spellOut(g) + "."; }
   /* The word as tiles. lit(n) lights the tiles for the first n sounds of the word. */
@@ -1291,7 +1314,9 @@
     const upTo = [];
     let acc = 0;
     gs.forEach(function (g, k) { acc += counts ? counts[k] : 1; upTo.push(acc); });
+    const said = wordSounds(w, gs);
     const T = { w: w, gs: gs, tiles: tiles, row: row, pic: picNode, counts: counts,
+      fits: function (k) { return !!said && !gs[k].silent && letterFits(gs[k].g, said[k]); },
       clear: function () { tiles.forEach(function (t) { t.classList.remove("lit", "said", "point", "show"); }); },
       point: function (k) { tiles.forEach(function (t, i) { t.classList.toggle("point", i === k); if (i === k) t.classList.add("show"); }); },
       lit: function (n) { tiles.forEach(function (t, i) { t.classList.toggle("said", n > 0 && (upTo[i] <= n || (gs[i].silent && n >= acc))); }); },
@@ -1300,12 +1325,13 @@
       /* Which tile holds the sound at place i in the word. */
       tileOf: function (i) { for (let k = 0; k < upTo.length; k++) if (i < upTo[k]) return k; return tiles.length - 1; },
     };
-    tiles.forEach(function (t, k) { t.addEventListener("click", function () { if (gs[k].silent || T.busy) return; Sfx.wake(); T.point(k); Voice.say([soundOrWords(gs[k].g)], { quiet: true }); }); });
+    tiles.forEach(function (t, k) { t.addEventListener("click", function () { if (gs[k].silent || T.busy) return; Sfx.wake(); T.point(k); Voice.say([T.fits(k) ? soundOrWords(gs[k].g) : { text: keyLine(gs[k].g) }], { quiet: true }); }); });
     return T;
   }
   function modelLines(T, lead) {
     const real = T.gs.filter(function (g) { return !g.silent; }).map(function (g) { return g.g; });
-    if (P.Sounds && P.Sounds.hasAll(real) && real.length === T.gs.length) {
+    const said = wordSounds(T.w, T.gs);
+    if (P.Sounds && said && real.length === T.gs.length && T.gs.every(function (g, k) { return letterFits(g.g, said[k]); })) {
       /* Real sounds: each sound on its tile, then the sounds held and slid together ("sssaaat"),
          then faster, then the word (continuous blending: Gonzalez-Frey & Ehri 2021). */
       const out = [{ text: lead || "Watch me sound it out.", id: "lead" }];
@@ -1395,7 +1421,7 @@
           /* Point at the part that went wrong, and name that letter's sound. */
           const at = d && d.i >= 0 ? T.tileOf(d.i) : -1;
           note.textContent = "Not quite. Look at each letter and try again.";
-          if (at >= 0 && !T.gs[at].silent) { T.clear(); T.point(at); await until(run, Voice.say(["Not quite. Look at this one.", { text: keyLine(T.gs[at].g), gap: 300 }, { text: "Try again.", gap: 400 }], { quiet: true })); }
+          if (at >= 0 && !T.gs[at].silent) { T.clear(); T.point(at); await until(run, Voice.say(["Not quite. Look at this one.", T.fits(at) ? soundOrWords(T.gs[at].g, null, { gap: 300 }) : { text: keyLine(T.gs[at].g), gap: 300 }, { text: "Try again.", gap: 400 }], { quiet: true })); }
           else await until(run, Voice.say("Not quite. Look at each letter, and try again.", { quiet: true }));
           T.clear(); lastActive = Date.now();
           continue;
@@ -1406,7 +1432,7 @@
         const k0 = Math.min(T.tiles.length - 1, T.tileOf(Mic.snd.n || 0));
         T.point(k0);
         note.textContent = "Start with this letter. Say its sound.";
-        await until(run, Voice.say([Mic.snd.n ? "Keep going. What sound comes next?" : "Start here. What sound does it make?", { text: keyLine(T.gs[k0].g), gap: 400 }], { quiet: true }));
+        await until(run, Voice.say([Mic.snd.n ? "Keep going. What sound comes next?" : "Start here. What sound does it make?", T.fits(k0) ? soundOrWords(T.gs[k0].g, null, { gap: 400 }) : { text: keyLine(T.gs[k0].g), gap: 400 }], { quiet: true }));
         lastActive = Date.now();
         continue;
       }
@@ -1928,30 +1954,25 @@
     if (lvl.kind === "grade") return !E.pickPassage(r, lvl.grade);
     return false;
   };
-  /* Keep one freshly written story in the bank for next time, written around today's needs. */
-  L.writeAhead = function (r) {
-    const lvl = C.levels[r.level];
-    if (lvl.kind === "pre" || !Gen.ok() || (r.next && r.next.level === r.level)) return;
-    const soon = lvl.kind === "grade" ? C.passages.filter(function (p) { return p.grade === lvl.grade && r.seen.passages.indexOf(p.id) < 0; }).length <= 1 : r.unit.ptrS + 4 >= C.units[lvl.unit].sentences.length;
-    if (!soon) return;
-    Gen.story(r, { tier: "default" }).then(function (st) { if (st && st.level === r.level && !r.next) { r.next = st; P.saveReader(r); } });
-  };
+  /* Stories are made on this device at once (storymaker.js), so nothing is written ahead. */
+  L.writeAhead = function () {};
   function prepareStory(run) {
     const r = run.reader, lvl = C.levels[r.level];
     const a = run.acts.filter(function (x) { return x.type === "read"; })[0];
     if (!a || run.story) return;
     if (r.next && r.next.level === r.level && Array.isArray(r.next.pages) && L.needsFresh(r)) { run.story = r.next; run.usedNext = true; return; }
-    /* The reader is waiting on this one, so use the fast writer. */
-    const fresh = function () { run.gen = Gen.story(r, { tier: "quick" }).then(function (st) { run.genDone = true; if (st && !run.readStarted) run.story = st; return st; }); };
     if (lvl.kind === "unit") {
       /* A built-in little book whose letters have all been taught, if one is unread. */
       const bk = pickBook(run);
       if (bk) { run.story = bk; return; }
-      run.story = unitStory(a); if (L.needsFresh(r) && Gen.ok()) fresh();
+      /* Once the stop's own sentences have all been read, Pip makes a new story from the words
+         the reader knows instead of repeating them. */
+      if (L.needsFresh(r) && RR.maker && RR.maker.can(r)) { run.story = RR.maker.make(r, {}); return; }
+      run.story = unitStory(a);
     }
     else if (lvl.kind === "grade") {
       const p = a.passage ? C.passages.filter(function (x) { return x.id === a.passage; })[0] : null;
-      if (p) run.story = passageStory(p); else if (Gen.ok()) fresh();
+      if (p) run.story = passageStory(p); else if (RR.maker) run.story = RR.maker.make(r, {});
     }
   }
 
@@ -2392,9 +2413,9 @@
     } else if (run.story.bank === "unit" && L.needsFresh(r)) repeat = "these sentences";
     if (repeat) {
       /* Be straight about it: this is a repeat, not a new story. */
-      const why = Gen.blocker(), ok = el("button", { class: "btn", type: "button", text: "Read it again", "data-primary": true });
+      const ok = el("button", { class: "btn", type: "button", text: "Read it again", "data-primary": true });
       act([el("div", { class: "pic", text: "📖" }), el("p", { class: "prompt", text: "No new story is ready yet, so today we read " + repeat + " again." }),
-        el("p", { class: "hint", text: "Reading something a second time makes it smoother." + (why ? " Grown-ups: " + why : "") }), ok]);
+        el("p", { class: "hint", text: "Reading something a second time makes it smoother." }), ok]);
       gate(ok, Voice.say("No new story is ready yet, so today we will read " + repeat.replace(/"/g, "") + " again. A second reading makes it smoother."), 90);
       await click(run, ok);
     }
@@ -3103,10 +3124,9 @@
     if (run && run.goHome) RR.app.showHome(); else RR.app.showReader(reader);
   };
 
-  /* ================= Free read: the reader orders a story, Pip writes it ================= */
-  const HEROES = [{ label: "a dragon", emoji: "🐉" }, { label: "a puppy", emoji: "🐶" }, { label: "a robot", emoji: "🤖" }, { label: "a brave girl", emoji: "👧" }, { label: "a brave boy", emoji: "👦" }, { label: "an astronaut", emoji: "🧑‍🚀" }, { label: "a fox", emoji: "🦊" }, { label: "a mermaid", emoji: "🧜" }];
-  const PLACES = [{ label: "in a forest", emoji: "🌲", scene: "forest" }, { label: "at the beach", emoji: "🏖️", scene: "beach" }, { label: "in space", emoji: "🚀", scene: "night" }, { label: "in the snow", emoji: "❄️", scene: "snow" }, { label: "in the desert", emoji: "🌵", scene: "desert" }, { label: "on a farm", emoji: "🚜", scene: "meadow" }];
-  const KINDS = [{ label: "funny", emoji: "😄" }, { label: "adventure", emoji: "🗺️" }, { label: "mystery", emoji: "🔍" }, { label: "true facts", emoji: "📘" }];
+  /* ================= Free read: the reader orders a story, Pip makes it =================
+     The story is made on this device from the reader's choices, using only words their stop has
+     taught (see storymaker.js). */
   L.freeRead = async function (reader) {
     await getReady(reader);
     const run = makeRun(reader, [], 10, false);
@@ -3114,36 +3134,26 @@
     S.run = run;
     try {
       setBar(run);
-      if (!Gen.ok()) {
-        const back = el("button", { class: "btn", type: "button", text: "Back", "data-primary": true });
-        act([el("div", { class: "pic", text: "✏️" }), el("p", { class: "prompt", text: "Pip cannot write new stories yet." }), el("p", { class: "hint", text: "Grown-ups: " + (Gen.blocker() || "open Grown-ups and test fresh stories.") }), back]);
-        await click(run, back);
-        throw CANCEL;
-      }
-      const hero = await pickOne(run, "Who is your story about?", E.shuffle(HEROES).slice(0, 6));
-      const place = await pickOne(run, "Where does it happen?", PLACES);
-      const kind = await pickOne(run, "What kind of story?", KINDS);
+      const opt = RR.maker.options(reader);
+      const hero = await pickOne(run, "Who is your story about?", opt.heroes);
+      const place = await pickOne(run, "Where does it happen?", opt.places);
+      const kind = await pickOne(run, "What kind of story?", opt.kinds);
       RR.app.setScene(place.scene);
-      act([el("div", { class: "pic", text: hero.emoji + place.emoji }), el("p", { class: "prompt", text: "Pip is writing your story." }), el("p", { class: "hint", text: cap(kind.label) + ", about " + hero.label + " " + place.label + ". This takes a few seconds." })]);
-      Voice.say("Great choices! I am writing your story now. One moment.");
-      const wish = { hero: hero.label, place: place.label, kind: kind.label };
-      /* A first draft can break the reader's word list; one more try usually lands. */
-      const write = Gen.story(reader, { tier: "quick", wish: wish }).then(function (st) { return st || (Gen.ok() ? Gen.story(reader, { tier: "quick", wish: wish }) : null); });
-      const story = await until(run, Promise.race([write, pause(75000).then(function () { return null; })]));
-      if (!story) {
-        const back = el("button", { class: "btn", type: "button", text: "Back", "data-primary": true });
-        act([el("div", { class: "pic", text: "🧭" }), el("p", { class: "prompt", text: "The story did not come through this time." }), el("p", { class: "hint", text: "Try again in a minute. " + (Gen.blocker() ? "Grown-ups: " + Gen.blocker() : "") }), back]);
-        Voice.say("The story did not come through this time. Let's try again in a minute.");
-        await click(run, back);
-        throw CANCEL;
-      }
+      const story = RR.maker.make(reader, { hero: hero.key, place: place.key, kind: kind.key });
       if (!story.scene) story.scene = place.scene;
-      const lvl = C.levels[reader.level];
+      const lvl = C.levels[reader.level], paged = lvl.kind === "unit" && lvl.unit < 8;
+      /* A little book gets its cover ("By [reader] and Pip"); a longer story a short title card. */
+      if (paged) await bookCover(run, story);
+      else {
+        act([el("div", { class: "pic", text: hero.emoji + place.emoji }), el("h2", { text: story.title }), el("p", { class: "hint", text: cap(kind.label) + ", about " + hero.label + " " + place.label + "." })]);
+        await until(run, Promise.all([Voice.say("Great choices! Here is your story. It is called " + story.title + "."), pause(1500)]));
+      }
       run.story = story; run.readStarted = true;
-      const res = await readAloud(run, { story: story, paged: lvl.kind === "unit" && lvl.unit < 8, timed: lvl.kind === "grade" });
+      const res = await readAloud(run, { story: story, paged: paged, timed: lvl.kind === "grade" });
       remember(reader, res);
+      L.shelve(reader, story, res);
       run.lastRead = { story: story, wcpm: res.wcpm, acc: res.att ? res.c / res.att : 0 };
-      if (res.missed.length) { if (Gen.ok()) run.fixGen = Gen.fix(reader, res.missed.slice(0, 4)); await A.fixup({ words: res.missed.slice(0, 8), heard: res.heardAs }, run); }
+      if (res.missed.length) await A.fixup({ words: res.missed.slice(0, 8), heard: res.heardAs }, run);
       await A.quiz({}, run);
       reader.stars += run.cur; reader.free = (reader.free || 0) + 1;
       reader.last = { title: story.title || null, d: Date.now() };

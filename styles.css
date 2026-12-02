@@ -716,3 +716,26 @@ input[type="password"] { width: 100%; }
 .metrow { display: flex; gap: 10px; }
 .metrow .lart { width: 70px; height: auto; }
 .bigtalk { font-family: var(--display); font-weight: 800; font-size: 1.6rem; text-align: center; max-width: 640px; margin: 0; }
+
+/* ---------- Round 7: no footer band ----------
+   Pip sits in the bottom-left corner of the window and stays there while the page scrolls. The
+   lesson card is no longer cut off by a footer: the page scrolls under Pip, and there is room at
+   the bottom so the last buttons can always be scrolled clear of Pip. The ground band is gone. */
+#scene .hill { display: none; }
+#stage { padding-bottom: 128px; }
+#coach { position: fixed; left: 10px; bottom: 6px; z-index: 6; min-height: 0; padding: 0; gap: 4px; }
+#coach .bubble { margin-bottom: 30px; max-width: min(520px, calc(100vw - 150px)); }
+@media (max-width: 720px) { #stage { padding-bottom: 96px; } #coach { left: 4px; bottom: 2px; } }
+/* PIN boxes: big digits, easy to type */
+.pinbox { border: 3px solid var(--ink); border-radius: 14px; padding: 9px 12px; background: #fff; min-height: 52px; font-size: 1.6rem; letter-spacing: 0.3em; width: 12ch; max-width: 100%; }
+#scene::after { display: none; }
+/* Short windows (a laptop with the browser's bars showing): the song and lesson cards tighten up
+   so the buttons at the bottom are on screen without scrolling. */
+@media (max-height: 720px) {
+  .act { padding: 18px 22px; gap: 12px; }
+  .abc { font-size: 1.55rem; min-width: 56px; padding: 2px 6px; border-radius: 13px; }
+  .abcboard { gap: 6px; }
+  .abcword { font-size: 1.25rem; }
+  .abclines p { margin: 2px 0; }
+  .act h2 { margin: 0; }
+}

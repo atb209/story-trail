@@ -37,8 +37,9 @@ async function pump() {
     if (at < 0) at = queue.findIndex(function (j) { return j.pri; });
     if (at < 0) {
       /* Only speech for later is waiting. One piece cannot be interrupted once begun, so it is
-         started only after a quiet few seconds, when nothing urgent is likely to arrive. */
-      if (performance.now() - urgentAt < 3000) { await new Promise(function (r) { setTimeout(r, 400); }); continue; }
+         started only after five quiet seconds, when nothing urgent is likely to arrive (a child's
+         answer usually comes sooner, and Pip's reply must not wait behind a story sentence). */
+      if (performance.now() - urgentAt < 5000) { await new Promise(function (r) { setTimeout(r, 400); }); continue; }
       at = 0;
     } else urgentAt = performance.now();
     const job = queue.splice(at, 1)[0];

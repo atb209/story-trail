@@ -35,13 +35,13 @@
     if (!layer || layer.dataset.scene === name) return;
     layer.dataset.scene = name; layer.textContent = "";
     /* The scene's animals and things, around the edges where the lesson card does not cover them. */
-    const spots = [[2, 20], [91, 16], [4, 56], [93, 50], [12, 80], [86, 76]];
+    const spots = [[2, 20], [91, 16], [4, 50], [93, 48], [92, 78], [6, 34]];
     ((C.sceneProps || {})[name] || []).slice(0, spots.length).forEach(function (p, i) {
       layer.appendChild(el("span", { class: "prop p" + i, style: "left:" + spots[i][0] + "%;top:" + spots[i][1] + "%", text: p }));
     });
   };
 
-  /* ---------- Status: the two on-device models, new stories, where progress is kept ---------- */
+  /* ---------- Status: the two on-device models, and where progress is kept ---------- */
   function modelChip(state, p, ready, loading, failed) {
     if (state === "ready") return el("span", { class: "chip on", text: ready });
     if (state === "loading") return el("span", { class: "chip", text: loading + " " + Math.round((p || 0) * 100) + "%" });
@@ -52,8 +52,6 @@
     const row = el("div", { class: "status" }), m = S.models;
     row.appendChild(modelChip(m.voice, m.voiceP, "Pip's voice ready", "Loading Pip's voice", "Pip's voice did not load"));
     row.appendChild(modelChip(m.ears, m.earsP, "Listening ready", "Loading the listening", "Listening did not load"));
-    const fresh = Gen.ok();
-    row.appendChild(el("span", { class: "chip" + (fresh ? " on" : ""), text: fresh ? "New stories on" : "Built-in stories" }));
     row.appendChild(el("span", { class: "chip " + (S.save === "unsaved" ? "off" : "on"), text: S.save === "unsaved" ? "Progress is not being saved" : "Progress saved on this device" }));
     return row;
   }
@@ -278,11 +276,12 @@
     if (r.fixed) memory.push(r.fixed + " tricky word" + (r.fixed > 1 ? "s" : "") + " mastered.");
     if (r.next && r.next.level === r.level && r.next.title) memory.push("A new story is waiting: " + r.next.title + ".");
     const streak = E.streak(r);
-    const free = r.placed && !E.needsEval(r) && lvl.kind !== "pre" ? el("section", { class: "card freeread" }, [
+    /* Free read: the reader picks who, where and what kind; Pip makes the story on this device,
+       using only words the reader has been taught. It opens once every letter has been taught. */
+    const free = r.placed && !E.needsEval(r) && RR.maker && RR.maker.can(r) ? el("section", { class: "card freeread" }, [
       el("div", { class: "pic", text: "✏️" }),
-      el("div", { style: "flex:1;min-width:220px" }, [el("h3", { text: "Free read" }), el("p", { text: "Pick who the story is about and where it happens. Pip writes it at your level, then you read it." }),
-        Gen.ok() ? null : el("p", { class: "muted small", text: "Grown-ups: " + (Gen.blocker() || "new stories are not available right now.") })]),
-      el("button", { class: "btn green", type: "button", text: "Make my own story", disabled: !Gen.ok(), onclick: function () { L.freeRead(r); } }),
+      el("div", { style: "flex:1;min-width:220px" }, [el("h3", { text: "Make a story" }), el("p", { text: "Pick who the story is about, where it happens, and what kind of story it is. Pip makes it with words you know, then you read it." })]),
+      el("button", { class: "btn green", type: "button", text: "Make my own story", onclick: function () { L.freeRead(r); } }),
     ]) : null;
     mount(el("div", { class: "wrap" }, [
       el("div", { class: "row" }, [el("span", { style: "font-size:3.4rem;line-height:1", text: r.avatar }), el("h1", { text: r.name + "'s trail" }), el("span", { class: "stars", text: "⭐ " + r.stars }),
@@ -379,31 +378,62 @@
   };
 
   /* ---------- Grown-ups ---------- */
-  /* A question a young child cannot answer. A pass lasts a minute and a half, so a grown-up is not
-     asked twice in a row, but a child cannot ride on it later. */
-  /* The grown-up check. With a PIN set (Settings), it asks for the PIN. Without one, it asks a
-     two-step sum that a young reader will not get by guessing. */
+  /* The grown-up check is a PIN. The first time Grown-ups is opened, the grown-up picks one; after
+     that only the PIN is asked. A forgotten PIN is replaced after a hard sum no young child can do.
+     A pass lasts a minute and a half, so a grown-up is not asked twice in a row. */
+  function pinField(id, label) {
+    const input = el("input", { type: "password", id: id, inputmode: "numeric", pattern: "[0-9]*", autocomplete: "off", maxlength: "8", class: "pinbox" });
+    return { input: input, node: el("div", { class: "field" }, [el("label", { for: id, text: label }), input]) };
+  }
+  /* Pick a new PIN: typed twice. then() runs once it is saved. */
+  function setPin(title, lead, then) {
+    const a = pinField("pin-new", "New PIN (4 to 8 numbers)"), b = pinField("pin-again", "Type it again");
+    const err = el("p", { style: "color:var(--bad)", role: "alert" });
+    function save() {
+      const v = a.input.value.trim();
+      if (!/^\d{4,8}$/.test(v)) { err.textContent = "Use 4 to 8 numbers."; a.input.focus(); return; }
+      if (b.input.value.trim() !== v) { err.textContent = "The two PINs are not the same. Type it again."; b.input.value = ""; b.input.focus(); return; }
+      S.settings.pin = v; P.saveSettings(); gateAt = Date.now(); app.closeModal(); then();
+    }
+    a.input.addEventListener("keydown", function (e) { if (e.key === "Enter") b.input.focus(); });
+    b.input.addEventListener("keydown", function (e) { if (e.key === "Enter") save(); });
+    app.modal([el("h2", { text: title }), el("p", { text: lead }), a.node, b.node, err,
+      el("div", { class: "row" }, [el("button", { class: "btn", type: "button", text: "Save PIN", onclick: save }), el("button", { class: "ghost", type: "button", text: "Cancel", onclick: app.closeModal })])]);
+    a.input.focus();
+  }
+  /* Forgot the PIN: a two-digit times two-digit sum, then a new PIN. */
+  function forgotPin(then) {
+    const x = 13 + Math.floor(Math.random() * 25), y = 13 + Math.floor(Math.random() * 25);
+    const input = el("input", { type: "number", id: "gate-hard", inputmode: "numeric", autocomplete: "off" });
+    const err = el("p", { style: "color:var(--bad)", role: "alert" });
+    function go() {
+      if (parseInt(input.value, 10) === x * y) { app.closeModal(); setPin("Pick a new PIN", "Pick a PIN you will remember. Your child should not see it.", then); }
+      else { err.textContent = "That is not it. Try again."; input.value = ""; input.focus(); }
+    }
+    input.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); });
+    app.modal([el("h2", { text: "Forgot the PIN?" }), el("label", { for: "gate-hard", text: "To pick a new PIN, answer this: what is " + x + " × " + y + "?" }), input, err,
+      el("div", { class: "row" }, [el("button", { class: "btn", type: "button", text: "Next", onclick: go }), el("button", { class: "ghost", type: "button", text: "Cancel", onclick: app.closeModal })])]);
+    input.focus();
+  }
+  app.setPin = setPin;
   app.gate = function (then) {
     if (Date.now() - gateAt < 90000) { gateAt = Date.now(); return then(); }
     const pin = S.settings.pin || "";
-    const a = 12 + Math.floor(Math.random() * 8), b = 3 + Math.floor(Math.random() * 7), c = 11 + Math.floor(Math.random() * 19);
-    const input = el("input", { type: pin ? "password" : "number", id: "gate-answer", inputmode: "numeric", autocomplete: "off", maxlength: pin ? "8" : null });
+    if (!pin) return setPin("Set a grown-up PIN", "Pick a PIN for the grown-up pages. You only do this once. After this, Grown-ups asks for the PIN.", then);
+    const f = pinField("gate-answer", "Enter the grown-up PIN");
     const err = el("p", { style: "color:var(--bad)", role: "alert" });
-    let usePin = !!pin;
-    const label = el("label", { for: "gate-answer" });
-    const ask = function () { label.textContent = usePin ? "Enter the grown-up PIN" : "What is " + a + " × " + b + " + " + c + "?"; input.type = usePin ? "password" : "number"; input.value = ""; };
-    ask();
     function go() {
-      const ok = usePin ? input.value === pin : parseInt(input.value, 10) === a * b + c;
-      if (ok) { gateAt = Date.now(); app.closeModal(); then(); } else { err.textContent = "That is not it. Try again."; input.value = ""; input.focus(); }
+      if (f.input.value === pin) { gateAt = Date.now(); app.closeModal(); then(); }
+      else { err.textContent = "That is not it. Try again."; f.input.value = ""; f.input.focus(); }
     }
-    input.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); });
-    app.modal([
-      el("h2", { text: "Grown-ups only" }), label, input, err,
+    f.input.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); });
+    /* Open as soon as the right PIN is typed, without pressing Open. */
+    f.input.addEventListener("input", function () { if (f.input.value === pin) go(); });
+    app.modal([el("h2", { text: "Grown-ups only" }), f.node, err,
       el("div", { class: "row" }, [el("button", { class: "btn", type: "button", text: "Open", onclick: go }), el("button", { class: "ghost", type: "button", text: "Cancel", onclick: app.closeModal }),
-        pin ? el("button", { class: "ghost", type: "button", text: "Forgot the PIN?", onclick: function () { usePin = false; err.textContent = "Answer this instead."; ask(); input.focus(); } }) : null]),
+        el("button", { class: "ghost", type: "button", text: "Forgot the PIN?", onclick: function () { forgotPin(then); } })]),
     ]);
-    input.focus();
+    f.input.focus();
   };
   function pct(x) { return x == null ? "–" : x + "%"; }
   const STORY_CODES = { ok: "worked", not_granted: "was not allowed (permission declined)", rate_limited: "hit the usage limit", too_short: "came back too short and was thrown away", off_word_list: "used words the reader has not learned yet and was thrown away", bad_length: "came back the wrong length and was thrown away", error: "failed" };
@@ -525,9 +555,6 @@
         voiceNote.textContent = "If you heard Pip, the voice works." + (x ? " This computer makes Pip's speech " + x + " times faster than it is spoken (" + on + ")." + (x < 1.3 ? " That is slow, so Pip may wait before talking. Closing other tabs and apps helps." : "") : "");
       });
     }
-    const VOICES = [["af_heart", "Heart (warm)"], ["af_bella", "Bella (bright)"], ["af_nicole", "Nicole (soft)"], ["am_michael", "Michael (calm)"], ["bf_emma", "Emma (British)"]];
-    const voiceSel = el("select", { id: "g-voice" }, VOICES.map(function (v) { return option(v[0], v[1], S.settings.voice === v[0]); }));
-    voiceSel.addEventListener("change", function () { S.settings.voice = voiceSel.value; P.saveSettings(); testVoice(); });
     const gapBox = el("input", { type: "checkbox", id: "g-gaps", checked: S.settings.gaps !== false });
     gapBox.addEventListener("change", function () { S.settings.gaps = gapBox.checked; P.saveSettings(); });
     const fixWord = el("input", { type: "text", id: "g-fixw", placeholder: "the word, as written", autocomplete: "off" });
@@ -553,34 +580,11 @@
     }
     drawFixes();
 
-    /* 6. New stories with a Claude API key (optional) */
-    const keyIn = el("input", { type: "password", id: "g-key", placeholder: S.settings.apiKey ? "Key saved on this device" : "sk-ant-…", autocomplete: "off" });
-    const keyNote = el("span", { class: "muted small", text: Gen.ok() ? "On. Stories are written around each reader's practice words." : "Optional. Without a key, the built-in stories are used." });
-    const keySave = el("button", { class: "btn quiet small", type: "button", text: "Save and test" });
-    keySave.addEventListener("click", async function () {
-      const v = keyIn.value.trim();
-      if (v) S.settings.apiKey = v;
-      if (!S.settings.apiKey) { keyNote.textContent = "Paste a key first."; return; }
-      S.settings.fresh = true; P.saveSettings(); keyIn.value = ""; keyIn.placeholder = "Key saved on this device";
-      keyNote.textContent = "Checking…";
-      const ok = await Gen.ping();
-      keyNote.textContent = ok ? "Working. New stories and free read are on." : "That key did not work: " + (Gen.blocker() || "check it and try again.");
-      refresh();
-    });
-    const keyDrop = el("button", { class: "btn quiet small", type: "button", text: "Remove key" });
-    keyDrop.addEventListener("click", function () { S.settings.apiKey = ""; S.settings.freshOk = false; P.saveSettings(); keyIn.placeholder = "sk-ant-…"; keyNote.textContent = "Removed. Built-in stories are used."; refresh(); });
-
-    /* Grown-up PIN */
-    const pinIn = el("input", { type: "password", id: "g-pin", inputmode: "numeric", autocomplete: "new-password", placeholder: S.settings.pin ? "PIN is set" : "4 to 8 digits", maxlength: "8" });
-    const pinNote = el("span", { class: "muted small", text: S.settings.pin ? "The grown-up check asks for this PIN." : "Without a PIN, the grown-up check asks a sum." });
-    const pinSave = el("button", { class: "btn quiet small", type: "button", text: "Save PIN" });
-    pinSave.addEventListener("click", function () {
-      const v = pinIn.value.trim();
-      if (!/^\d{4,8}$/.test(v)) { pinNote.textContent = "Use 4 to 8 digits."; return; }
-      S.settings.pin = v; P.saveSettings(); pinIn.value = ""; pinIn.placeholder = "PIN is set"; pinNote.textContent = "Saved. The grown-up check now asks for this PIN.";
-    });
-    const pinDrop = el("button", { class: "btn quiet small", type: "button", text: "Remove PIN" });
-    pinDrop.addEventListener("click", function () { S.settings.pin = ""; P.saveSettings(); pinIn.placeholder = "4 to 8 digits"; pinNote.textContent = "Removed. The grown-up check asks a sum."; });
+    /* Grown-up PIN: change it here. */
+    const pinNote = el("span", { class: "muted small", text: S.settings.pin ? "Grown-ups asks for this PIN." : "You will pick a PIN the next time Grown-ups opens." });
+    const pinChange = el("button", { class: "btn quiet small", type: "button", text: S.settings.pin ? "Change the PIN" : "Set a PIN", onclick: function () {
+      setPin(S.settings.pin ? "Change the PIN" : "Set a grown-up PIN", "Pick a PIN you will remember. Your child should not see it.", function () { pinNote.textContent = "Saved. Grown-ups asks for this PIN."; pinChange.textContent = "Change the PIN"; });
+    } });
 
     /* 7. Backup */
     const backBtn = el("button", { class: "btn quiet small", type: "button", text: "Download a backup" });
@@ -612,15 +616,13 @@
         el("div", { class: "field" }, [el("label", { class: "label", for: "g-strict", text: "4. How strict the listening is" }), strictSel,
           el("label", { class: "radio", for: "g-young" }, [youngBox, el("span", { text: "Allow young-child speech (w for r, f for th) for readers 7 and under" })]),
           el("span", { class: "muted small", text: "Standard catches made-up words like shaddy for shady, while accepting normal accents." })]),
-        el("div", { class: "field" }, [el("label", { class: "label", for: "g-voice", text: "5. Pip's voice" }), voiceSel, el("button", { class: "btn quiet small", type: "button", text: "Hear it", onclick: testVoice }), voiceNote,
+        el("div", { class: "field" }, [el("span", { class: "label", text: "5. Pip's voice" }), el("div", { class: "row" }, [el("button", { class: "btn quiet small", type: "button", text: "Hear Pip", onclick: testVoice })]), voiceNote,
           el("label", { class: "radio", for: "g-gaps" }, [gapBox, el("span", { text: "Stop after each sentence (young readers)" })]),
           el("span", { class: "muted small", text: "Speed is set for each reader in their card above." })]),
         el("div", { class: "field" }, [el("span", { class: "label", text: "Fix a word Pip says wrong" }), fixWord, fixSay,
           el("div", { class: "row" }, [el("button", { class: "btn quiet small", type: "button", text: "Hear it", onclick: function () { tryFix(false); } }), el("button", { class: "btn quiet small", type: "button", text: "Save the fix", onclick: function () { tryFix(true); } })]),
           fixNote, fixList]),
-        el("div", { class: "field" }, [el("label", { class: "label", for: "g-key", text: "6. New stories (optional)" }), keyIn, el("div", { class: "row" }, [keySave, keyDrop]), keyNote,
-          el("span", { class: "muted small", text: "Uses your own Claude API key. The key stays on this device. Story requests include age, interests and practice words, never names or voices." })]),
-        el("div", { class: "field" }, [el("label", { class: "label", for: "g-pin", text: "Grown-up PIN (optional)" }), pinIn, el("div", { class: "row" }, [pinSave, pinDrop]), pinNote]),
+        el("div", { class: "field" }, [el("span", { class: "label", text: "6. Grown-up PIN" }), el("div", { class: "row" }, [pinChange]), pinNote]),
         el("div", { class: "field" }, [el("span", { class: "label", text: "7. Backup" }), backBtn, el("label", { class: "muted small", for: "g-restore", text: "Restore from a backup file" }), restoreIn, restoreNote,
           el("span", { class: "muted small", text: "Progress lives in this browser. Keep a backup, and use it to move readers to another computer." })]),
       ]),
@@ -701,7 +703,7 @@
       sec("What you can change", [
         ul([
           "Readers tab: name, age and interests; the stop on the trail; session length; how fast Pip talks; whether the microphone is used; run the evaluation again; remove a reader.",
-          "Settings tab: Pip's voice; stops after sentences; how strict the listening is; allowances for young children's speech; a fix for any word Pip says wrong; a grown-up PIN; new stories with your own Claude key; backup and restore.",
+          "Settings tab: Pip's voice; stops after sentences; how strict the listening is; allowances for young children's speech; a fix for any word Pip says wrong; a grown-up PIN; backup and restore.",
         ]),
       ]),
       sec("What it is built on", [
@@ -713,7 +715,7 @@
           item("Older readers:", "long words, word parts and meaning.", link("https://ies.ed.gov/ncee/wwc/PracticeGuide/29", "IES grades 4 to 9 guide")),
           item("Short and often.", "Five-to-ten-minute tutoring bursts showed real gains for young children.", link("https://ed.stanford.edu/news/short-bursts-tutoring-improves-young-readers-skills-only-minutes-day-stanford-study-finds", "Stanford short-burst tutoring study")),
         ]),
-        el("p", { class: "muted small", text: "Letter sounds: Pip's computer voice cannot say a bare letter sound such as \"sss\" cleanly. Record them once in Grown-ups, Letter sounds, and Pip will use your voice for every letter sound and to slide sounds into words. Until then, Pip names each letter with a key word (S, like snake). Sitting in on early lessons and saying the sounds with your child helps." }),
+        el("p", { class: "muted small", text: "Letter sounds: a speech voice adds a vowel when it says a sound alone (\"suh\" for s), so Pip cuts each sound out of a word it says well and holds it the way a teacher would (\"sss\", \"mmm\"). Pip only uses a letter's sound where the word really has it: the y in \"my\" and the s in \"is\" are named instead. You can hear every sound, and record your own if you prefer, in Grown-ups, Letter sounds." }),
       ]),
     ]);
   }
@@ -835,15 +837,16 @@
       const pick = el("div", { class: "row center" }, [keep, redo]);
       meter.hidden = true; pick.hidden = true;
       const pic = RR.art && RR.art.letters[g] ? RR.art.svg(g, { picture: 1 }) : el("span", { class: "sbig", text: g });
-      const c = el("div", { class: "scard" + (Snd.has(g) ? " has" : "") }, [
+      const c = el("div", { class: "scard" + (Snd.mine(g) ? " has" : "") }, [
         el("div", { class: "shead" }, [pic, el("div", {}, [el("div", { class: "sg", text: g }), el("div", { class: "muted small", text: ex.text })])]),
         status, meter, heard, el("div", { class: "row" }, [rec, play, del]), pick,
       ]);
       function refresh() {
-        const has = Snd.has(g);
-        c.classList.toggle("has", has);
-        status.textContent = has ? "✓ Recorded" : "Not recorded yet";
-        play.hidden = !has; del.hidden = !has; rec.textContent = has ? "● Record again" : "● Record";
+        const mine = Snd.mine(g), own = Snd.own(g);
+        c.classList.toggle("has", mine);
+        status.textContent = mine ? "✓ Your recording" : own ? "Pip's own sound" : "Pip is still making this sound";
+        play.hidden = !mine && !own; del.hidden = !mine; rec.textContent = mine ? "● Record again" : "● Record my own";
+        del.textContent = "Use Pip's sound";
         count.textContent = Snd.count() + " of " + list.length;
       }
       play.addEventListener("click", function () { Sfx.wake(); Voice.say([{ sound: g }], { quiet: true }); });
@@ -884,8 +887,9 @@
     }
     list.forEach(function (g) { grid.appendChild(card(g)); });
     return el("section", { class: "card", style: "display:grid;gap:14px" }, [
-      el("h2", { text: "Letter sounds in your voice" }),
-      el("p", { text: "Pip's computer voice can say words, but it cannot say a letter's sound by itself cleanly. Record each sound once and Pip will use your recordings: when a new letter is taught, whenever your child taps a letter, and to slide sounds together into a word (\"sssaaat\")." }),
+      el("h2", { text: "Letter sounds" }),
+      el("p", { text: "Pip says each letter's sound (\"sss\", not \"ess\"): when a new letter is taught, whenever your child taps a letter, and to slide sounds together into a word (\"sssaaat\"). Pip makes these sounds on this computer from words it says well. Press Play to hear each one." }),
+      el("p", { text: "If one does not sound right to you, record your own and Pip will use yours instead. You do not need to record any." }),
       el("ul", { class: "tips" }, [
         el("li", { text: "Say just the sound, not the letter's name: for s, say \"sss\", not \"ess\"." }),
         el("li", { text: "Hold the sounds you can hold: mmm, sss, fff, lll, nnn, vvv, zzz, and the vowels." }),
@@ -893,7 +897,7 @@
         el("li", { text: "Vowels are the short sounds: a as in apple, e as in egg, i as in insect, o as in octopus, u as in umbrella." }),
         el("li", { text: "A quiet room helps. The recordings stay on this computer and are not in the backup file." }),
       ]),
-      el("p", {}, ["Recorded: ", count]),
+      el("p", {}, ["Your recordings: ", count]),
       grid,
     ]);
   }

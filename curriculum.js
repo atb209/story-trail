@@ -51,7 +51,7 @@
      and one to do together. Every spoken piece is a whole real word, because the voice cannot make
      part of a word cleanly. */
   C.paOrder = ["blend", "syll", "rhyme", "first"];
-  C.morePics = { snow: "❄️", bow: "🎀", flower: "🌸" };
+  C.morePics = { snow: "❄️", bow: "🎀", flower: "🌸", basket: "🧺", pop: "💥", butter: "🧈", fly: "🪰", water: "💧", melon: "🍈", straw: "🥤", berry: "🫐" };
   C.paLessons = {
     blend: {
       name: "putting words together", title: "Two small words make a big word",

@@ -11,7 +11,7 @@ Everything runs in the browser on the reader's own computer.
 - The listening model and Pip's voice download once (about half a gigabyte) and are kept by the browser.
 - A child's voice is never uploaded or recorded anywhere.
 - Progress is saved in the browser. Grown-ups can download a backup file and restore it on another computer. Nothing about the readers is stored in this repository.
-- New stories are optional and use the grown-up's own Claude API key, which stays on the device. Story requests include age, interests and practice words, never names or audio.
+- New stories are made on the device (`storymaker.js`): the reader picks who, where and what kind, and Pip fills a story frame using only words the reader's stop has taught (checked by the tests for every choice). No account or key is needed.
 
 ## Use it
 
@@ -36,7 +36,7 @@ A static site with no server code.
 - Everything Pip says is made on the device, one sentence at a time, trimmed of the model's own silence, and kept in the browser so it starts at once the next time.
 - The voice model is weak on very short things said alone (a lone "Sat." or one beat of a word). Those are made behind a short lead-in sentence ("Now listen. Sat.") and the lead-in is cut off at the stop between the two, which is found in the sound itself. Measured with the listening model, this turns garbled short words into clean ones.
 - The listening model hears "or" and "ar" as one vowel, so the dictionary writes them the same way; when Pip speaks exact sounds, the spelling decides which one is said (corn is not "carn").
-- Pip does not make bare letter sounds: the voice model cannot say a lone sound cleanly. Letters are taught with key words ("S, like sun").
+- Letter sounds (`lettersounds.js`): the voice model adds a vowel to a lone sound ("suh"), so each sound is cut out of a word Pip says well (s from "bus", m from "hum", the short vowels from "hat", "pet", "pit", "hot", "hut") and held by waveform-similarity overlap-add, so a hum keeps its pitch and a hiss stays a hiss. Quick sounds (b, p, t…) are kept short. They are made once on the device, in the background, and kept. A letter's sound is only played where the word really has it (not the y in "my" or the s in "is").
 
 ## How a lesson works
 
@@ -48,6 +48,6 @@ Every lesson has the same five parts, shown at the top of the screen: Warm up, L
 - **Read**: a little book with a cover naming the child as an author and a picture on every page. The first eight phonics stops have 24 built-in decodable books (checked by the tests to use only the letters and words taught so far), each with two questions; later stops use stories written for the reader. Every book goes on the child's bookshelf, where it can be read again, read to a grown-up, or printed as a paper book.
 - **Celebrate**: a sticker, stars, what was learned today, "read my book to a grown-up", and a printable certificate when a stop on the trail is finished.
 
-Grown-ups get a **Progress** tab (letters, sound skills, reading patterns, heart words, reading speed against grade norms, and things to try at home) and a **Letter sounds** tab, where they record each letter's sound once. Pip's synthetic voice cannot say a bare "sss" cleanly, so Pip uses those recordings for every letter sound, and slides them together to model blending ("sssaaat"). Recordings stay on the device and are not in the backup file.
+Grown-ups get a **Progress** tab (letters, sound skills, reading patterns, heart words, reading speed against grade norms, and things to try at home) and a **Letter sounds** tab, where they can hear Pip's sound for each letter and, if they like, record their own, which Pip then uses instead. Pip slides the sounds together to model blending ("sssaaat"). Recordings stay on the device and are not in the backup file.
 
 The research behind each part is summarized in the About tab.

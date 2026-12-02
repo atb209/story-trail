@@ -59,6 +59,9 @@
       const j = JSON.parse(localStorage.getItem(LS) || "null");
       if (j) { S.readers = (j.readers || []).map(E.migrate); S.deleted = j.deleted || []; Object.assign(S.settings, j.settings || {}); }
     } catch (e) { /* storage can be missing; the app still works */ }
+    /* One voice: Heart, the warm one. Other voices from older versions are not used. No story key. */
+    S.settings.voice = "af_heart";
+    if (S.settings.apiKey) { S.settings.apiKey = ""; S.settings.freshOk = false; }
     P.takeHandover();
   };
   /* Two tabs of Story Trail can be open at once. Before saving, anything another tab has saved
@@ -447,19 +450,38 @@
       const ctx = Sfx.wake();
       if (!ctx || S.settings.mute) return Promise.resolve(false);
       this.room(ctx);
-      const self = this, beat = 60 / (window.__musicBpm || opt.bpm || 100), t0 = ctx.currentTime + 0.15;
-      let t = t0;
+      const self = this, beat = 60 / (window.__musicBpm || opt.bpm || 100), my = (this.gen = (this.gen || 0) + 1);
       this.playing = true;
-      song.notes.forEach(function (n, i) {
-        self.bell(ctx, t, n[0], Math.max(0.6, n[1] * beat * 1.8), 0.13);
-        const at = (t - ctx.currentTime) * 1000;
-        if (opt.onNote) self.timers.push(setTimeout(function () { try { opt.onNote(i); } catch (e) { /* display */ } }, at));
-        t += n[1] * beat;
+      return new Promise(function (res) {
+        self.done = res;
+        /* Schedule only once the sound card's clock is running: notes timed against a clock that
+           has not started yet can bunch up at the start. */
+        const begin = function () {
+          if (my !== self.gen || !self.playing) return;
+          const t0 = ctx.currentTime + 0.25, starts = [];
+          let t = t0;
+          song.notes.forEach(function (n) {
+            self.bell(ctx, t, n[0], Math.max(0.6, n[1] * beat * 1.8), 0.13);
+            starts.push(t);
+            t += n[1] * beat;
+          });
+          let tb = t0;
+          (song.bass || []).forEach(function (b) { if (b[0]) self.bass(ctx, tb, b[0], b[1] * beat * 0.95, 0.07); tb += b[1] * beat; });
+          /* Light each letter from the sound card's own clock, so the picture never runs ahead of
+             the music even when the page is busy. */
+          let next = 0;
+          const tick = function () {
+            if (my !== self.gen || !self.playing) return;
+            const now = ctx.currentTime;
+            while (next < starts.length && now >= starts[next] - 0.02) { if (opt.onNote) { try { opt.onNote(next); } catch (e) { /* display */ } } next++; }
+            if (now >= t + 0.5) { self.playing = false; self.done = null; res(true); return; }
+            self.timers.push(setTimeout(tick, 25));
+          };
+          tick();
+        };
+        if (ctx.state === "running") begin();
+        else Promise.resolve(ctx.resume && ctx.resume()).then(begin, begin);
       });
-      let tb = t0;
-      (song.bass || []).forEach(function (b) { if (b[0]) self.bass(ctx, tb, b[0], b[1] * beat * 0.95, 0.07); tb += b[1] * beat; });
-      const end = (t - ctx.currentTime) * 1000 + 500;
-      return new Promise(function (res) { self.timers.push(setTimeout(function () { self.playing = false; res(true); }, end)); self.done = res; });
     },
     stop: function () {
       this.timers.forEach(clearTimeout); this.timers = [];
@@ -475,7 +497,10 @@
      recordings: when teaching a letter, when a child taps a letter tile, and to blend a word
      sound by sound ("sssaaat"). Kept on this device only. */
   const Sounds = (P.Sounds = {
-    db: null, opening: null, mem: {}, ready: null, RATE: 24000,
+    db: null, opening: null, mem: {}, built: {}, ready: null, RATE: 24000,
+    /* Spellings that make one of the sounds below: duck's ck is k, bell's ll is l, and so on. */
+    ALIAS: { ck: "k", ll: "l", ss: "s", ff: "f", zz: "z", wh: "w", qu: "q", tch: "ch", dge: "j", ph: "f" },
+    key: function (g) { g = String(g || "").toLowerCase(); return this.ALIAS[g] || g; },
     LIST: "abcdefghijklmnopqrstuvwxyz".split("").concat(["sh", "ch", "th", "ng"]),
     /* Sounds that can be held: these flow into each other when blending. */
     CONT: { a: 1, e: 1, i: 1, o: 1, u: 1, f: 1, h: 0, l: 1, m: 1, n: 1, r: 1, s: 1, v: 1, w: 1, y: 1, z: 1, sh: 1, th: 1, ng: 1 },
@@ -504,7 +529,10 @@
                 if (!v || !v.pcm) return;
                 const pcm = new Int16Array(v.pcm), audio = new Float32Array(pcm.length);
                 for (let i = 0; i < pcm.length; i++) audio[i] = pcm[i] / 32767;
-                self.mem[v.g] = { audio: audio, rate: v.rate, at: v.t || 0 };
+                /* "@1:s" is Pip's own s, made by version 1 of the sound maker; "s" is a grown-up's recording. */
+                const m = /^@(\d+):(.+)$/.exec(v.g);
+                if (m) { if (RR.lettersounds && +m[1] === RR.lettersounds.VERSION) self.built[m[2]] = { audio: audio, rate: v.rate, at: v.t || 0, own: true }; }
+                else self.mem[v.g] = { audio: audio, rate: v.rate, at: v.t || 0 };
               });
               res(Object.keys(self.mem).length);
             };
@@ -513,9 +541,14 @@
         });
       });
     },
-    has: function (g) { return !!this.mem[String(g || "").toLowerCase()]; },
+    /* A sound Pip can play: a grown-up's recording if there is one, otherwise Pip's own. */
+    has: function (g) { return !!this.clip(g); },
+    /* Recorded by a grown-up. */
+    mine: function (g) { return !!this.mem[this.key(g)]; },
+    /* Pip's own sound is ready. */
+    own: function (g) { return !!this.built[this.key(g)]; },
     count: function () { return Object.keys(this.mem).length; },
-    clip: function (g) { return this.mem[String(g || "").toLowerCase()] || null; },
+    clip: function (g) { const k = this.key(g); return this.mem[k] || this.built[k] || null; },
     /* All of these graphemes have a recorded sound. */
     hasAll: function (gs) { const self = this; return gs.length > 0 && gs.every(function (g) { return self.has(g); }); },
     save: function (g, clip) {
@@ -526,6 +559,20 @@
           const pcm = new Int16Array(clip.audio.length);
           for (let i = 0; i < pcm.length; i++) pcm[i] = Math.max(-32767, Math.min(32767, Math.round(clip.audio[i] * 32767)));
           db.transaction("sounds", "readwrite").objectStore("sounds").put({ g: g, t: Date.now(), rate: clip.rate, pcm: pcm.buffer });
+          return true;
+        } catch (e) { return false; }
+      });
+    },
+    /* Keep one of Pip's own sounds (see LetterSounds below). */
+    keepOwn: function (g, clip) {
+      this.built[g] = { audio: clip.audio, rate: clip.rate, at: Date.now(), own: true };
+      const v = RR.lettersounds ? RR.lettersounds.VERSION : 0;
+      return this.open().then(function (db) {
+        if (!db) return false;
+        try {
+          const pcm = new Int16Array(clip.audio.length);
+          for (let i = 0; i < pcm.length; i++) pcm[i] = Math.max(-32767, Math.min(32767, Math.round(clip.audio[i] * 32767)));
+          db.transaction("sounds", "readwrite").objectStore("sounds").put({ g: "@" + v + ":" + g, t: Date.now(), rate: clip.rate, pcm: pcm.buffer });
           return true;
         } catch (e) { return false; }
       });
@@ -544,7 +591,7 @@
         const c = self.clip(g);
         let a = c.audio;
         if (c.rate !== rate) { const n = Math.round(a.length * rate / c.rate), b = new Float32Array(n); for (let i = 0; i < n; i++) b[i] = a[Math.min(a.length - 1, Math.floor(i * c.rate / rate))]; a = b; }
-        const cont = !!self.CONT[g], max = Math.round(rate * (cont ? (slow ? 0.62 : 0.3) : 0.3));
+        const cont = !!self.CONT[self.key(g)], max = Math.round(rate * (cont ? (slow ? 0.62 : 0.3) : 0.3));
         if (a.length > max) { a = a.slice(0, max); const f = Math.min(Math.round(rate * 0.04), a.length >> 1); for (let i = 0; i < f; i++) a[a.length - 1 - i] *= i / f; }
         return { a: a, cont: cont };
       });
@@ -553,7 +600,9 @@
       const starts = [];
       parts.forEach(function (p, i) {
         const o = i > 0 && parts[i - 1].cont ? Math.min(ov, p.a.length >> 2, parts[i - 1].a.length >> 2) : 0;
-        if (i > 0 && !parts[i - 1].cont) total += Math.round(rate * 0.02);
+        /* after a quick sound, a short closure, as in real speech, so p is heard as p */
+        if (i > 0 && !parts[i - 1].cont) total += Math.round(rate * 0.035);
+        else if (i > 0 && !p.cont) total += Math.round(rate * 0.03);
         total -= o; p.at = total; starts.push(Math.round(total / rate * 1000)); total += p.a.length; p.o = o;
       });
       const out = new Float32Array(Math.max(1, total));
@@ -574,6 +623,38 @@
     },
   });
   Sounds.ready = (typeof indexedDB !== "undefined") ? Sounds.load() : Promise.resolve(0);
+
+  /* ---------- Pip's own letter sounds ----------
+     Made once on this computer from words Pip says well (see lettersounds.js), in the background
+     when Pip is not talking, then kept. About a minute of work for the voice model. A grown-up's
+     recording of a sound is always used instead of Pip's. */
+  const LetterSounds = (P.LetterSounds = {
+    running: false, done: 0, of: 0,
+    missing: function () { const LS = RR.lettersounds; return LS ? LS.LIST.filter(function (g) { return !Sounds.own(g); }) : []; },
+    build: async function () {
+      const LS = RR.lettersounds;
+      if (!LS || this.running || !Voice.ready() || S.settings.mute || S.flags.ttsOff) return;
+      this.running = true;
+      try {
+        await Sounds.ready;
+        const want = this.missing();
+        this.of = want.length; this.done = 0;
+        const words = {};
+        for (let k = 0; k < want.length; k++) {
+          const g = want[k], src = LS.SOURCES[g];
+          if (!src) continue;
+          /* made as speech for later: it waits while Pip is talking */
+          if (!words[src[0]]) words[src[0]] = await Voice.make({ ipa: src[0], speed: LS.SPEED, short: true }, Voice.seq, true, 0);
+          const word = words[src[0]];
+          const made = word ? LS.extract(g, word.audio, word.rate) : null;
+          if (made) await Sounds.keepOwn(g, made);
+          this.done++;
+          if (S.onModels) { try { S.onModels(); } catch (e) { /* display */ } }
+        }
+      } catch (e) { console.error(e); }
+      this.running = false;
+    },
+  });
 
   /* Record a few seconds from the microphone for the sound studio. No noise suppression: it would
      wipe out quiet sounds like "fff" and "sss". Returns { audio, rate, peak } trimmed to the sound,
@@ -652,7 +733,7 @@
       this.worker.onmessage = function (e) {
         const m = e.data || {};
         if (m.type === "progress") { S.models.voiceP = m.total ? m.loaded / m.total : 0; modelsMoved(); }
-        else if (m.type === "ready") { S.models.voice = "ready"; S.models.voiceP = 1; S.models.device = m.device; S.caps.tts = true; modelsMoved(true); }
+        else if (m.type === "ready") { S.models.voice = "ready"; S.models.voiceP = 1; S.models.device = m.device; S.caps.tts = true; modelsMoved(true); setTimeout(function () { LetterSounds.build(); }, 4000); }
         else if (m.type === "error") { S.models.voice = "failed"; S.models.voiceErr = m.message; changed(); }
         else if (m.type === "audio") { const p = pendingAudio[m.id]; if (p) { delete pendingAudio[m.id]; p.fn(m); } }
       };
@@ -661,18 +742,19 @@
     load: function () { this.init(); if (this.worker && S.models.voice !== "ready") { if (S.models.voice !== "loading") { S.models.voice = "loading"; changed(); } this.worker.postMessage({ type: "load", gpu: true }); } },
     /* How fast Pip talks and how long Pip stops, for the current reader.
        gap: the silence between two sentences, in milliseconds. It is exact: each piece of speech has
-       its own silence trimmed off first. About two thirds of a second for a three-year-old and half
-       a second at five or six is a clear stop without dragging; older readers get less.
+       its own silence trimmed off first. Four tenths of a second for the youngest is a clear stop
+       without dragging (longer stops felt slow to a parent watching a three-year-old); older readers
+       get a little less.
        item: lessons ask for longer stops between things said one at a time (answer choices, the two
        halves of a word, claps). Those were written generously and are scaled by this.
        breathe: a very long sentence gets a comma so the voice takes its own short breath. */
     pace: function () {
       const r = S.reader;
       const age = r ? r.age || 8 : 9, step = r ? Math.max(-2, Math.min(2, r.speed || 0)) : 0;
-      /* One speaking speed for everyone six and under: what Pip has said to one young reader is
-         then already made for the other. Their stops still differ. */
-      let rate = age <= 6 ? 0.94 : age <= 8 ? 0.97 : 1.0;
-      let gap = age <= 4 ? 650 : age <= 6 ? 550 : age <= 8 ? 400 : 280;
+      /* One speaking speed for everyone eight and under: what Pip has said to one young reader is
+         then already made for the others. Their stops still differ. */
+      let rate = age <= 8 ? 0.97 : 1.0;
+      let gap = age <= 4 ? 400 : age <= 6 ? 380 : age <= 8 ? 320 : 250;
       let item = 0.7;
       rate = Math.max(0.85, Math.min(1.2, rate + 0.04 * step));
       gap = Math.max(150, gap - 120 * step);
@@ -693,10 +775,11 @@
     /* One piece of speech: from memory, from what has been kept, or made now by the voice model.
        keep: it is being made ahead of time, and is finished and kept even if Pip is interrupted.
        pri: among speech made ahead of time, 1 is wanted soon and 0 is for later. */
+    keyOf: function (piece) { return (piece.short ? "3s|" : "2|") + S.settings.voice + "|" + piece.speed + "|" + (piece.ipa ? "ipa:" + piece.ipa : piece.text); },
     make: function (piece, my, keep, pri) {
       if (piece.clip) return Promise.resolve(piece.clip);
       const lead = !!piece.short;
-      const key = (lead ? "3s|" : "2|") + S.settings.voice + "|" + piece.speed + "|" + (piece.ipa ? "ipa:" + piece.ipa : piece.text);
+      const key = this.keyOf(piece);
       const hit = cacheGet(key);
       if (hit) return Promise.resolve(hit);
       const self = this, going = inflight[key];
