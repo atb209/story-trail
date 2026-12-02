@@ -404,6 +404,240 @@
   const cache = new Map();
   function cacheGet(k) { if (!cache.has(k)) return null; const v = cache.get(k); cache.delete(k); cache.set(k, v); return v; }
   function cachePut(k, v) { cache.set(k, v); if (cache.size > 400) cache.delete(cache.keys().next().value); }
+
+  /* ---------- A soft music box, for sing-alongs ----------
+     Each note is a few sine partials with a quick start and a long fade (a celesta / music-box
+     sound), a quiet bass underneath, and a little room echo. Kept well below Pip's voice. */
+  const Music = (P.Music = {
+    timers: [], nodes: [], verb: null, master: null, playing: false,
+    room: function (ctx) {
+      if (this.verb && this.verb.context === ctx) return this.verb;
+      const len = Math.round(ctx.sampleRate * 1.6), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+      const cv = ctx.createConvolver(); cv.buffer = ir;
+      const wet = ctx.createGain(); wet.gain.value = 0.22;
+      const master = ctx.createGain(); master.gain.value = 0.55;
+      cv.connect(wet); wet.connect(master); master.connect(ctx.destination);
+      this.verb = cv; this.master = master;
+      return cv;
+    },
+    bell: function (ctx, t, midi, dur, vol) {
+      const f = 440 * Math.pow(2, (midi - 69) / 12), g = ctx.createGain(), self = this;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      [[1, 1], [2, 0.3], [3, 0.1], [4.16, 0.04]].forEach(function (h) {
+        const o = ctx.createOscillator(), ga = ctx.createGain();
+        o.type = "sine"; o.frequency.value = f * h[0]; ga.gain.value = h[1];
+        o.connect(ga); ga.connect(g); o.start(t); o.stop(t + dur + 0.05);
+        self.nodes.push(o);
+      });
+      g.connect(this.master); g.connect(this.verb);
+    },
+    bass: function (ctx, t, midi, dur, vol) {
+      const f = 440 * Math.pow(2, (midi - 69) / 12), o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "triangle"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+      this.nodes.push(o);
+    },
+    /* song: { notes: [[midi, beats], ...], bass: [[midi, beats], ...] }. onNote(i) as note i
+       sounds. Returns a promise that resolves when the song ends or is stopped. */
+    play: function (song, opt) {
+      opt = opt || {};
+      this.stop();
+      const ctx = Sfx.wake();
+      if (!ctx || S.settings.mute) return Promise.resolve(false);
+      this.room(ctx);
+      const self = this, beat = 60 / (window.__musicBpm || opt.bpm || 100), t0 = ctx.currentTime + 0.15;
+      let t = t0;
+      this.playing = true;
+      song.notes.forEach(function (n, i) {
+        self.bell(ctx, t, n[0], Math.max(0.6, n[1] * beat * 1.8), 0.13);
+        const at = (t - ctx.currentTime) * 1000;
+        if (opt.onNote) self.timers.push(setTimeout(function () { try { opt.onNote(i); } catch (e) { /* display */ } }, at));
+        t += n[1] * beat;
+      });
+      let tb = t0;
+      (song.bass || []).forEach(function (b) { if (b[0]) self.bass(ctx, tb, b[0], b[1] * beat * 0.95, 0.07); tb += b[1] * beat; });
+      const end = (t - ctx.currentTime) * 1000 + 500;
+      return new Promise(function (res) { self.timers.push(setTimeout(function () { self.playing = false; res(true); }, end)); self.done = res; });
+    },
+    stop: function () {
+      this.timers.forEach(clearTimeout); this.timers = [];
+      this.nodes.forEach(function (o) { try { o.stop(); } catch (e) { /* already stopped */ } }); this.nodes = [];
+      if (this.playing && this.done) { const d = this.done; this.done = null; d(false); }
+      this.playing = false;
+    },
+  });
+
+  /* ---------- Letter sounds recorded by a grown-up ----------
+     Pip's voice model can only say words; it cannot say a bare "sss" or a crisp "t" without junk
+     around it. A grown-up records each sound once (Grown-ups → Sounds) and Pip uses those
+     recordings: when teaching a letter, when a child taps a letter tile, and to blend a word
+     sound by sound ("sssaaat"). Kept on this device only. */
+  const Sounds = (P.Sounds = {
+    db: null, opening: null, mem: {}, ready: null, RATE: 24000,
+    LIST: "abcdefghijklmnopqrstuvwxyz".split("").concat(["sh", "ch", "th", "ng"]),
+    /* Sounds that can be held: these flow into each other when blending. */
+    CONT: { a: 1, e: 1, i: 1, o: 1, u: 1, f: 1, h: 0, l: 1, m: 1, n: 1, r: 1, s: 1, v: 1, w: 1, y: 1, z: 1, sh: 1, th: 1, ng: 1 },
+    open: function () {
+      if (this.opening) return this.opening;
+      this.opening = new Promise(function (res) {
+        try {
+          const rq = indexedDB.open("storytrail-sounds", 1);
+          rq.onupgradeneeded = function () { rq.result.createObjectStore("sounds", { keyPath: "g" }); };
+          rq.onsuccess = function () { Sounds.db = rq.result; res(Sounds.db); };
+          rq.onerror = function () { res(null); };
+          rq.onblocked = function () { res(null); };
+        } catch (e) { res(null); }
+      });
+      return this.opening;
+    },
+    load: function () {
+      const self = this;
+      return this.open().then(function (db) {
+        if (!db) return 0;
+        return new Promise(function (res) {
+          try {
+            const rq = db.transaction("sounds").objectStore("sounds").getAll();
+            rq.onsuccess = function () {
+              (rq.result || []).forEach(function (v) {
+                if (!v || !v.pcm) return;
+                const pcm = new Int16Array(v.pcm), audio = new Float32Array(pcm.length);
+                for (let i = 0; i < pcm.length; i++) audio[i] = pcm[i] / 32767;
+                self.mem[v.g] = { audio: audio, rate: v.rate, at: v.t || 0 };
+              });
+              res(Object.keys(self.mem).length);
+            };
+            rq.onerror = function () { res(0); };
+          } catch (e) { res(0); }
+        });
+      });
+    },
+    has: function (g) { return !!this.mem[String(g || "").toLowerCase()]; },
+    count: function () { return Object.keys(this.mem).length; },
+    clip: function (g) { return this.mem[String(g || "").toLowerCase()] || null; },
+    /* All of these graphemes have a recorded sound. */
+    hasAll: function (gs) { const self = this; return gs.length > 0 && gs.every(function (g) { return self.has(g); }); },
+    save: function (g, clip) {
+      this.mem[g] = { audio: clip.audio, rate: clip.rate, at: Date.now() };
+      return this.open().then(function (db) {
+        if (!db) return false;
+        try {
+          const pcm = new Int16Array(clip.audio.length);
+          for (let i = 0; i < pcm.length; i++) pcm[i] = Math.max(-32767, Math.min(32767, Math.round(clip.audio[i] * 32767)));
+          db.transaction("sounds", "readwrite").objectStore("sounds").put({ g: g, t: Date.now(), rate: clip.rate, pcm: pcm.buffer });
+          return true;
+        } catch (e) { return false; }
+      });
+    },
+    remove: function (g) {
+      delete this.mem[g];
+      return this.open().then(function (db) { if (db) { try { db.transaction("sounds", "readwrite").objectStore("sounds").delete(g); } catch (e) { /* ignore */ } } });
+    },
+    /* One clip that says a word sound by sound, the sounds flowing into each other where they can
+       be held ("sssaaat"), as children are taught to blend (Gonzalez-Frey & Ehri 2021).
+       slow: hold each sound longer. Returns { audio, rate, starts: [ms] } or null. */
+    blend: function (gs, slow) {
+      const self = this;
+      if (!this.hasAll(gs)) return null;
+      const rate = this.RATE, parts = gs.map(function (g) {
+        const c = self.clip(g);
+        let a = c.audio;
+        if (c.rate !== rate) { const n = Math.round(a.length * rate / c.rate), b = new Float32Array(n); for (let i = 0; i < n; i++) b[i] = a[Math.min(a.length - 1, Math.floor(i * c.rate / rate))]; a = b; }
+        const cont = !!self.CONT[g], max = Math.round(rate * (cont ? (slow ? 0.62 : 0.3) : 0.3));
+        if (a.length > max) { a = a.slice(0, max); const f = Math.min(Math.round(rate * 0.04), a.length >> 1); for (let i = 0; i < f; i++) a[a.length - 1 - i] *= i / f; }
+        return { a: a, cont: cont };
+      });
+      const ov = Math.round(rate * 0.06);
+      let total = 0;
+      const starts = [];
+      parts.forEach(function (p, i) {
+        const o = i > 0 && parts[i - 1].cont ? Math.min(ov, p.a.length >> 2, parts[i - 1].a.length >> 2) : 0;
+        if (i > 0 && !parts[i - 1].cont) total += Math.round(rate * 0.02);
+        total -= o; p.at = total; starts.push(Math.round(total / rate * 1000)); total += p.a.length; p.o = o;
+      });
+      const out = new Float32Array(Math.max(1, total));
+      parts.forEach(function (p) {
+        for (let i = 0; i < p.a.length; i++) {
+          let v = p.a[i];
+          if (p.o && i < p.o) v *= Math.sin((i / p.o) * Math.PI / 2);
+          out[p.at + i] += v;
+        }
+        /* the end of a held sound fades into the next one */
+        const nx = parts[parts.indexOf(p) + 1];
+        if (nx && nx.o) { for (let i = 0; i < nx.o; i++) { const k = nx.at + i; if (k >= p.at && k < p.at + p.a.length) out[k] -= p.a[k - p.at] * (1 - Math.cos((i / nx.o) * Math.PI / 2)); } }
+      });
+      let peak = 0;
+      for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+      if (peak > 0.95) for (let i = 0; i < out.length; i++) out[i] *= 0.95 / peak;
+      return { audio: out, rate: rate, starts: starts };
+    },
+  });
+  Sounds.ready = (typeof indexedDB !== "undefined") ? Sounds.load() : Promise.resolve(0);
+
+  /* Record a few seconds from the microphone for the sound studio. No noise suppression: it would
+     wipe out quiet sounds like "fff" and "sss". Returns { audio, rate, peak } trimmed to the sound,
+     or null. onLevel(0..1) is called while recording. */
+  P.recordSound = async function (ms, onLevel) {
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); }
+    catch (e) { return { error: "mic" }; }
+    const ctx = Sfx.wake();
+    let raf = 0, an = null, src = null;
+    try {
+      if (ctx && onLevel) {
+        src = ctx.createMediaStreamSource(stream); an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an);
+        const buf = new Float32Array(an.fftSize);
+        const tick = function () { an.getFloatTimeDomainData(buf); let m = 0; for (let i = 0; i < buf.length; i++) m = Math.max(m, Math.abs(buf[i])); try { onLevel(Math.min(1, m * 1.6)); } catch (e) { /* display */ } raf = requestAnimationFrame(tick); };
+        tick();
+      }
+      const rec = new MediaRecorder(stream), chunks = [];
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      const stopped = new Promise(function (res) { rec.onstop = res; });
+      rec.start();
+      await P.pause(ms);
+      rec.stop();
+      await stopped;
+      const raw = await new Blob(chunks).arrayBuffer();
+      const dec = await (ctx || new (window.AudioContext || window.webkitAudioContext)()).decodeAudioData(raw);
+      const mono = dec.getChannelData(0);
+      const rate = Sounds.RATE, n = Math.ceil(mono.length * rate / dec.sampleRate);
+      let audio;
+      try {
+        const oc = new OfflineAudioContext(1, n, rate), b = oc.createBuffer(1, mono.length, dec.sampleRate);
+        b.getChannelData(0).set(mono);
+        const s2 = oc.createBufferSource(); s2.buffer = b; s2.connect(oc.destination); s2.start();
+        audio = (await oc.startRendering()).getChannelData(0);
+      } catch (e) { audio = new Float32Array(n); for (let k = 0; k < n; k++) audio[k] = mono[Math.floor(k * dec.sampleRate / rate)]; }
+      return P.trimSound(audio, rate);
+    } catch (e) { return { error: "record" }; }
+    finally {
+      cancelAnimationFrame(raf);
+      try { if (src) src.disconnect(); } catch (e) { /* ignore */ }
+      stream.getTracks().forEach(function (t) { t.stop(); });
+    }
+  };
+  /* Cut a recorded sound down to the sound itself, at an even loudness. */
+  P.trimSound = function (audio, rate) {
+    const win = Math.round(rate / 100), n = Math.floor(audio.length / win);
+    if (n < 5) return null;
+    const e = new Float32Array(n);
+    let peak = 0;
+    for (let w = 0; w < n; w++) { let sum = 0; for (let i = w * win, end = i + win; i < end; i++) sum += audio[i] * audio[i]; e[w] = Math.sqrt(sum / win); if (e[w] > peak) peak = e[w]; }
+    if (peak < 0.008) return { error: "quiet", peak: peak };
+    const thr = Math.max(0.006, peak * 0.1);
+    let a = 0; while (a < n && e[a] < thr) a++;
+    let b = n - 1; while (b > a && e[b] < thr) b--;
+    const from = Math.max(0, (a - 2) * win), to = Math.min(audio.length, (b + 5) * win, from + Math.round(rate * 1.6));
+    const out = audio.slice(from, to);
+    let pk = 0; for (let i = 0; i < out.length; i++) pk = Math.max(pk, Math.abs(out[i]));
+    const g = pk > 0 ? 0.8 / pk : 1;
+    const f = Math.min(Math.round(rate * 0.008), out.length >> 1);
+    for (let i = 0; i < out.length; i++) out[i] *= g;
+    for (let i = 0; i < f; i++) { out[i] *= i / f; out[out.length - 1 - i] *= i / f; }
+    return { audio: out, rate: rate, ms: Math.round(out.length / rate * 1000), peak: peak };
+  };
+
   const Voice = (P.Voice = {
     seq: 0, lineCb: null, worker: null, sources: [], last: null,
     ready: function () { return S.models.voice === "ready"; },
@@ -460,6 +694,7 @@
        keep: it is being made ahead of time, and is finished and kept even if Pip is interrupted.
        pri: among speech made ahead of time, 1 is wanted soon and 0 is for later. */
     make: function (piece, my, keep, pri) {
+      if (piece.clip) return Promise.resolve(piece.clip);
       const lead = !!piece.short;
       const key = (lead ? "3s|" : "2|") + S.settings.voice + "|" + piece.speed + "|" + (piece.ipa ? "ipa:" + piece.ipa : piece.text);
       const hit = cacheGet(key);
@@ -527,7 +762,7 @@
     say: async function (what, opt) {
       opt = opt || {};
       const lines = (Array.isArray(what) ? what : [what]).map(function (x) { return typeof x === "string" ? { text: x } : x; })
-        .filter(function (x) { return x && ((x.text && String(x.text).trim()) || x.ipa); });
+        .filter(function (x) { return x && ((x.text && String(x.text).trim()) || x.ipa || x.sound || x.blend); });
       if (!lines.length) return;
       const my = ++this.seq;
       if (this.worker) this.worker.postMessage({ type: "cancel", seq: my });
@@ -554,6 +789,14 @@
       const pace = this.pace(), out = [];
       const own = function (g) { return Math.round(g * pace.item); };
       lines.forEach(function (l) {
+        /* A recorded letter sound, or a word blended from recorded sounds. When the sound has not
+           been recorded, the line's words (alt) are said instead, or nothing. */
+        if (l.sound || l.blend) {
+          const c = l.sound ? Sounds.clip(l.sound) : Sounds.blend(l.blend, !!l.slow);
+          if (c) { out.push({ clip: c, sound: l.sound || "blend", id: l.id, gap: l.gap != null ? own(l.gap) : pace.gap, speed: 1, show: l.show || "", follow: l.follow || null, starts: c.starts || [0], base: 0 }); return; }
+          if (!l.alt) return;
+          l = { text: l.alt, id: l.id, gap: l.gap, follow: l.altFollow || null };
+        }
         const speed = l.speed || (opt && opt.slow ? pace.rate * 0.96 : pace.rate);
         if (l.ipa) { out.push({ ipa: l.ipa, id: l.id, gap: l.gap != null ? own(l.gap) : pace.gap, speed: speed, show: l.text || "", follow: l.follow || null, weights: l.weights || null, base: 0, short: l.short != null ? !!l.short : shortIpa(l.ipa) }); return; }
         let base = 0;
@@ -578,7 +821,9 @@
     },
     speak: async function (lines, opt, my) {
       const pieces = this.pieces(lines, opt);
-      if (!this.ready()) {
+      /* Only recorded sounds: they need no voice model. */
+      const onlyClips = pieces.length > 0 && pieces.every(function (p) { return !!p.clip; });
+      if (!this.ready() && !onlyClips) {
         if (S.models.voice === "loading") {
           for (let i = 0; i < 40 && !this.ready() && my === this.seq; i++) await P.pause(250);
         }
@@ -610,6 +855,11 @@
        called with the word's place in the line. */
     pointAlong: function (piece, clip, my) {
       const self = this, dur = clip.audio.length / clip.rate * 1000;
+      /* Recorded sounds blended into a word: the exact moment each sound starts is known. */
+      if (piece.starts) {
+        piece.starts.forEach(function (at, i) { setTimeout(function () { if (my === self.seq) { try { piece.follow(piece.base + i); } catch (e) { /* display hook */ } } }, at); });
+        return;
+      }
       const w = piece.weights ? piece.weights : piece.toks.map(function (t) {
         const letters = K.clean(t), pr = letters ? K.lookup(letters) : null;
         return (pr ? pr[0].ph.length : Math.max(1, Math.round(letters.length * 0.8))) + 0.6 + (/[,;:]$/.test(t) ? 2.2 : 0);
@@ -1026,6 +1276,15 @@
       for (let k = 0; k < n; k++) a[k + 3200] = clip.audio[Math.floor(k * clip.rate / RATE)];
       return a;
     }
+  };
+  /* What the listening model hears in a recording, as its sound codes (for the sound studio). */
+  P.hearCodes = async function (clip) {
+    if (S.models.ears !== "ready") return null;
+    try {
+      const a = await P.to16(clip), m = await Ears.run(a);
+      if (!m || !m.logits) return null;
+      return K.greedy(K.prepare(m.logits, m.T, m.V, MAP)).map(function (q) { return q.c; }).join("");
+    } catch (e) { return null; }
   };
   P.selfTest = async function (onStep) {
     const cases = [

@@ -223,6 +223,34 @@
     ]);
   }
   function cap(x) { return x.charAt(0).toUpperCase() + x.slice(1); }
+  /* My bookshelf: every little book this reader has read, to read again, read to a grown-up, or
+     print as a paper book. */
+  function shelfCard(r) {
+    const books = (r.books || []).slice(0, 12);
+    if (!books.length) return null;
+    return el("section", { class: "card shelf" }, [
+      el("h2", { text: "📚 My bookshelf" }),
+      el("div", { class: "books" }, books.map(function (b) {
+        return el("button", { class: "bookcover", type: "button", "aria-label": b.title, onclick: function () { bookMenu(r, b); } }, [
+          el("span", { class: "bcart", text: b.emoji || "📖" }), el("span", { class: "bct", text: b.title }), el("span", { class: "bcr", text: "⭐".repeat(Math.min(3, b.reads || 1)) }),
+        ]);
+      })),
+    ]);
+  }
+  function bookMenu(r, b) {
+    app.modal([
+      el("div", { class: "covart", text: b.emoji || "📖" }), el("h2", { text: b.title }), el("p", { class: "muted", text: "by " + r.name + " and Pip · read " + (b.reads || 1) + (b.reads === 1 ? " time" : " times") }),
+      el("div", { class: "col" }, [
+        el("button", { class: "btn", type: "button", text: "🎤 Read it with Pip", onclick: function () { app.closeModal(); L.readBook(r, b, "pip"); } }),
+        el("button", { class: "btn quiet", type: "button", text: "👪 Read it to a grown-up", onclick: function () { app.closeModal(); L.readBook(r, b, "grownup"); } }),
+        el("button", { class: "btn quiet", type: "button", text: "🖨 Print this book", onclick: function () { if (!L.printBook(r, b)) alertLine.textContent = "Allow pop-ups for this site to print."; } }),
+        el("button", { class: "btn quiet small", type: "button", text: "Close", onclick: app.closeModal }),
+      ]),
+      alertLine,
+    ]);
+  }
+  const alertLine = el("p", { class: "muted small" });
+
   app.showReader = function (r) {
     screen = "reader"; S.reader = r;
     document.body.dataset.age = (r.age || 7) <= 7 ? "young" : "older";
@@ -265,6 +293,7 @@
         actions,
       ]),
       rewardsCard(r),
+      shelfCard(r),
       trail(r),
       free,
       r.placed && !needsEval ? L.planCard(r) : null,
@@ -621,10 +650,11 @@
         ])]),
       ]),
       sec("What happens in a session", [
+        el("p", { text: "Every lesson has the same five parts, shown at the top of the screen: 🎵 Warm up, 💡 Learn, 🧩 Practice, 📖 Read, 🎉 Celebrate. The same routine every day lets a child put their effort into learning instead of figuring out what comes next." }),
         ul([
           "First time: a short evaluation (letters, sound games, then words) places the reader and builds their plan. It can be run again from the Readers tab.",
-          "Pre-K: sound games (putting words together, clapping beats, rhymes, first sounds), a few letters, and story time read by Pip.",
-          "Kindergarten to Grade 2: a reading rule when one is due, new words sounded out with letter tiles (Pip shows, then the reader tries), heart words, word building, then sentences or a short story read out loud.",
+          "Pre-K: the alphabet song, a sound game (putting words together, clapping beats, rhymes, first sounds), a new Letter Friend (a letter drawn as a picture of its sound, like s as a snake), writing that letter by hand, a letter game, and story time read by Pip.",
+          "Kindergarten to Grade 2: new letters as Letter Friends and writing them, a reading rule when one is due, new words sounded out with letter tiles (Pip shows, then the reader tries), heart words, word building, a word chain (sat, sit, pit, pin), then a little book read out loud. Every book goes on the reader's bookshelf to read again, read to you, or print.",
           "Grade 3 and up: word parts, words from the passage, a passage read out loud, questions, and sometimes a retell or a second read for smoothness.",
           "After reading out loud, missed words are fixed on the spot and come back in later sessions until they stick.",
           "Sessions are short on purpose: about 5 minutes at age three, 8 at five, 15 at nine. You can change the length for each reader.",
@@ -683,8 +713,188 @@
           item("Older readers:", "long words, word parts and meaning.", link("https://ies.ed.gov/ncee/wwc/PracticeGuide/29", "IES grades 4 to 9 guide")),
           item("Short and often.", "Five-to-ten-minute tutoring bursts showed real gains for young children.", link("https://ed.stanford.edu/news/short-bursts-tutoring-improves-young-readers-skills-only-minutes-day-stanford-study-finds", "Stanford short-burst tutoring study")),
         ]),
-        el("p", { class: "muted small", text: "One thing Pip cannot do yet: say a bare letter sound such as \"sss\". The voice cannot make single sounds cleanly, so Pip names each letter with a key word (S, like sun). Sitting in on early lessons and saying the sounds with your child helps." }),
+        el("p", { class: "muted small", text: "Letter sounds: Pip's computer voice cannot say a bare letter sound such as \"sss\" cleanly. Record them once in Grown-ups, Letter sounds, and Pip will use your voice for every letter sound and to slide sounds into words. Until then, Pip names each letter with a key word (S, like snake). Sitting in on early lessons and saying the sounds with your child helps." }),
       ]),
+    ]);
+  }
+  /* ---------- Grown-ups: progress ----------
+     What each child knows, what comes next, and a few things to do together. Adult involvement is
+     what makes reading software work: in one meta-analysis a phonics game alone did little, but
+     with an adult involved the effect was solid (McTigue et al. 2020). */
+  function homeTips(r) {
+    const lvl = C.levels[r.level];
+    if (lvl.kind === "pre") return [
+      "Sing the alphabet song together and point to each letter as you sing it.",
+      "Play \"I spy\" with first sounds: \"I spy something that starts with mmm\" (say the sound, not the letter's name).",
+      "Point out letters on signs and boxes. Say the sound together, and draw the letter in the air.",
+      "Read a picture book every day. Stop on a page and ask, \"What do you think happens next?\"",
+    ];
+    if (lvl.kind === "unit" && lvl.unit < 8) return [
+      "Ask your child to read today's little book to you. It is on their page, under My bookshelf.",
+      "Make words with fridge magnets or paper letters, then change one letter: sat, sit, pit, pin.",
+      "Write a word together: say it slowly, and write one letter for each sound you hear.",
+      "Praise the effort, not the child: \"You sounded out every letter!\" works better than \"You're so smart.\"",
+    ];
+    if (lvl.kind === "unit") return [
+      "Read a favorite book three times this week. Rereading is one of the best ways to build smooth reading.",
+      "When your child gets stuck on a word, point to the letters and ask, \"What sounds do you see?\" instead of guessing from the picture.",
+      "Talk about new words: ask your child to use one in a sentence of their own.",
+    ];
+    return [
+      "Ask your child to retell a chapter in their own words: who, what happened, and how it ended.",
+      "Read the same short passage twice and notice together how much smoother the second time is.",
+      "Talk about word parts in everyday words: un- (not), re- (again), -ful (full of), -less (without).",
+    ];
+  }
+  function progressCards() {
+    if (!S.readers.length) return [el("section", { class: "card" }, [el("p", { text: "No readers yet." })])];
+    return S.readers.map(function (r) {
+      const lvl = C.levels[r.level], trail = C.trails.filter(function (t) { return r.level >= t.from && r.level <= t.to; })[0];
+      const rw = E.rewards(r), sessions = (r.sessions || []).filter(function (x) { return x.valid !== false; });
+      const week = (r.sessions || []).filter(function (x) { return Date.now() - x.d < 7 * 86400000; });
+      const mins = Math.round(week.reduce(function (m, x) { return m + (x.min || 0); }, 0));
+      const words = Object.keys(r.words || {}), mastered = words.filter(function (w) { return (r.words[w].box || 0) >= 3; }).length;
+      const books = (r.books || []).length;
+      const stat = function (big, small) { return el("div", { class: "pstat" }, [el("b", { text: big }), el("span", { text: small })]); };
+      const parts = [
+        el("div", { class: "phead" }, [el("span", { class: "pav", text: r.avatar }), el("div", {}, [el("h2", { text: r.name }), el("p", { class: "muted", text: (trail ? trail.name + ": " : "") + lvl.name + " (" + lvl.sub + ")" })])]),
+        el("div", { class: "pstats" }, [stat(String(rw.stars), "stars"), stat(String(week.length), "sessions this week"), stat(mins + " min", "reading this week"), stat(String(rw.streak), "days in a row"), stat(String(books), "books read"), stat(String(mastered), "words mastered")]),
+      ];
+      /* Letters and their sounds */
+      if (lvl.kind === "pre" || (lvl.kind === "unit" && lvl.unit < 4) || Object.keys(r.letters || {}).length) {
+        const known = E.knownLetters(r).length;
+        const grid = el("div", { class: "lettergrid" }, C.letterOrder.slice().sort().map(function (l) {
+          const e = r.letters[l], st = E.letterKnown(r, l) ? "known" : e && e[0] ? "learning" : "new";
+          const cell = el("div", { class: "lcell " + st, title: l + ": " + (st === "known" ? "knows it" : st === "learning" ? "learning" : "not yet") });
+          cell.appendChild(RR.art && RR.art.letters[l] ? RR.art.svg(l, { picture: st === "known" ? 0 : 1 }) : document.createTextNode(l));
+          return cell;
+        }));
+        parts.push(el("h3", { text: "Letter sounds: " + known + " of 26" }), grid, el("p", { class: "muted small", text: "Green: knows the sound. Yellow: learning. White: not yet. The picture inside a letter fades once it is known." }));
+      }
+      /* Sound games */
+      if (lvl.kind === "pre" || (r.age || 7) <= 6) {
+        const names = { blend: "Putting two words together", syll: "Clapping beats", rhyme: "Rhyming", first: "First sounds" };
+        parts.push(el("h3", { text: "Hearing sounds in words" }), el("div", { class: "pskills" }, C.paOrder.map(function (k) {
+          const st = E.paStatus(r, k);
+          return el("span", { class: "chip " + (st === "strong" ? "on" : ""), text: (st === "strong" ? "✓ " : st === "new" ? "○ " : "◐ ") + names[k] + (st === "strong" ? "" : st === "new" ? " (not yet)" : " (learning)") });
+        })));
+      }
+      /* Phonics patterns */
+      const pats = Object.keys(r.patterns || {}).filter(function (p) { return r.patterns[p][0] >= 3; });
+      if (pats.length) {
+        parts.push(el("h3", { text: "Reading patterns" }), el("div", { class: "pbars" }, pats.map(function (p) {
+          const e = r.patterns[p], pc = Math.round(100 * e[1] / e[0]);
+          return el("div", { class: "pbar" }, [el("span", { class: "pl", text: E.patternName[p] || p }), el("span", { class: "meter" }, [el("span", { style: "width:" + pc + "%" })]), el("span", { class: "pv", text: pc + "%" })]);
+        })));
+      }
+      /* Heart words */
+      const sight = Object.keys(r.sight || {}).filter(function (w) { return E.sightKnown(r, w); });
+      if (sight.length) parts.push(el("h3", { text: "Heart words known: " + sight.length }), el("p", { class: "muted", text: sight.slice(0, 40).join(", ") }));
+      /* Fluency */
+      const fl = sessions.filter(function (x) { return x.wcpm; }).slice(0, 8).reverse();
+      if (lvl.kind === "grade" || fl.length >= 2) {
+        const target = lvl.kind === "grade" ? E.wcpmTarget(lvl.grade) : null;
+        const max = Math.max.apply(null, fl.map(function (x) { return x.wcpm; }).concat([target || 0, 40]));
+        const bars = el("div", { class: "fluency" }, fl.map(function (x) { return el("div", { class: "fb", title: x.wcpm + " words a minute", style: "height:" + Math.round(100 * x.wcpm / max) + "%" }, [el("span", { text: String(x.wcpm) })]); }));
+        if (target) bars.appendChild(el("div", { class: "ftarget", style: "bottom:" + Math.round(100 * target / max) + "%" }, [el("span", { text: "typical for grade " + lvl.grade + ": " + target })]));
+        parts.push(el("h3", { text: "Reading speed (words correct per minute)" }), fl.length ? bars : el("p", { class: "muted", text: "Shows up after a few timed readings." }));
+      }
+      /* Words to practice */
+      const tricky = (r.misw || []).slice(0, 6).map(function (m) { return m.w + " (read as " + m.h + ")"; });
+      if (tricky.length) parts.push(el("h3", { text: "Words that tripped them up lately" }), el("p", { class: "muted", text: tricky.join(", ") }));
+      parts.push(el("h3", { text: "Try this at home" }), el("ul", { class: "tips" }, homeTips(r).map(function (t) { return el("li", { text: t }); })));
+      return el("section", { class: "card progress", style: "display:grid;gap:10px" }, parts);
+    });
+  }
+
+  /* ---------- Grown-ups: the sound studio ----------
+     Pip's computer voice can say words but not a bare letter sound. A grown-up records each sound
+     once; Pip then uses those recordings everywhere. Children also attend well to a familiar
+     voice. Kept only on this device. */
+  const SOUND_CODE = { a: "@", e: "E", i: "I", o: "A", u: "x", c: "k", q: "k", x: "k", j: "J", y: "y", sh: "S", ch: "C", th: "T", ng: "G" };
+  function soundExample(g) {
+    const art = RR.art, one = C.letters[g], team = art && art.teams[g];
+    const key = one ? one.key : team ? team.key : g;
+    const end = (one && one.end) || g === "ng";
+    const hold = { a: "a", e: "e", i: "i", o: "o", u: "u", f: "fff", l: "lll", m: "mmm", n: "nnn", r: "rrr", s: "sss", v: "vvv", z: "zzz", sh: "shhh", th: "thhh", ng: "nnng" }[g];
+    const vowel = "aeiou".indexOf(g) >= 0;
+    return { key: key, emoji: one ? one.emoji : team ? team.emoji : "", text: (end ? "the last sound in " : "the first sound in ") + key + (vowel ? " (the short sound; hold it)" : hold && hold.length > 1 ? " (hold it: " + hold + ")" : g === "x" ? " (k-s)" : g === "q" ? " (kw)" : " (short and crisp)") };
+  }
+  function soundsCard() {
+    const Snd = P.Sounds, list = Snd.LIST;
+    const count = el("b", { text: Snd.count() + " of " + list.length });
+    const grid = el("div", { class: "soundgrid" });
+    let busy = false;
+    function card(g) {
+      const ex = soundExample(g), status = el("span", { class: "sstat" }), heard = el("span", { class: "muted small sheard" });
+      const rec = el("button", { class: "btn small", type: "button", text: "● Record" });
+      const play = el("button", { class: "btn quiet small", type: "button", text: "▶ Play" });
+      const del = el("button", { class: "btn quiet small", type: "button", text: "Delete", title: "Delete this recording" });
+      const meter = el("div", { class: "smeter" }, [el("span")]);
+      const keep = el("button", { class: "btn small", type: "button", text: "Keep" }), redo = el("button", { class: "btn quiet small", type: "button", text: "Again" });
+      const pick = el("div", { class: "row center" }, [keep, redo]);
+      meter.hidden = true; pick.hidden = true;
+      const pic = RR.art && RR.art.letters[g] ? RR.art.svg(g, { picture: 1 }) : el("span", { class: "sbig", text: g });
+      const c = el("div", { class: "scard" + (Snd.has(g) ? " has" : "") }, [
+        el("div", { class: "shead" }, [pic, el("div", {}, [el("div", { class: "sg", text: g }), el("div", { class: "muted small", text: ex.text })])]),
+        status, meter, heard, el("div", { class: "row" }, [rec, play, del]), pick,
+      ]);
+      function refresh() {
+        const has = Snd.has(g);
+        c.classList.toggle("has", has);
+        status.textContent = has ? "✓ Recorded" : "Not recorded yet";
+        play.hidden = !has; del.hidden = !has; rec.textContent = has ? "● Record again" : "● Record";
+        count.textContent = Snd.count() + " of " + list.length;
+      }
+      play.addEventListener("click", function () { Sfx.wake(); Voice.say([{ sound: g }], { quiet: true }); });
+      del.addEventListener("click", function () { Snd.remove(g).then(refresh); heard.textContent = ""; });
+      rec.addEventListener("click", async function () {
+        if (busy) return;
+        busy = true; Sfx.wake(); Voice.stop();
+        heard.textContent = ""; pick.hidden = true;
+        status.textContent = "Get ready…";
+        await P.pause(500);
+        status.textContent = "🎙 Say it now!";
+        meter.hidden = false;
+        const bar = meter.firstChild;
+        const clip = await P.recordSound(1900, function (lv) { bar.style.width = Math.round(lv * 100) + "%"; });
+        meter.hidden = true;
+        if (!clip || clip.error) {
+          status.textContent = clip && clip.error === "mic" ? "The microphone is not available. Allow it in the browser and try again." : clip && clip.error === "quiet" ? "That was too quiet. Try again a little closer to the microphone." : "That did not record. Try again.";
+          busy = false; return;
+        }
+        status.textContent = "Listen back. Keep it?";
+        Voice.stop();
+        P.Voice.play(clip, P.Voice.seq);
+        pick.hidden = false;
+        P.hearCodes(clip).then(function (codes) {
+          if (codes == null) return;
+          const want = SOUND_CODE[g] || g;
+          heard.textContent = codes.indexOf(want) >= 0 ? "Pip can hear it ✓" : "Pip heard something a little different. If it sounds right to you, keep it.";
+        });
+        const choice = await new Promise(function (res) { keep.onclick = function () { res(true); }; redo.onclick = function () { res(false); }; });
+        pick.hidden = true;
+        if (choice) { await Snd.save(g, clip); status.textContent = "✓ Saved"; setTimeout(refresh, 900); }
+        else refresh();
+        busy = false;
+        if (!choice) rec.click();
+      });
+      refresh();
+      return c;
+    }
+    list.forEach(function (g) { grid.appendChild(card(g)); });
+    return el("section", { class: "card", style: "display:grid;gap:14px" }, [
+      el("h2", { text: "Letter sounds in your voice" }),
+      el("p", { text: "Pip's computer voice can say words, but it cannot say a letter's sound by itself cleanly. Record each sound once and Pip will use your recordings: when a new letter is taught, whenever your child taps a letter, and to slide sounds together into a word (\"sssaaat\")." }),
+      el("ul", { class: "tips" }, [
+        el("li", { text: "Say just the sound, not the letter's name: for s, say \"sss\", not \"ess\"." }),
+        el("li", { text: "Hold the sounds you can hold: mmm, sss, fff, lll, nnn, vvv, zzz, and the vowels." }),
+        el("li", { text: "Keep the quick sounds short and crisp, with no \"uh\" after them: b, not \"buh\"; t, not \"tuh\"." }),
+        el("li", { text: "Vowels are the short sounds: a as in apple, e as in egg, i as in insect, o as in octopus, u as in umbrella." }),
+        el("li", { text: "A quiet room helps. The recordings stay on this computer and are not in the backup file." }),
+      ]),
+      el("p", {}, ["Recorded: ", count]),
+      grid,
     ]);
   }
   app.showGrown = function (tab) {
@@ -697,12 +907,14 @@
     app.setScene("meadow");
     P.Coach.hide(); P.Coach.again(false);
     setBar([el("button", { class: "btn quiet", type: "button", text: "Done", onclick: app.showHome })]);
-    const tabs = [["readers", "Readers"], ["settings", "Settings"], ["about", "About"]];
+    const tabs = [["readers", "Readers"], ["progress", "Progress"], ["sounds", "Letter sounds"], ["settings", "Settings"], ["about", "About"]];
     const bar = el("div", { class: "tabs", role: "tablist" }, tabs.map(function (t) {
       return el("button", { class: "tab" + (t[0] === tab ? " on" : ""), type: "button", role: "tab", "aria-selected": t[0] === tab ? "true" : "false", text: t[1], onclick: function () { app.showGrown(t[0]); } });
     }));
     let body;
     if (tab === "settings") body = [checksCard()];
+    else if (tab === "sounds") body = [soundsCard()];
+    else if (tab === "progress") body = progressCards();
     else if (tab === "about") body = [aboutCard()];
     else body = (S.readers.length ? S.readers.map(readerCard) : [el("section", { class: "card" }, [el("p", { text: "No readers yet." })])])
       .concat([el("div", { class: "row" }, [el("button", { class: "btn", type: "button", text: "Add a reader", onclick: function () { app.showReaderForm(null); } })])]);

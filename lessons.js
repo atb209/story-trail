@@ -16,7 +16,7 @@
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function mount(node) { const st = document.getElementById("stage"); st.textContent = ""; st.appendChild(node); st.scrollTop = 0; return node; }
   /* A new screen: the voice stops, the speech bubble clears. */
-  function act(kids) { Voice.stop(); Voice.lineCb = null; Coach.hide(); return mount(el("div", { class: "act" }, kids)); }
+  function act(kids) { Voice.stop(); if (P.Music) P.Music.stop(); Voice.lineCb = null; Coach.hide(); return mount(el("div", { class: "act" }, kids)); }
   function until(run, p) { return run.cancelled ? Promise.reject(CANCEL) : Promise.race([p, run._gone, run._nav.p]); }
   function click(run, node) { return until(run, new Promise(function (res) { node.addEventListener("click", function () { res(); }, { once: true }); })); }
   function elapsed(run) { return run.spent + (Date.now() - run.t0); }
@@ -446,27 +446,395 @@
     return out;
   };
 
-  /* ================= Letters ================= */
-  function letterLines(l) {
-    const info = C.letters[l], U = l.toUpperCase();
-    return "This is the letter " + U + ". " + cap(info.key) + (info.end ? " ends with " : " starts with ") + U + ". Say " + info.key + ", and listen for the " + (info.end ? "last" : "first") + " sound.";
+  /* ================= Letters: meet a Letter Friend =================
+     Each letter is drawn so its shape is a picture of its key word (s is a snake), which helps
+     children learn letter sounds about twice as well as a picture beside the letter. The picture
+     fades as the letter becomes familiar. Then: how the mouth makes the sound, a body action to
+     do while saying it, the letter's name, and the child says the sound (choral response). When a
+     grown-up has recorded the real sounds, Pip plays the sound itself. */
+  const ART = function () { return RR.art || null; };
+  function letterLines(l) { return meetLines(l, true, 1).map(function (x) { return x.text ? x : null; }).filter(Boolean); }
+  function hasSound(g) { return !!(P.Sounds && P.Sounds.has(g)); }
+  /* A recorded sound, with words to say instead when it has not been recorded. */
+  function soundOrWords(g, words, extra) { return Object.assign({ sound: g, alt: words || keyLine(g) }, extra || {}); }
+  function meetLines(l, intro, pic) {
+    const info = C.letters[l], art = ART() && ART().letters[l], U = l.toUpperCase(), lines = [];
+    const key = info.key, rec = hasSound(l);
+    lines.push({ text: intro ? "Meet a new letter friend!" : "Here is a letter friend you know.", id: "hello" });
+    if (pic > 0 && art) lines.push({ text: "This letter looks like " + (/^[aeiou]/.test(key) ? "an " : "a ") + key + ".", id: "pic", gap: 500 });
+    lines.push({ text: cap(key) + (info.end ? " ends with this letter's sound." : " starts with this letter's sound."), id: "starts", gap: 450 });
+    if (rec) lines.push({ text: "Listen.", id: "listen", gap: 400 }, { sound: l, id: "snd", gap: 350 }, { sound: l, id: "snd2", gap: 600 });
+    else lines.push({ text: "Say " + key + " slowly, and listen for the " + (info.end ? "last" : "first") + " sound.", id: "listen", gap: 450 });
+    if (intro && art) lines.push({ text: "Here is how to make the sound. " + art.tip, id: "mouth", gap: 600 });
+    if (art) lines.push({ text: (intro ? "Let's move! " : "") + art.act + " Say the sound while you do it.", id: "act", gap: 600 });
+    lines.push({ text: "This letter's name is " + U + ".", id: "name", gap: 600 });
+    if (pic > 0 && art && intro) lines.push({ text: "Here it is all by itself.", id: "plain", gap: 600 });
+    lines.push(rec ? { text: "Your turn. Say the sound with me.", id: "you", gap: 600 } : { text: "Your turn. Say the " + (info.end ? "last" : "first") + " sound in " + key + ".", id: "you", gap: 600 });
+    if (rec) lines.push({ sound: l, id: "snd3", gap: 300 });
+    return lines;
   }
   A.letter = async function (a, run) {
+    const r = run.reader;
     for (let k = 0; k < a.letters.length; k++) {
-      const l = a.letters[k], info = C.letters[l], lines = letterLines(l);
+      const l = a.letters[k], info = C.letters[l], art = ART() && ART().letters[l];
+      const intro = !!a.introduce || !r.letters[l] || (r.letters[l][0] || 0) < 1;
+      const pic = art ? (intro ? 1 : ART().pictureFor(r.letters[l])) : 0;
+      const lines = meetLines(l, intro, pic);
       const next = el("button", { class: "btn", type: "button", text: "Next", "data-primary": true });
+      const big = art ? ART().svg(l, { picture: pic }) : el("div", { class: "glyph", text: l });
+      const friend = el("button", { class: "friend" + (pic > 0 ? " picture" : " plain"), type: "button", "aria-label": "Hear " + l + " again" }, [big]);
+      const pair = el("div", { class: "upper", text: l.toUpperCase() + " " + l });
+      const keyCard = el("div", { class: "mcard keycard hidden" }, [el("span", { class: "emo", text: info.emoji }), el("b", { text: info.key })]);
+      const mouthCard = art ? el("div", { class: "mcard mouthcard hidden" }, [ART().mouth(art.mouth), el("span", { text: ART().mouthSay(art.mouth) })]) : null;
+      const actCard = art ? el("div", { class: "mcard actcard hidden" }, [el("span", { class: "emo", text: "🙌" }), el("span", { text: art.act })]) : null;
+      const sayCard = el("div", { class: "mcard saycard hidden" }, [el("span", { class: "emo", text: "🗣️" }), el("b", { text: "Say it!" })]);
+      const soundBtn = el("button", { class: "btn quiet", type: "button", text: hasSound(l) ? "🔊 Hear the sound" : "🔊 Hear it again" });
       act([
-        el("div", { class: "glyph", text: l.toUpperCase() + l }),
-        el("div", { class: "pic" }, [info.emoji, el("small", { text: info.key })]),
-        el("div", { class: "row center" }, [el("button", { class: "btn quiet", type: "button", text: "Hear it again", onclick: function () { Voice.say(lines); } }), next]),
-        el("p", { class: "hint small", text: "Grown-ups: say the sound together. It is the " + (info.end ? "last" : "first") + " sound in \"" + info.key + "\", not the letter's name." }),
+        el("div", { class: "meet" }, [
+          el("div", { class: "meetleft" }, [friend, pair]),
+          el("div", { class: "meetright" }, [keyCard, mouthCard, actCard, sayCard]),
+        ]),
+        el("div", { class: "row center" }, [soundBtn, next]),
+        !hasSound(l) ? el("p", { class: "hint small", text: "Grown-ups: say the sound together. It is the " + (info.end ? "last" : "first") + " sound in \"" + info.key + "\", not the letter's name." }) : null,
       ]);
-      gate(next, Voice.say(lines), lines.length);
-      if (a.letters[k + 1]) ahead(letterLines(a.letters[k + 1]));
+      const show = function (node) { if (node) node.classList.remove("hidden"); };
+      Voice.lineCb = function (e) {
+        if (!e) return;
+        if (e.id === "pic" || e.id === "starts") show(keyCard);
+        if (e.id === "snd" || e.id === "snd2" || e.id === "snd3") { friend.classList.remove("pulse"); void friend.offsetWidth; friend.classList.add("pulse"); }
+        if (e.id === "mouth") show(mouthCard);
+        if (e.id === "act") { show(actCard); actCard.classList.add("wiggle"); }
+        if (e.id === "plain") { friend.classList.remove("picture"); friend.classList.add("plain"); }
+        if (e.id === "you") show(sayCard);
+      };
+      const replay = function () { Sfx.wake(); Voice.say(hasSound(l) ? [{ sound: l }, { sound: l, gap: 450 }] : keyLine(l), { quiet: true }); };
+      friend.addEventListener("click", replay);
+      soundBtn.addEventListener("click", replay);
+      const spoken = Voice.say(lines, { quiet: true }).then(function () { show(keyCard); show(mouthCard); show(actCard); show(sayCard); });
+      gate(next, spoken, lines.reduce(function (m, x) { return m + (x.text || "").length + (x.sound ? 12 : 0); }, 0));
+      if (a.letters[k + 1]) { const nl = a.letters[k + 1]; ahead(meetLines(nl, !!a.introduce || !r.letters[nl], 1)); }
       await click(run, next);
+      Voice.lineCb = null;
       if (a.introduce && run.reader.unit.intro && run.reader.unit.intro.indexOf(l) < 0) run.reader.unit.intro.push(l);
     }
     return null;
+  };
+  /* ================= Write it: watch, trace, then write by hand =================
+     Writing letters by hand helps children recognise them, and writing freehand helps more than
+     tracing alone (Longcamp et al. 2005; James & Engelhardt 2012). Stroke order is not enforced:
+     for the youngest it gets in the way (Merritt et al. 2020). Nothing here can be failed. */
+  const SVGNS = "http://www.w3.org/2000/svg";
+  function sv(tag, attrs) { const n = document.createElementNS(SVGNS, tag); Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); }); return n; }
+  function writePad(l) {
+    const art = ART(), d = art.letters[l], pts = art.points(l, 2.5);
+    const wrap = el("div", { class: "wpad" });
+    const g = sv("svg", { viewBox: "0 0 100 124", class: "padsvg" });
+    [[12, "4 4", "#c5cee0"], [48, "4 4", "#9fb0d0"], [96, "", "#6b7fae"], [116, "4 4", "#dfe5ef"]].forEach(function (ln) {
+      g.appendChild(sv("line", { x1: 4, x2: 96, y1: ln[0], y2: ln[0], stroke: ln[2], "stroke-width": ln[0] === 96 ? 1.4 : 0.9, "stroke-dasharray": ln[1] }));
+    });
+    const model = sv("g", { class: "model" }), starts = sv("g", { class: "starts" }), anim = sv("g", { class: "anim" });
+    d.strokes.forEach(function (p, i) {
+      model.appendChild(sv("path", { d: p, fill: "none", stroke: "#e3e8f2", "stroke-width": 15, "stroke-linecap": "round", "stroke-linejoin": "round", "data-i": i }));
+      const st = pts[i].pts[0], nx = pts[i].pts[Math.min(4, pts[i].pts.length - 1)];
+      starts.appendChild(sv("circle", { cx: st.x, cy: st.y, r: 5.5, fill: "#2e9e5b", stroke: "#fff", "stroke-width": 1.5 }));
+      const num = sv("text", { x: st.x, y: st.y + 2.4, "text-anchor": "middle", "font-size": 6.5, "font-weight": 700, fill: "#fff", "font-family": "sans-serif" });
+      num.textContent = String(i + 1);
+      starts.appendChild(num);
+      const ang = Math.atan2(nx.y - st.y, nx.x - st.x);
+      starts.appendChild(sv("path", { d: "M" + (st.x + Math.cos(ang) * 9) + "," + (st.y + Math.sin(ang) * 9) + " l" + (Math.cos(ang + 2.6) * 4) + "," + (Math.sin(ang + 2.6) * 4) + " M" + (st.x + Math.cos(ang) * 9) + "," + (st.y + Math.sin(ang) * 9) + " l" + (Math.cos(ang - 2.6) * 4) + "," + (Math.sin(ang - 2.6) * 4), stroke: "#2e9e5b", "stroke-width": 1.8, "stroke-linecap": "round", fill: "none" }));
+      anim.appendChild(sv("path", { d: p, fill: "none", stroke: d.color === "#ffffff" ? INKC : d.color, "stroke-width": 11, "stroke-linecap": "round", "stroke-linejoin": "round", "data-i": i, "stroke-dasharray": pts[i].len + 1, "stroke-dashoffset": pts[i].len + 1 }));
+    });
+    g.appendChild(model); g.appendChild(anim); g.appendChild(starts);
+    const cv = el("canvas", { class: "padink" });
+    wrap.appendChild(g); wrap.appendChild(cv);
+    const P2 = { wrap: wrap, ink: [], mode: "watch", onLift: null, color: d.color === "#ffffff" ? INKC : d.color };
+    let drawing = null;
+    function size() {
+      const rc = wrap.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+      cv.width = Math.max(1, Math.round(rc.width * dpr)); cv.height = Math.max(1, Math.round(rc.height * dpr));
+      redraw();
+    }
+    function toLocal(e) { const rc = cv.getBoundingClientRect(); return { x: (e.clientX - rc.left) / rc.width * 100, y: (e.clientY - rc.top) / rc.height * 124 }; }
+    function redraw() {
+      const c = cv.getContext("2d"), sx = cv.width / 100, sy = cv.height / 124;
+      c.clearRect(0, 0, cv.width, cv.height);
+      c.lineCap = "round"; c.lineJoin = "round"; c.strokeStyle = "#ff7a1a"; c.lineWidth = 8 * sx;
+      P2.ink.forEach(function (st) {
+        if (!st.length) return;
+        c.beginPath(); c.moveTo(st[0].x * sx, st[0].y * sy);
+        if (st.length === 1) c.lineTo(st[0].x * sx + 0.1, st[0].y * sy);
+        for (let i = 1; i < st.length; i++) c.lineTo(st[i].x * sx, st[i].y * sy);
+        c.stroke();
+      });
+    }
+    cv.addEventListener("pointerdown", function (e) {
+      if (P2.mode !== "trace" && P2.mode !== "write") return;
+      e.preventDefault(); Sfx.wake();
+      try { cv.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
+      drawing = [toLocal(e)]; P2.ink.push(drawing); redraw();
+    });
+    cv.addEventListener("pointermove", function (e) { if (!drawing) return; e.preventDefault(); drawing.push(toLocal(e)); redraw(); });
+    const lift = function () { if (!drawing) return; drawing = null; if (P2.onLift) P2.onLift(); };
+    cv.addEventListener("pointerup", lift); cv.addEventListener("pointercancel", lift); cv.addEventListener("pointerleave", lift);
+    P2.size = size;
+    P2.clear = function () { P2.ink = []; redraw(); Array.prototype.forEach.call(model.children, function (m) { m.setAttribute("stroke", "#e3e8f2"); }); };
+    P2.setMode = function (m) {
+      P2.mode = m; wrap.dataset.mode = m;
+      model.style.display = m === "write" ? "none" : "";
+      starts.style.display = m === "trace" ? "" : "none";
+      anim.style.display = m === "watch" ? "" : "none";
+    };
+    /* Draw the letter stroke by stroke. Resolves when done. */
+    P2.watch = function () {
+      P2.setMode("watch");
+      const paths = Array.prototype.slice.call(anim.children);
+      paths.forEach(function (p, i) { p.style.transition = "none"; p.setAttribute("stroke-dashoffset", pts[i].len + 1); });
+      void wrap.offsetWidth;
+      let t = 250;
+      paths.forEach(function (p, i) {
+        const ms = Math.max(650, pts[i].len * 14);
+        setTimeout(function () { p.style.transition = "stroke-dashoffset " + ms + "ms ease-in-out"; p.setAttribute("stroke-dashoffset", 0); }, t);
+        t += ms + 250;
+      });
+      return pause(t + 200);
+    };
+    /* How much of each stroke has ink near it (0..1 each). */
+    P2.coverage = function (tol) {
+      const flat = [].concat.apply([], P2.ink), t2 = tol * tol;
+      return pts.map(function (st) {
+        if (!flat.length) return 0;
+        let hit = 0;
+        st.pts.forEach(function (p) { for (let i = 0; i < flat.length; i++) { const dx = flat[i].x - p.x, dy = flat[i].y - p.y; if (dx * dx + dy * dy <= t2) { hit++; break; } } });
+        return hit / st.pts.length;
+      });
+    };
+    P2.markDone = function (cov, need) { Array.prototype.forEach.call(model.children, function (m, i) { m.setAttribute("stroke", cov[i] >= need ? "#bfe8cf" : "#e3e8f2"); }); };
+    /* For freehand writing: how close the drawing is to the letter, after moving and sizing the
+       drawing onto the letter's box (children write at any size and place). 0..1. */
+    P2.likeness = function () {
+      const flat = [].concat.apply([], P2.ink);
+      if (flat.length < 6) return 0;
+      const all = [].concat.apply([], pts.map(function (s2) { return s2.pts; }));
+      const box = function (a) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; a.forEach(function (p) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }); return { x0: x0, y0: y0, w: Math.max(4, x1 - x0), h: Math.max(4, y1 - y0) }; };
+      const bi = box(flat), bm = box(all);
+      const sc = Math.min(bm.w / bi.w, bm.h / bi.h) || 1;
+      const ink = flat.map(function (p) { return { x: bm.x0 + (p.x - bi.x0) * sc + (bm.w - bi.w * sc) / 2, y: bm.y0 + (p.y - bi.y0) * sc + (bm.h - bi.h * sc) / 2 }; });
+      const t2 = 13 * 13;
+      const near = function (a, b) { let hit = 0; a.forEach(function (p) { for (let i = 0; i < b.length; i++) { const dx = b[i].x - p.x, dy = b[i].y - p.y; if (dx * dx + dy * dy <= t2) { hit++; break; } } }); return hit / a.length; };
+      return Math.min(near(all, ink), near(ink, all));
+    };
+    return P2;
+  }
+  const INKC = "#1f2a4d";
+  A.write = async function (a, run) {
+    const r = run.reader, little = (r.age || 6) <= 4, out = { n: 0, c: 0 };
+    if (!ART()) return null;
+    for (let k = 0; k < a.letters.length; k++) {
+      const l = a.letters[k], d = ART().letters[l], U = l.toUpperCase();
+      if (!d) continue;
+      const pad = writePad(l);
+      const side = el("div", { class: "padside" }, [ART().svg(l, { picture: 0 }), el("span", { class: "muted small", text: "Look here" })]);
+      side.hidden = true;
+      const label = el("p", { class: "prompt", text: "Watch how to write " + l + "." });
+      const again = el("button", { class: "btn quiet", type: "button", text: "Watch again" });
+      const clear = el("button", { class: "btn quiet", type: "button", text: "Clear" });
+      const done = el("button", { class: "btn", type: "button", text: "Done", "data-primary": true });
+      const next = el("button", { class: "btn", type: "button", text: "Next", "data-primary": true });
+      clear.hidden = true; done.hidden = true; next.hidden = true;
+      act([label, el("div", { class: "padrow" }, [pad.wrap, side]), el("div", { class: "row center" }, [again, clear, done, next])]);
+      requestAnimationFrame(pad.size);
+      window.addEventListener("resize", pad.size);
+      const watch = function () { Sfx.wake(); return Promise.all([pad.watch(), Voice.say([{ text: "Let's write the letter " + U + ". Watch." }, { text: d.dir, gap: 300 }], { quiet: true })]); };
+      again.addEventListener("click", function () { if (pad.mode === "watch") watch(); else { const m = pad.mode; watch().then(function () { pad.setMode(m); }); } });
+      await until(run, watch());
+      /* Trace */
+      const need = little ? 0.45 : 0.6;
+      label.textContent = "Trace " + l + " with your finger.";
+      pad.setMode("trace"); clear.hidden = false; next.hidden = false; next.textContent = "Skip";
+      Voice.say("Now trace it with your finger. Start at the green dot.", { quiet: true });
+      const traced = await until(run, new Promise(function (res) {
+        pad.onLift = function () {
+          const cov = pad.coverage(10);
+          pad.markDone(cov, need);
+          if (cov.every(function (c) { return c >= need; })) res(true);
+        };
+        clear.onclick = function () { pad.clear(); };
+        next.onclick = function () { res(false); };
+      }));
+      pad.onLift = null;
+      out.n++;
+      if (traced) { out.c++; star(run); Sfx.good(); P.burst(pad.wrap, 14); Coach.cheer(); await until(run, Promise.race([Voice.say("You traced it! Nice and careful.", { quiet: true }), pause(3500)])); }
+      /* Write it freehand */
+      pad.clear(); pad.setMode("write"); side.hidden = false;
+      label.textContent = "Now write " + l + " all by yourself.";
+      next.hidden = true; done.hidden = false; done.disabled = true;
+      Voice.say("Now write it all by yourself. Look at the little one if you need help. Then tap Done.", { quiet: true });
+      pad.onLift = function () { done.disabled = pad.ink.length === 0; };
+      clear.onclick = function () { pad.clear(); done.disabled = true; };
+      await click(run, done);
+      pad.onLift = null;
+      const like = pad.likeness();
+      out.n++;
+      done.hidden = true; clear.hidden = true; again.hidden = true;
+      let say;
+      if (like >= 0.5) { out.c++; star(run); Sfx.win(); P.burst(pad.wrap, 24); Coach.cheer(); say = "Wow! That looks just like " + U + ". You took your time."; label.textContent = "⭐ Beautiful " + l + "!"; }
+      else if (like >= 0.25) { star(run); Sfx.good(); say = "Nice work! You wrote " + U + ". Next time, start at the top."; label.textContent = "Nice " + l + "!"; }
+      else { say = "Good try! Writing letters takes practice. We will do it again soon."; label.textContent = "Good try!"; }
+      next.hidden = false; next.textContent = "Next";
+      window.removeEventListener("resize", pad.size);
+      const spoken = Voice.say(say, { quiet: true });
+      gate(next, spoken, say.length);
+      await click(run, next);
+    }
+    return out;
+  };
+  /* ================= Sing the alphabet =================
+     The traditional alphabet song (the tune is centuries old and free to use), played on a music
+     box while each letter lights up, so the child sings along and links each name to its shape.
+     Singing and rhythm give a small boost to hearing the sounds in words (Gordon et al. 2015). */
+  const ABC_SONG = (function () {
+    const C5 = 72, D5 = 74, E5 = 76, F5 = 77, G5 = 79, A5 = 81;
+    /* [letter or word, midi, beats] */
+    const words = [["A", C5, 1], ["B", C5, 1], ["C", G5, 1], ["D", G5, 1], ["E", A5, 1], ["F", A5, 1], ["G", G5, 2],
+      ["H", F5, 1], ["I", F5, 1], ["J", E5, 1], ["K", E5, 1], ["L", D5, 0.5], ["M", D5, 0.5], ["N", D5, 0.5], ["O", D5, 0.5], ["P", C5, 2],
+      ["Q", G5, 1], ["R", G5, 1], ["S", F5, 2], ["T", E5, 1], ["U", E5, 1], ["V", D5, 2],
+      ["W", G5, 2], ["X", F5, 2], ["Y", E5, 1], ["and", E5, 1], ["Z", D5, 2],
+      ["Now", C5, 1], ["I", C5, 1], ["know", G5, 1], ["my", G5, 1], ["A", A5, 1], ["B", A5, 1], ["C's.", G5, 2],
+      ["Next", F5, 1], ["time", F5, 1], ["won't", E5, 1], ["you", E5, 1], ["sing", D5, 1], ["with", D5, 1], ["me?", C5, 2]];
+    const C3 = 48, F3 = 53, G3 = 55;
+    const line = [[C3, 2], [C3, 2], [F3, 2], [C3, 2]], line2 = [[F3, 2], [C3, 2], [G3, 2], [C3, 2]], line3 = [[C3, 2], [F3, 2], [C3, 2], [G3, 2]];
+    return { words: words, notes: words.map(function (w) { return [w[1], w[2]]; }), bass: [].concat(line, line2, line3, line3, line, line2) };
+  })();
+  A.song = async function (a, run) {
+    if (S.settings.mute) return null;
+    const W = ABC_SONG.words, tiles = [], extra = [];
+    const rows = [[0, 7], [7, 16], [16, 22], [22, 27]].map(function (rg) {
+      return el("div", { class: "abcrow" }, W.slice(rg[0], rg[1]).map(function (w, i) {
+        const idx = rg[0] + i, isL = w[0].length === 1;
+        const t = el("span", { class: isL ? "abc" : "abcword", text: isL ? w[0] + w[0].toLowerCase() : w[0] });
+        tiles[idx] = t;
+        return t;
+      }));
+    });
+    const tail = el("div", { class: "abclines" }, [el("p", {}, W.slice(27, 34).map(function (w, i) { const t = el("span", { class: "abcword", text: w[0] + " " }); tiles[27 + i] = t; return t; })),
+      el("p", {}, W.slice(34).map(function (w, i) { const t = el("span", { class: "abcword", text: w[0] + " " }); tiles[34 + i] = t; return t; }))]);
+    const again = el("button", { class: "btn quiet", type: "button", text: "🎵 Sing again" });
+    const next = el("button", { class: "btn", type: "button", text: "Next", "data-primary": true });
+    again.hidden = true;
+    act([el("h2", { text: "🎵 The alphabet song" }), el("div", { class: "abcboard" }, rows.concat([tail])), el("div", { class: "row center" }, [again, next])]);
+    const light = function (i) { tiles.forEach(function (t, k) { if (t) { t.classList.toggle("now", k === i); if (k < i) t.classList.add("sung"); } }); };
+    const sing = async function () {
+      tiles.forEach(function (t) { if (t) t.classList.remove("now", "sung"); });
+      again.hidden = true;
+      const full = await P.Music.play(ABC_SONG, { bpm: (run.reader.age || 5) <= 4 ? 96 : 108, onNote: light });
+      tiles.forEach(function (t) { if (t) t.classList.remove("now"); });
+      again.hidden = false;
+      return full;
+    };
+    again.addEventListener("click", function () { Voice.stop(); sing(); });
+    next.disabled = true;
+    await until(run, Voice.say([{ text: "Let's sing the alphabet song!" }, { text: "Sing along, and watch each letter light up.", gap: 300 }], { quiet: true }));
+    /* The song plays to the end, but a grown-up can move on after a little while. */
+    let sang = false;
+    const early = setTimeout(function () { next.disabled = false; }, 12000);
+    sing().then(function (full) {
+      if (!full || run.cancelled || !next.isConnected) return;
+      sang = true; star(run); Coach.cheer(); next.disabled = false;
+      Voice.say("Great singing!", { quiet: true });
+    });
+    await click(run, next);
+    clearTimeout(early);
+    P.Music.stop();
+    return { n: 1, c: sang ? 1 : 0 };
+  };
+  /* ================= Word chains: change one sound =================
+     sat → sit → pit → pin. The child hears the new word, finds the sound that changed, and picks
+     the letter for it. Hearing which sound changed is phonemic awareness; choosing the letter is
+     spelling; reading the new word is decoding (UFLI Foundations; Blevins). */
+  A.chain = async function (a, run) {
+    const words = a.words || [], out = { n: 0, c: 0 };
+    if (words.length < 3) return null;
+    const pool = {};
+    words.forEach(function (w) { E.graphemes(w).forEach(function (g) { pool[g.g] = 1; }); });
+    (a.letters || []).forEach(function (l) { pool[l] = 1; });
+    let cur = E.graphemes(words[0]).map(function (g) { return g.g; });
+    const tiles = cur.map(function (g) { return el("button", { class: "stile chaintile", type: "button" }, [el("span", { class: "ltr", text: g })]); });
+    const row = el("div", { class: "stiles" }, tiles);
+    const trail = el("div", { class: "chaintrail" }, [el("span", { class: "chip", text: words[0] })]);
+    const choiceBox = el("div", { class: "choices" });
+    const prompt = el("p", { class: "prompt", text: "This word is " + words[0] + "." });
+    act([el("h2", { text: "🔗 Word chain" }), trail, row, prompt, choiceBox]);
+    const refresh = function () { tiles.forEach(function (t, i) { t.querySelector(".ltr").textContent = cur[i]; }); };
+    const sayWord = function (w, lead) { return Voice.say([{ text: (lead || "The word is ") + w + "." }], { quiet: true }); };
+    tiles.forEach(function (t, i) { t.addEventListener("click", function () { if (t.dataset.pick !== "1") { Sfx.wake(); Voice.say([soundOrWords(cur[i])], { quiet: true }); } }); });
+    await until(run, Voice.say([{ text: "Let's make a word chain! We change one sound at a time." }, { text: "This word is " + words[0] + ".", gap: 400 }], { quiet: true }));
+    for (let k = 1; k < words.length; k++) {
+      const next = E.graphemes(words[k]).map(function (g) { return g.g; });
+      let at = -1;
+      for (let i = 0; i < next.length; i++) if (next[i] !== cur[i]) at = i;
+      if (at < 0 || next.length !== cur.length) break;
+      const from = words[k - 1], to = words[k];
+      out.n++;
+      let clean = true;
+      /* 1. Which sound changed? */
+      prompt.textContent = "Change " + from + " to " + to + ". Which sound changes? Tap it.";
+      tiles.forEach(function (t) { t.dataset.pick = "1"; t.classList.add("pickable"); t.classList.remove("lit", "wrong", "said"); });
+      choiceBox.textContent = "";
+      const ask1 = Voice.say([{ text: "Change " + from + " to " + to + "." }, { text: "Which sound changes? Tap it.", gap: 400 }], { quiet: true });
+      ahead(["Yes! Now, which letter makes " + to + "?"]);
+      await until(run, new Promise(function (res) {
+        let wrong = 0;
+        tiles.forEach(function (t, i) {
+          t.onclick = function () {
+            if (t.dataset.pick !== "1") return;
+            Sfx.wake();
+            if (i === at) { Sfx.good(); tiles.forEach(function (x) { x.onclick = null; x.dataset.pick = "0"; x.classList.remove("pickable"); }); res(); return; }
+            wrong++; clean = false; Sfx.bad(); t.classList.remove("wrong"); void t.offsetWidth; t.classList.add("wrong");
+            const where = at === 0 ? "first" : at === cur.length - 1 ? "last" : "middle";
+            Voice.say([{ text: "Listen. " + cap(from) + ". " + cap(to) + "." }, { text: "The " + where + " sound changes.", gap: 400 }], { quiet: true });
+            if (wrong >= 2) { tiles[at].classList.add("glow"); }
+          };
+        });
+        void ask1;
+      }));
+      tiles[at].classList.remove("glow");
+      tiles[at].classList.add("empty");
+      tiles[at].querySelector(".ltr").textContent = "?";
+      /* 2. Which letter? */
+      const others = Object.keys(pool).filter(function (g) { return g !== next[at] && g !== cur[at] && g.length <= next[at].length + 1; });
+      const pick = E.shuffle([next[at], cur[at]].concat(E.shuffle(others).slice(0, 1))).filter(function (g, i, arr) { return arr.indexOf(g) === i; });
+      prompt.textContent = "Which letter makes " + to + "?";
+      choiceBox.textContent = "";
+      const btns = pick.map(function (g) { return el("button", { class: "choice letter", type: "button", "aria-label": g }, [el("span", { text: g })]); });
+      btns.forEach(function (b) { choiceBox.appendChild(b); });
+      Voice.say("Yes! Now, which letter makes " + to + "?", { quiet: true });
+      await until(run, new Promise(function (res) {
+        btns.forEach(function (b, i) {
+          b.addEventListener("click", function () {
+            Sfx.wake();
+            if (pick[i] === next[at]) { Sfx.good(); b.classList.add("right"); res(); return; }
+            clean = false; Sfx.bad(); b.classList.add("wrong"); b.disabled = true;
+            Voice.say([{ text: "That would not make " + to + "." }, soundOrWords(next[at], "Listen for the sound in " + to + ".", { gap: 300 })], { quiet: true });
+          });
+        });
+      }));
+      cur = next; refresh();
+      tiles[at].classList.remove("empty");
+      tiles.forEach(function (t) { t.classList.add("lit"); });
+      if (clean) { out.c++; star(run); }
+      trail.appendChild(el("span", { class: "link", text: "→" }));
+      trail.appendChild(el("span", { class: "chip on", text: to }));
+      choiceBox.textContent = "";
+      prompt.textContent = "Now it says " + to + "!";
+      await until(run, Promise.race([sayWord(to, "Now it says "), pause(4000)]));
+    }
+    P.burst(row, 20); Coach.cheer(); Sfx.win();
+    prompt.textContent = "You made " + words.length + " words!";
+    const next = el("button", { class: "btn", type: "button", text: "Next", "data-primary": true });
+    choiceBox.appendChild(next);
+    gate(next, Voice.say("You made " + words.length + " words, one sound at a time!", { quiet: true }), 50);
+    await click(run, next);
+    return out;
   };
   function tapLine(l) { const info = C.letters[l]; return info.end ? "Tap the letter at the end of " + info.key + "." : "Tap the letter that starts " + info.key + "."; }
   A.soundtap = async function (a, run) {
@@ -480,7 +848,7 @@
         prompt: "Which letter?", say: q, show: { emoji: info.emoji, word: null }, kind: "letter",
         choices: it.choices.map(function (l) { return { label: l }; }), answer: it.choices.indexOf(it.target),
         onWrong: function (i) { const w = it.choices[i]; return "That is " + w.toUpperCase() + ", like " + C.letters[w].key + ". " + q; },
-        onRight: function () { return "Yes! " + it.target.toUpperCase() + ", " + (info.end ? "as in " : "like ") + info.key + "."; },
+        onRight: function () { const yes = "Yes! " + it.target.toUpperCase() + ", " + (info.end ? "as in " : "like ") + info.key + "."; return hasSound(it.target) ? [yes, { sound: it.target, gap: 350 }] : yes; },
       });
       if (items[k + 1]) ahead(tapLine(items[k + 1].target));
       const first = await asked;
@@ -614,7 +982,15 @@
     async function model(first) {
       parts.forEach(function (p) { p.classList.remove("lit", "done", "good"); });
       note.textContent = "Listen first.";
-      await until(run, Voice.say((first && lead ? lead + " " : "") + (first ? heardLine : "") + "This word is " + w + ". Let's sound it out."));
+      const intro = [(first && lead ? lead + " " : "") + (first ? heardLine : "")];
+      /* A vowel mix-up: name the vowel with its key word (and its real sound when recorded). */
+      if (first && kind === "vowel" && span) {
+        const v = w.slice(span[0], span[1]).toLowerCase().split("").filter(function (ch) { return "aeiou".indexOf(ch) >= 0; })[0];
+        const tm = v && E.graphemes(w).filter(function (g) { return g.g.length === 1 && g.g === v; })[0];
+        if (tm && C.letters[v]) intro.push({ text: "This vowel is " + v.toUpperCase() + ", like " + C.letters[v].key + ".", gap: 350 }, { sound: v, gap: 300 });
+      }
+      intro.push({ text: "This word is " + w + ". Let's sound it out.", gap: 350 });
+      await until(run, Voice.say(intro.filter(function (x) { return x && (typeof x !== "string" || x.trim()); })));
       note.textContent = syl.length > 1 ? "Read each part as it lights up." : "Say each sound as it lights up.";
       await soundOut(run, w, pb);
       note.textContent = "Now the whole word.";
@@ -924,10 +1300,22 @@
       /* Which tile holds the sound at place i in the word. */
       tileOf: function (i) { for (let k = 0; k < upTo.length; k++) if (i < upTo[k]) return k; return tiles.length - 1; },
     };
-    tiles.forEach(function (t, k) { t.addEventListener("click", function () { if (gs[k].silent || T.busy) return; Sfx.wake(); T.point(k); Voice.say(keyLine(gs[k].g), { quiet: true }); }); });
+    tiles.forEach(function (t, k) { t.addEventListener("click", function () { if (gs[k].silent || T.busy) return; Sfx.wake(); T.point(k); Voice.say([soundOrWords(gs[k].g)], { quiet: true }); }); });
     return T;
   }
   function modelLines(T, lead) {
+    const real = T.gs.filter(function (g) { return !g.silent; }).map(function (g) { return g.g; });
+    if (P.Sounds && P.Sounds.hasAll(real) && real.length === T.gs.length) {
+      /* Real sounds: each sound on its tile, then the sounds held and slid together ("sssaaat"),
+         then faster, then the word (continuous blending: Gonzalez-Frey & Ehri 2021). */
+      const out = [{ text: lead || "Watch me sound it out.", id: "lead" }];
+      real.forEach(function (g, k) { out.push({ sound: g, id: "t" + k, gap: 450 }); });
+      out.push({ text: "Now I slide the sounds together.", id: "sweep0", gap: 500 });
+      out.push({ blend: real, slow: true, id: "blend", gap: 350, follow: function (k) { T.point(k); } });
+      out.push({ blend: real, slow: false, id: "blend2", gap: 450, follow: function (k) { T.point(k); } });
+      out.push({ text: "The word is " + T.w + ".", id: "whole", gap: 400 });
+      return out;
+    }
     const lines = [{ text: lead || "Watch me sound it out.", id: "lead" }];
     T.gs.forEach(function (g, k) { lines.push(g.silent ? { text: "This E is quiet.", id: "t" + k, gap: 500 } : { text: keyLine(g.g), id: "t" + k, gap: 550 }); });
     lines.push({ text: "Put the sounds together.", id: "sweep", gap: 500 });
@@ -1384,6 +1772,115 @@
   };
 
   /* ================= Reading connected text out loud ================= */
+  /* ================= Little books =================
+     Every story a child reads becomes a little book on their bookshelf: a cover with their name on
+     it, a picture on each page, and they can read it again (rereading builds smooth reading:
+     Therrien 2004), read it to a grown-up, or print it as a paper book. */
+  const WORD_ART = { sat: "🪑", sit: "🪑", nap: "😴", naps: "😴", sun: "☀️", hat: "🎩", pan: "🍳", pin: "📌", tin: "🥫", map: "🗺️", cat: "🐱", dog: "🐶", pig: "🐷", hen: "🐔", bed: "🛏️", bug: "🐛", cup: "☕", bus: "🚌", fox: "🦊", box: "📦", jam: "🍓", van: "🚐", web: "🕸️", net: "🥅", log: "🪵", fish: "🐟", ship: "🚢", shop: "🏪", duck: "🦆", sock: "🧦", kick: "⚽", bell: "🔔", frog: "🐸", ring: "💍", king: "👑", cake: "🎂", bike: "🚲", kite: "🪁", rain: "🌧️", tree: "🌳", boat: "⛵", moon: "🌙", star: "⭐", car: "🚗", bird: "🐦", cow: "🐄", book: "📖", ball: "⚽", tap: "🚰", tip: "👆", pit: "🕳️", ant: "🐜", ants: "🐜", mat: "🟫", rat: "🐀", top: "🔝", pot: "🍲", mop: "🧹", hug: "🤗", run: "🏃", dig: "⛏️", wet: "💧", mud: "🟤", nut: "🥜", bun: "🍞", egg: "🥚", rock: "🪨", milk: "🥛", lunch: "🥪", snack: "🍪" };
+  function pageArt(text) {
+    const out = [];
+    E.tokens(text).forEach(function (w) {
+      const e = WORD_ART[w] || C.pics[w] || (C.morePics && C.morePics[w]);
+      if (e && out.indexOf(e) < 0 && out.length < 3) out.push(e);
+    });
+    return out.join(" ");
+  }
+  function bookTitle(story, r) {
+    if (story.title) return story.title;
+    const first = (story.pages[0] && story.pages[0].t || "").replace(/[.!?]+$/, "");
+    return first ? first.split(" ").map(cap).join(" ") : r.name + "'s little book";
+  }
+  function coverArt(story) {
+    if (story.emoji) return story.emoji;
+    const all = story.pages.map(function (p) { return p.e || pageArt(p.t); }).join(" ").split(" ").filter(Boolean);
+    return all.filter(function (e, i) { return all.indexOf(e) === i; }).slice(0, 3).join(" ") || "📖";
+  }
+  /* The cover: the title, a picture, and the child as an author. */
+  async function bookCover(run, story) {
+    const r = run.reader, title = bookTitle(story, r);
+    const open = el("button", { class: "btn big", type: "button", text: "📖 Open the book", "data-primary": true });
+    act([el("div", { class: "cover" }, [el("div", { class: "covart", text: coverArt(story) }), el("h1", { text: title }), el("p", { class: "byline", text: "by " + r.name + " and Pip" })]), open]);
+    gate(open, Voice.say([{ text: "Here is your book." }, { text: "It is called " + title + ".", gap: 300 }, { text: "By " + r.name + " and Pip!", gap: 300 }], { quiet: true }), 60);
+    await click(run, open);
+  }
+  /* Keep the book on the reader's shelf (newest first, at most 40). */
+  L.shelve = function (r, story, res) {
+    if (!story || !story.pages || story.pages.length < 2) return null;
+    r.books = r.books || [];
+    const title = bookTitle(story, r), key = story.id || title;
+    let b = r.books.filter(function (x) { return x.key === key; })[0];
+    const acc = res && res.att ? Math.round(100 * res.c / res.att) : null;
+    if (!b) {
+      b = { key: key, title: title, emoji: coverArt(story), pages: story.pages.map(function (p) { return { t: p.t, e: p.e || pageArt(p.t) }; }), names: story.names || [], level: r.level, at: Date.now(), reads: 0, best: null, scene: story.scene || null };
+      r.books.unshift(b);
+    } else { r.books = [b].concat(r.books.filter(function (x) { return x !== b; })); }
+    b.reads++; b.last = Date.now();
+    if (acc != null && (b.best == null || acc > b.best)) b.best = acc;
+    r.books = r.books.slice(0, 40);
+    return b;
+  };
+  function bookStory(b) { return { id: b.key, title: b.title, emoji: b.emoji, scene: b.scene, pages: b.pages.map(function (p) { return { t: p.t, e: p.e }; }), names: b.names || [], questions: [], focus: [], points: [], bank: "shelf" }; }
+  /* Read a book from the shelf again. mode: "pip" (Pip listens) or "grownup" (read to a grown-up,
+     who turns the pages). */
+  L.readBook = async function (reader, b, mode) {
+    await getReady(reader);
+    const run = makeRun(reader, [], 10, false);
+    run.free = true; S.run = run;
+    try {
+      setBar(run);
+      const story = bookStory(b);
+      RR.app.setScene(sceneFor(reader, story));
+      await bookCover(run, story);
+      if (mode === "grownup") {
+        let k = 0;
+        const pic = el("div", { class: "pic" }), text = el("p", { class: "bigread" }), no = el("div", { class: "pageno" });
+        const next = el("button", { class: "btn big", type: "button", text: "Next page ▶", "data-primary": true });
+        act([el("p", { class: "prompt", text: "Read it to your grown-up!" }), el("div", { class: "book paged" }, [pic, text, no]), next, el("p", { class: "hint small", text: "Grown-ups: listen, and help with any word that is hard. Tap Next page when a page is read." })]);
+        Voice.say("Read your book to your grown-up. They will turn the pages.", { quiet: true });
+        for (k = 0; k < story.pages.length; k++) {
+          pic.textContent = story.pages[k].e || ""; text.textContent = story.pages[k].t; no.textContent = (k + 1) + " / " + story.pages.length;
+          next.textContent = k === story.pages.length - 1 ? "The end ✓" : "Next page ▶";
+          await click(run, next);
+          star(run);
+        }
+        reader.stars += run.cur; b.reads++; b.last = Date.now(); b.grownup = (b.grownup || 0) + 1;
+        P.saveReader(reader);
+      } else {
+        run.story = story; run.readStarted = true;
+        const res = await readAloud(run, { story: story, paged: true, timed: false });
+        remember(reader, res);
+        reader.stars += run.cur;
+        L.shelve(reader, story, res);
+        P.saveReader(reader);
+      }
+      const done = el("button", { class: "btn big", type: "button", text: "All done", "data-primary": true });
+      act([el("div", { class: "pic", text: "📚" }), el("h1", { text: "The end!" }), el("div", { class: "result" }, [el("div", { class: "stat" }, [el("b", { text: "⭐ " + run.cur }), "stars"])]), done]);
+      Sfx.win(); P.burst(null, 24); Coach.cheer();
+      Voice.say(mode === "grownup" ? "You read the whole book to your grown-up. Great reading!" : "The end! Every time you read a book again, it gets smoother.", { quiet: true });
+      await click(run, done);
+    } catch (e) {
+      if (e !== CANCEL && e !== BACK && e !== SKIP) await errorScreen(e);
+    }
+    Voice.stop(); Voice.lineCb = null; Coach.hide(); setBar(null);
+    S.run = null;
+    RR.app.showReader(reader);
+  };
+  /* A paper copy: a cover and one page per sheet, big print and the picture, ready to print. */
+  L.printBook = function (reader, b) {
+    const w = window.open("", "_blank");
+    if (!w) return false;
+    const esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+    const pages = b.pages.map(function (p, i) { return '<section class="pg"><div class="art">' + esc(p.e || "") + '</div><p>' + esc(p.t) + '</p><div class="no">' + (i + 1) + '</div></section>'; }).join("");
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>' + esc(b.title) + '</title><link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Grandstander:wght@800&display=swap" rel="stylesheet"><style>' +
+      '@page{size:letter;margin:0.6in}body{font-family:Andika,Verdana,sans-serif;color:#1f2a4d;margin:0}.pg,.cv{page-break-after:always;height:9.2in;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:3px solid #1f2a4d;border-radius:28px;box-sizing:border-box;padding:0.5in}' +
+      '.cv h1{font-family:Grandstander,Andika,sans-serif;font-size:44pt;margin:0.3in 0 0.1in}.cv .by{font-size:22pt}.art{font-size:110pt;line-height:1.1}.pg p{font-size:36pt;line-height:1.5;margin:0.4in 0 0}.no{margin-top:auto;font-size:14pt;color:#6b7fae}.tip{font-size:12pt;color:#4a567f;margin-top:0.4in}' +
+      '@media screen{body{background:#eef2f8;padding:20px}.pg,.cv{background:#fff;max-width:7.5in;margin:0 auto 20px}}</style></head><body>' +
+      '<section class="cv"><div class="art">' + esc(b.emoji || "📖") + '</div><h1>' + esc(b.title) + '</h1><div class="by">by ' + esc(reader.name) + ' and Pip</div><div class="tip">Made with Story Trail. Read it together, then let your reader read it to you.</div></section>' + pages +
+      '<script>setTimeout(function(){window.print()},700)<\/script></body></html>');
+    w.document.close();
+    return true;
+  };
+
   function unitStory(a) { return { id: null, title: "", pages: a.sentences.map(function (t) { return { t: t }; }), questions: [], focus: [], names: [], points: [], bank: "unit", count: a.count }; }
   function passageStory(p) {
     return { id: p.id, title: p.title, emoji: p.emoji, scene: p.scene, pages: p.text.map(function (t) { return { t: t }; }), questions: p.questions.map(function (q) { return { q: q.q, c: q.c, a: q.a, k: q.k }; }), focus: p.focus, names: p.names || [], points: p.points || [], bank: "passage" };
@@ -1439,8 +1936,10 @@
     let page = 0, marking = false;
     function showPage(k) {
       page = k; book.textContent = "";
-      if (story.pages[k].e) book.appendChild(el("div", { class: "pic", text: story.pages[k].e }));
+      const art = story.pages[k].e || (o.mini ? "" : pageArt(story.pages[k].t));
+      if (art) book.appendChild(el("div", { class: "pic", text: art }));
       book.appendChild(paras[k]);
+      if (pages.length > 1) book.appendChild(el("div", { class: "pageno", text: (k + 1) + " / " + pages.length }));
     }
     function showAll() {
       book.className = "book scroll"; book.textContent = "";
@@ -1860,8 +2359,10 @@
     run.readStarted = true;
     const story = run.story, paged = lvl.kind === "unit" && lvl.unit < 8;
     RR.app.setScene(sceneFor(r, story));
+    if (paged && story.pages.length > 1) await bookCover(run, story);
     const res = await readAloud(run, { story: story, paged: paged, timed: lvl.kind === "grade" || (lvl.kind === "unit" && lvl.unit >= 10), stops: !!a.stops, model: !!a.model && story.bank === "unit" });
     remember(r, res);
+    L.shelve(r, story, res);
     if (story.bank === "passage" && story.id) { r.seen.passages = r.seen.passages.filter(function (x) { return x !== story.id; }).concat([story.id]); }
     if (story.bank === "unit") r.unit.ptrS += story.count || 0;
     if (run.usedNext) { r.next = null; run.usedNext = false; }
@@ -1986,8 +2487,25 @@
         onWrong: function () { return "Not yet. Think about the story. " + q.q; } });
       out.n++; if (first) out.c++;
     }
+    /* Talk about it: one open question that links the story to the child's own life (the
+       "distancing" prompt of dialogic reading, which builds language: Whitehurst et al.). Nothing
+       is judged; the point is a conversation with a grown-up. */
+    const talk = TALK[story.id] || "What was your favorite part of the story? Tell your grown-up.";
+    const talked = el("button", { class: "btn", type: "button", text: "We talked about it!", "data-primary": true });
+    act([el("div", { class: "pic", text: "💬" }), el("p", { class: "prompt", text: "Let's talk" }), el("p", { class: "bigtalk", text: talk }), talked,
+      el("p", { class: "hint small", text: "Grown-ups: listen, then add a little more to what your child says, and ask them to say it again." })]);
+    gate(talked, Voice.say([{ text: "Let's talk about the story." }, { text: talk, gap: 400 }], { quiet: true }), talk.length + 30);
+    await click(run, talked);
+    star(run);
     if (r.seen.listen.indexOf(story.id) < 0) r.seen.listen.push(story.id);
     return out;
+  };
+  const TALK = {
+    l1: "Have you ever jumped in a puddle? What happened? Tell your grown-up.",
+    l2: "What do you like to eat when you are very hungry? Tell your grown-up.",
+    l3: "Do you have clothes that got too small for you? Tell your grown-up about them.",
+    l4: "Have you ever looked at the moon at night? What did it look like? Tell your grown-up.",
+    l5: "What would you like to grow in a garden? Tell your grown-up.",
   };
 
   /* ================= Questions about what was read ================= */
@@ -2150,12 +2668,38 @@
     return s;
   }
   function baseStars(run) { let n = 0; run.res.forEach(function (x, i) { if (x && i !== run.i) n += x.stars || 0; }); return n; }
+  /* Every lesson has the same five parts, shown at the top, so a child always knows where they
+     are (a predictable routine, as in UFLI and Hooked on Phonics: learn, practice, read, celebrate). */
+  const STAGES = [
+    { id: "warm", icon: "🎵", name: "Warm up", types: ["song", "pa"] },
+    { id: "learn", icon: "💡", name: "Learn", types: ["letter", "write", "rule", "contrast", "wordpart"] },
+    { id: "practice", icon: "🧩", name: "Practice", types: ["soundtap", "words", "build", "chain", "fixup", "pausing"] },
+    { id: "read", icon: "📖", name: "Read", types: ["read", "listen", "quiz", "retell", "reread"] },
+    { id: "done", icon: "🎉", name: "Celebrate", types: [] },
+  ];
+  function stageOf(type) { for (let k = 0; k < STAGES.length; k++) if (STAGES[k].types.indexOf(type) >= 0) return k; return 2; }
+  function stageBar(run) {
+    const finished = run.i >= run.acts.length;
+    const curStage = finished ? 4 : stageOf(run.acts[run.i].type);
+    const present = {};
+    run.acts.forEach(function (a) { present[stageOf(a.type)] = 1; });
+    present[4] = 1;
+    const chips = STAGES.map(function (st, k) {
+      if (!present[k]) return null;
+      const mine = run.acts.map(function (a, i) { return { a: a, i: i }; }).filter(function (x) { return stageOf(x.a.type) === k; });
+      const doneN = mine.filter(function (x) { return x.i < run.i; }).length;
+      const state = k < curStage ? " done" : k === curStage ? " now" : "";
+      const bar = mine.length > 1 && k === curStage ? el("span", { class: "stagefill" }, [el("span", { style: "width:" + Math.round(100 * doneN / mine.length) + "%" })]) : null;
+      return el("div", { class: "stage" + state, title: st.name }, [el("span", { class: "si", text: k < curStage ? "✓" : st.icon }), el("span", { class: "sn", text: st.name }), bar]);
+    });
+    return el("div", { class: "stages", "aria-label": "Lesson parts" }, chips);
+  }
   function setBar(run) {
     const mid = document.getElementById("barMid"), right = document.getElementById("barRight");
     mid.textContent = ""; right.textContent = "";
     if (!run) return;
     if (run.inAct && !run.placement) mid.appendChild(el("button", { class: "btn quiet small back", type: "button", text: "◀ Back", title: run.i > 0 ? "Go back to the last activity" : "Start this activity again", "aria-label": "Back", onclick: function () { nav(run, BACK); } }));
-    if (run.acts.length) mid.appendChild(el("div", { class: "pips", "aria-label": "Lesson progress" }, run.acts.map(function (a, i) { return el("div", { class: "pip-dot" + (i < run.i ? " done" : i === run.i ? " now" : ""), title: NAMES[a.type] || "" }); })));
+    if (run.acts.length) mid.appendChild(stageBar(run));
     right.appendChild(el("span", { class: "who" }, [el("span", { text: run.reader.avatar }), el("span", { text: run.reader.name })]));
     if (!run.placement) right.appendChild(el("span", { class: "stars", id: "starCount", text: "⭐ " + (run.base + run.cur) }));
     if (run.inAct) right.appendChild(el("button", { class: "btn quiet small", type: "button", text: "Grown-up", onclick: L.grownMenu }));
@@ -2235,7 +2779,7 @@
   /* The first words of each kind of activity. They are made while the activity before is still
      going, and for the first activity while the greeting is on screen. */
   const OPEN = {
-    letter: function (a) { return letterLines(a.letters[0]); },
+    letter: function (a, run) { const l = a.letters[0]; return meetLines(l, !!a.introduce || !(run && run.reader.letters[l]), 1); },
     soundtap: function (a) { a._items = a._items || E.soundTapItems(a.pool, a.focus, a.n); return tapLine(a._items[0].target); },
     pa: function (a, run) {
       const r = run.reader, kind = a.kinds[0];
@@ -2335,6 +2879,18 @@
     /* 2. What was earned. */
     const after = E.rewards(r), fresh = E.newRewards(before, after);
     const more = el("button", { class: "btn quiet", type: "button", text: "Keep going" }), done = el("button", { class: "btn big", type: "button", text: "All done", "data-primary": true });
+    /* What was learned today: the letter friends met and the new words read. */
+    const met = [];
+    run.acts.forEach(function (a2) { if (a2.type === "letter") a2.letters.forEach(function (l) { if (met.indexOf(l) < 0 && met.length < 4) met.push(l); }); });
+    const newWords = [];
+    run.acts.forEach(function (a2) { if (a2.type === "words") (a2.items || []).forEach(function (x) { if (x.kind === "new" && newWords.length < 6) newWords.push(x.w); }); });
+    const learned = met.length || newWords.length ? el("div", { class: "learned" }, [
+      el("b", { text: "Today you learned" }),
+      met.length && RR.art ? el("div", { class: "metrow" }, met.map(function (l) { return RR.art.svg(l, { picture: 1 }); })) : null,
+      newWords.length ? el("div", { class: "row center" }, newWords.map(function (w) { return el("span", { class: "chip on", text: w }); })) : null,
+    ]) : null;
+    const book = run.lastRead && run.lastRead.story && run.lastRead.story.pages && run.lastRead.story.pages.length > 1 ? (r.books || [])[0] : null;
+    const toGrown = book ? el("button", { class: "btn quiet", type: "button", text: "👪 Read my book to a grown-up" }) : null;
     const meter = el("span", { style: "width:" + (before.next && after.next && before.next.at === after.next.at ? before.pct : 0) + "%" });
     const news = [];
     fresh.prizes.forEach(function (p) { news.push(el("div", { class: "newprize" }, [el("span", { class: "sticker big", text: p.icon }), el("b", { text: "New prize: " + p.name + "!" })])); });
@@ -2354,12 +2910,13 @@
         el("span", { class: "muted", text: (after.next.at - after.stars) + " more for " + after.next.name }),
       ]) : null,
       news.length ? el("div", { class: "news" }, news) : null,
+      learned,
       !res.sticker ? el("p", { class: "hint", text: "Read the whole story next time to earn a sticker." }) : null,
       res.newTrail ? el("div", { class: "banner", text: "Trail finished! Next up: the " + res.newTrail.name + "." })
         : res.change > 0 ? el("div", { class: "banner", text: "New stop on the trail: " + lvl.name + "!" })
           : res.change < 0 ? el("div", { class: "banner", text: "Next time we will practice a little more at " + lvl.name + "." }) : null,
       nextUp(r) ? el("p", { class: "hint", text: nextUp(r) }) : null,
-      el("div", { class: "row center" }, [more, done]),
+      el("div", { class: "row center" }, [toGrown, more, done]),
     ]);
     setTimeout(function () { meter.style.width = (after.next ? after.pct : 100) + "%"; }, 250);
     if (fresh.prizes.length || fresh.badges.length) { Sfx.win(); P.burst(null, 40); Coach.cheer(); }
@@ -2369,7 +2926,8 @@
     if (after.streak >= 2 && s.valid) say.push("That is " + after.streak + " days in a row!");
     if (res.newTrail) say.push("And you finished the whole trail!"); else if (res.change > 0) say.push("And you reached a new stop on the trail!");
     Voice.say(say.join(" "), { quiet: true });
-    return until(run, new Promise(function (resolve) { more.addEventListener("click", function () { resolve("more"); }, { once: true }); done.addEventListener("click", function () { resolve("done"); }, { once: true }); }));
+    if (book) run.afterBook = book;
+    return until(run, new Promise(function (resolve) { more.addEventListener("click", function () { resolve("more"); }, { once: true }); done.addEventListener("click", function () { resolve("done"); }, { once: true }); if (toGrown) toGrown.addEventListener("click", function () { resolve("grownup"); }, { once: true }); }));
   }
   function errorScreen(e) {
     console.error(e);
@@ -2479,7 +3037,8 @@
         persist(run);
       }
       run.cur = 0; run.base = baseStars(run);
-      setBar(null);
+      run.i = run.acts.length; run.inAct = false;
+      setBar(run);
       outcome = await wrapUp(run);
     } catch (e) {
       if (e !== CANCEL) await errorScreen(e);
@@ -2488,6 +3047,7 @@
     Voice.stop(); Voice.lineCb = null; Coach.hide(); setBar(null);
     S.run = null;
     if (outcome === "more") return L.start(reader, { bonus: true });
+    if (outcome === "grownup" && run && run.afterBook) return L.readBook(reader, run.afterBook, "grownup");
     if (run && run.goHome) RR.app.showHome(); else RR.app.showReader(reader);
   };
 

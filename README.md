@@ -28,6 +28,7 @@ A static site with no server code.
 - `vendor/phonemizer.js`: the phonemizer package (Apache-2.0, see `vendor/LICENSE-phonemizer.txt`), which contains eSpeak NG compiled to WebAssembly (GPL-3.0), for names and rare words.
 - `coi-serviceworker.js` (MIT) turns on cross-origin isolation on GitHub Pages so the listening can use several threads.
 - `sounds/clap.mp3`: a hand clap from the FluidR3 GM sound set by Frank Wen (MIT), by way of [WebAudioFont](https://github.com/surikov/webaudiofont).
+- `letterart.js`: the Letter Friends. Each lowercase letter is drawn so its shape is a picture of its key word (s is a snake), with stroke paths for writing, a mouth picture and a body action for each sound.
 - `curriculum.js`, `engine.js`, `lessons.js`, `app.js`: the scope and sequence, the per-reader plan, the lessons and the screens.
 
 ## How Pip speaks
@@ -36,3 +37,17 @@ A static site with no server code.
 - The voice model is weak on very short things said alone (a lone "Sat." or one beat of a word). Those are made behind a short lead-in sentence ("Now listen. Sat.") and the lead-in is cut off at the stop between the two, which is found in the sound itself. Measured with the listening model, this turns garbled short words into clean ones.
 - The listening model hears "or" and "ar" as one vowel, so the dictionary writes them the same way; when Pip speaks exact sounds, the spelling decides which one is said (corn is not "carn").
 - Pip does not make bare letter sounds: the voice model cannot say a lone sound cleanly. Letters are taught with key words ("S, like sun").
+
+## How a lesson works
+
+Every lesson has the same five parts, shown at the top of the screen: Warm up, Learn, Practice, Read, Celebrate.
+
+- **Warm up**: the alphabet song (a music-box version of the traditional tune, with each letter lighting up), and a sound game.
+- **Learn**: a Letter Friend, where the letter's shape is a picture that starts with its sound, so the sound is easier to remember (embedded picture mnemonics: Ehri et al. 1984; Roberts and Sadler 2019). Then how the mouth makes the sound, an action, and the letter's name. Then **Write it**: watch the letter being drawn, trace it, then write it freehand (freehand writing helps letter learning: Longcamp et al. 2005; James and Engelhardt 2012). Reading rules are taught over several screens.
+- **Practice**: new words on sound tiles (Pip shows, then the child sounds them out), word building in sound boxes, and **word chains**, where one sound changes at a time (sat, sit, pit, pin), as in UFLI Foundations.
+- **Read**: a little book with a cover naming the child as an author and a picture on every page. Every book goes on the child's bookshelf, where it can be read again, read to a grown-up, or printed as a paper book.
+- **Celebrate**: a sticker, stars, what was learned today, and "read my book to a grown-up".
+
+Grown-ups get a **Progress** tab (letters, sound skills, reading patterns, heart words, reading speed against grade norms, and things to try at home) and a **Letter sounds** tab, where they record each letter's sound once. Pip's synthetic voice cannot say a bare "sss" cleanly, so Pip uses those recordings for every letter sound, and slides them together to model blending ("sssaaat"). Recordings stay on the device and are not in the backup file.
+
+The research behind each part is summarized in the About tab.

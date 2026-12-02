@@ -809,6 +809,45 @@
     return C.listen[r.sessionCount % C.listen.length];
   };
 
+  /* A word chain: each word changes one sound of the one before (sat, sit, pit, pin), the way
+     UFLI's blending drill and word work give mixed practice. Words come from pool (only taught
+     patterns). Tries to change a different place each time. Returns a list of words, or null. */
+  E.wordChain = function (pool, n, rnd) {
+    rnd = rnd || Math.random;
+    const seen = {}, words = [];
+    pool.forEach(function (w) {
+      const p = E.plain(w).toLowerCase();
+      if (seen[p] || !/^[a-z]+$/.test(p) || NAMES.has(p)) return;
+      const gs = E.graphemes(p);
+      if (gs.some(function (g) { return g.silent; }) || gs.length < 2 || gs.length > 5) return;
+      seen[p] = 1; words.push({ w: p, gs: gs.map(function (g) { return g.g; }) });
+    });
+    const diff = function (a, b) {
+      if (a.gs.length !== b.gs.length) return -1;
+      let at = -1;
+      for (let i = 0; i < a.gs.length; i++) if (a.gs[i] !== b.gs[i]) { if (at >= 0) return -1; at = i; }
+      return at;
+    };
+    const nb = words.map(function (a) { return words.map(function (b, j) { return { j: j, at: diff(a, b) }; }).filter(function (x) { return x.at >= 0; }); });
+    let best = null;
+    for (let tries = 0; tries < 40; tries++) {
+      const order = words.map(function (_, i) { return i; }).filter(function (i) { return nb[i].length; });
+      if (!order.length) return null;
+      let cur = order[(Math.floor(rnd() * order.length) + tries * 7) % order.length], lastAt = -1;
+      const chain = [cur], used = {}; used[cur] = 1;
+      while (chain.length < n) {
+        const opts = nb[cur].filter(function (x) { return !used[x.j]; });
+        if (!opts.length) break;
+        const fresh = opts.filter(function (x) { return x.at !== lastAt; });
+        const from = fresh.length ? fresh : opts, pick = from[(Math.floor(rnd() * from.length) + tries + chain.length) % from.length];
+        chain.push(pick.j); used[pick.j] = 1; lastAt = pick.at; cur = pick.j;
+      }
+      if (!best || chain.length > best.length) best = chain;
+      if (best.length >= n) break;
+    }
+    return best && best.length >= 3 ? best.map(function (i) { return words[i].w; }) : null;
+  };
+
   /* Build today's lesson around the reader's biggest need. env: { mic, bonus }.
      Activities marked optional are dropped when time runs out. */
   E.plan = function (r, env) {
@@ -821,9 +860,13 @@
       /* One sound game at a time, taught first, until it is strong; then a quick look back at an
          earlier one so it stays strong. */
       const kind = E.paNext(r), done = C.paOrder.filter(function (k) { return k !== kind && E.paStatus(r, k) === "strong"; });
+      /* Warm up with the alphabet song (every session for the youngest, every other one later). */
+      if (!env.bonus && (age <= 4 || r.sessionCount % 2 === 0)) acts.push({ type: "song", optional: true });
       acts.push({ type: "pa", kinds: [kind, kind].concat(done.length ? [done[r.sessionCount % done.length]] : age >= 5 ? [kind] : []) });
       const review = known.length ? [known[r.sessionCount % known.length]] : [];
       if (!env.bonus && next) acts.push({ type: "letter", letters: [next].concat(review) });
+      /* Then write the new letter by hand. */
+      if (!env.bonus && next) acts.push({ type: "write", letters: [next], optional: true });
       const pool = known.concat(next ? [next] : []).slice(-6);
       if (pool.length >= 2) acts.push({ type: "soundtap", pool: pool, focus: next ? [next] : null, n: 3 });
       else if (next) acts.push({ type: "letter", letters: [C.letterOrder[1]] }, { type: "soundtap", pool: [next, C.letterOrder[1]], focus: null, n: 3 });
@@ -857,6 +900,7 @@
         if (!env.bonus) {
           if (young) { const kind = E.paNext(r); acts.push({ type: "pa", kinds: [kind, kind, kind] }); }
           if (fresh3.length) acts.push({ type: "letter", letters: fresh3, introduce: true });
+          if (fresh3.length && age <= 7) acts.push({ type: "write", letters: [fresh3[0]], optional: true });
           acts.push({ type: "soundtap", pool: have, focus: st.intro.concat(fresh3), n: 4 });
         }
       }
@@ -882,6 +926,12 @@
       if (!env.bonus && lvl.unit < 16) {
         const buildable = fresh.filter(function (x) { return x.w.length <= 6 && E.graphemes(x.w).length <= 5; }).slice(0, 2).map(function (x) { return x.w; });
         if (buildable.length) acts.push({ type: "build", words: buildable, optional: lvl.unit >= 8 });
+      }
+      /* A word chain: one sound changes at a time (sat, sit, pit, pin). */
+      if (!env.bonus && lvl.unit < 8) {
+        const chainPool = wordPool.concat(u.letters ? [] : (u.extra || []));
+        const chain = E.wordChain(chainPool, young ? 4 : 5);
+        if (chain) acts.push({ type: "chain", words: chain, letters: u.letters ? lettersThrough(lvl.unit - 1).concat(st.intro || []) : null, optional: true });
       }
       if (sentPool.length) {
         acts.push({ type: "read", source: "unit", unit: lvl.unit, sentences: take(sentPool, st.ptrS, nSent), count: Math.min(nSent, sentPool.length), stops: !!(focus && focus.type === "pause"), model: lvl.unit < 4 && st.n < 2 });
@@ -1205,7 +1255,7 @@
       let learning = [];
       if (lvl.kind === "pre") learning = C.letterOrder.filter(function (l) { return !E.letterKnown(r, l); }).slice(0, 3);
       else if (C.units[lvl.unit].letters) learning = C.units[lvl.unit].letters.filter(function (l) { return !E.letterKnown(r, l); });
-      if (learning.length) now.push("Letters: " + learning.join(", ") + ". Each one is taught with a key word before it is practiced.");
+      if (learning.length) now.push("Letters: " + learning.join(", ") + ". Each one is taught as a Letter Friend (the letter drawn as a picture of its sound), written by hand, then practiced.");
       if (known.length) strong.push("Knows " + known.length + " letter" + (known.length > 1 ? "s" : "") + ": " + known.join(" "));
       const open = C.paOrder.filter(function (k) { return E.paStatus(r, k) !== "strong"; });
       if (open.length && (age <= 6 || lvl.kind === "pre")) {
