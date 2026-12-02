@@ -387,6 +387,71 @@
         { q: "What does a plant need to grow tall?", c: ["Water and sunlight", "Shoes and socks", "Toys and games"], e: ["☀️", "🧦", "🧸"], a: 0 },
       ],
     },
+    {
+      id: "l6", title: "The Snail Who Was Slow",
+      pages: [
+        { e: "🐌", t: "Sam the snail wanted to see the big red flower at the end of the garden." },
+        { e: "🐞", t: "A ladybug zoomed by. You are so slow, Sam! said the ladybug." },
+        { e: "🌧️", t: "Then it began to rain. The ladybug hid under a leaf. But Sam kept going, slow and steady." },
+        { e: "🌺", t: "When the sun came out, Sam was at the big red flower. Slow is fine, Sam said, if you keep going." },
+      ],
+      questions: [
+        { q: "What did Sam want to see?", c: ["A big red flower", "A tall tree", "A pond"], e: ["🌺", "🌳", "💧"], a: 0 },
+        { q: "What did Sam do in the rain?", c: ["Kept going", "Went to sleep", "Ran home"], e: ["🐌", "😴", "🏠"], a: 0 },
+      ],
+    },
+    {
+      id: "l7", title: "Where Is Teddy?",
+      pages: [
+        { e: "🧸", t: "Mia could not find her teddy bear. It was time for bed, and she needed Teddy." },
+        { e: "🛏️", t: "She looked under the bed. Just one sock. She looked in the toy box. Just a ball." },
+        { e: "🐶", t: "Then she heard a sound. Woof! Max the dog was on his bed, and he had Teddy." },
+        { e: "😴", t: "Mia laughed. You can sleep with Teddy too, Max. And they all went to sleep, cozy and warm." },
+      ],
+      questions: [
+        { q: "What was Mia looking for?", c: ["Her teddy bear", "Her shoes", "Her book"], e: ["🧸", "👟", "📖"], a: 0 },
+        { q: "Who had Teddy?", c: ["Max the dog", "The cat", "Dad"], e: ["🐶", "🐱", "👨"], a: 0 },
+      ],
+    },
+    {
+      id: "l8", title: "The Big Snowman",
+      pages: [
+        { e: "❄️", t: "Snow fell all night. In the morning, Leo and his sister Ana ran outside." },
+        { e: "⛄", t: "They rolled a big snowball, then a middle one, then a small one for the head." },
+        { e: "🥕", t: "Ana gave the snowman a carrot nose. Leo gave him two buttons and a red hat." },
+        { e: "☕", t: "Then they went inside for warm cocoa, and the snowman waved at them through the window. Well, almost." },
+      ],
+      questions: [
+        { q: "What did the snowman get for a nose?", c: ["A carrot", "A cookie", "A stick"], e: ["🥕", "🍪", "🪵"], a: 0 },
+        { q: "What did they drink inside?", c: ["Warm cocoa", "Cold milk", "Juice"], e: ["☕", "🥛", "🧃"], a: 0 },
+      ],
+    },
+    {
+      id: "l9", title: "Duck Learns to Swim",
+      pages: [
+        { e: "🦆", t: "Little Duck stood at the edge of the pond. The water looked big and cold." },
+        { e: "🐟", t: "Come in! called a fish. You will float, said a frog. But Little Duck was scared." },
+        { e: "💧", t: "Mother Duck swam close. We can go together, she said. Little Duck put one foot in. Then the other." },
+        { e: "🌊", t: "Paddle, paddle, paddle! Little Duck was swimming. I did it! she quacked, and swam a big circle." },
+      ],
+      questions: [
+        { q: "How did Little Duck feel at first?", c: ["Scared", "Silly", "Sleepy"], e: ["😟", "🤪", "😴"], a: 0 },
+        { q: "Who helped Little Duck?", c: ["Mother Duck", "A cat", "A bird"], e: ["🦆", "🐱", "🐦"], a: 0 },
+      ],
+    },
+    {
+      id: "l10", title: "The Birthday Cake",
+      pages: [
+        { e: "🎂", t: "It was Grandpa's birthday. Zoe and Dad wanted to bake him a cake." },
+        { e: "🥚", t: "They mixed flour, sugar, butter, and two eggs. Zoe stirred and stirred." },
+        { e: "🍓", t: "When the cake was baked, Zoe put strawberries on top. One, two, three, four, five!" },
+        { e: "🎉", t: "Surprise! called Zoe. Grandpa smiled the biggest smile. This is the best cake ever, he said." },
+      ],
+      questions: [
+        { q: "Whose birthday was it?", c: ["Grandpa's", "Zoe's", "Dad's"], e: ["👴", "👧", "👨"], a: 0 },
+        { q: "What did Zoe put on top of the cake?", c: ["Strawberries", "Bananas", "Carrots"], e: ["🍓", "🍌", "🥕"], a: 0 },
+      ],
+    },
   ];
 
   /* ---------- Grade 3 to 8 passages (original texts) ---------- */

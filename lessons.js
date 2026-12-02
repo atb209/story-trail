@@ -2549,6 +2549,11 @@
     l3: "Do you have clothes that got too small for you? Tell your grown-up about them.",
     l4: "Have you ever looked at the moon at night? What did it look like? Tell your grown-up.",
     l5: "What would you like to grow in a garden? Tell your grown-up.",
+    l6: "Is there something that takes you a long time, but you keep trying? Tell your grown-up.",
+    l7: "What do you like to sleep with at night? Tell your grown-up.",
+    l8: "What would you put on a snowman? Tell your grown-up.",
+    l9: "What is something you were scared to try, and then you did it? Tell your grown-up.",
+    l10: "What kind of cake would you bake for someone you love? Tell your grown-up.",
   };
 
   /* ================= Questions about what was read ================= */
