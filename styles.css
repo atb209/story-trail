@@ -739,3 +739,11 @@ input[type="password"] { width: 100%; }
   .abclines p { margin: 2px 0; }
   .act h2 { margin: 0; }
 }
+/* ---------- Pip's pace ---------- */
+.pace .pacebands { gap: 8px; margin: 10px 0 4px; }
+.pace .paceslider { margin: 14px 0; }
+.pace .paceslider label { display: block; margin-bottom: 4px; }
+.pace .paceslider input[type=range] { width: 100%; max-width: 560px; accent-color: var(--accent, #f07a2b); height: 32px; }
+.pace .paceends { display: flex; justify-content: space-between; max-width: 560px; font-size: 0.85rem; color: var(--muted, #667); }
+.pace .paceval { font-variant-numeric: tabular-nums; }
+.pace .pacenote { min-height: 1.4em; font-weight: 600; }

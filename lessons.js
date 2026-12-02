@@ -135,8 +135,8 @@
       }
       /* Read the question, then each choice on its own with a pause, lighting it up as it is said. */
       const lines = (Array.isArray(o.say) ? o.say : o.say ? [o.say] : []).map(function (x) { return typeof x === "string" ? { text: x } : x; });
-      const optGap = age <= 4 ? 750 : age <= 6 ? 650 : 450, nOpt = (o.options || []).length;
-      (o.options || []).forEach(function (t, i) { lines.push({ text: cap(String(t)) + ".", id: "c" + i, gap: optGap }); });
+      const optGap = Voice.pace().opt, nOpt = (o.options || []).length;
+      (o.options || []).forEach(function (t, i) { lines.push({ text: cap(String(t)) + ".", id: "c" + i, gap: optGap, exact: true }); });
       let heard = Promise.resolve();
       /* A child who cannot read yet hears everything before anything can be tapped. When the voice
          stops, the choices start to bounce so it is clear they can be tapped now. */
@@ -319,7 +319,9 @@
     return paTogether(run, kind);
   }
   function paFrames(run, kind) {
-    const Lz = C.paLessons[kind], few = (run.reader.age || 7) <= 4, frames = [], hold = few ? 800 : 650;
+    /* ex: how slowly worked examples go (Grown-ups > Pip's pace) */
+    const Lz = C.paLessons[kind], few = (run.reader.age || 7) <= 4, frames = [], ex = Voice.pace().ex, hold = Math.round((few ? 800 : 650) * ex);
+    const X = function (g) { return Math.round(g * ex); };
     const scene = function (nodes) { return function (stage) { stage.textContent = ""; nodes.forEach(function (n) { stage.appendChild(n); }); }; };
     frames.push({ text: Lz.idea, show: function (stage) { stage.textContent = ""; } });
     if (kind === "blend") {
@@ -329,9 +331,9 @@
         frames.push({ text: n ? "Listen again." : "Listen.", gap: hold, show: function (stage) { scene([a, plus, b, eq, c])(stage); } });
         /* The examples are where a young child learns the game: a clear stop between the two
            halves, and a longer one before they are put together. */
-        frames.push(partLine(ex[0], ex[2], false, { gap: few ? 450 : 300, show: function () { a.classList.add("lit"); } }));
-        frames.push(partLine(ex[1], ex[2], true, { gap: few ? 900 : hold, show: lit(b) }));
-        frames.push({ text: "Together they make " + ex[2] + ".", gap: few ? 1100 : hold, show: function () { c.hidden = false; eq.hidden = false; lit(c)(); } });
+        frames.push(partLine(ex[0], ex[2], false, { gap: X(few ? 450 : 300), show: function () { a.classList.add("lit"); } }));
+        frames.push(partLine(ex[1], ex[2], true, { gap: few ? X(900) : hold, show: lit(b) }));
+        frames.push({ text: "Together they make " + ex[2] + ".", gap: few ? X(1100) : hold, show: function () { c.hidden = false; eq.hidden = false; lit(c)(); } });
       });
     } else if (kind === "syll") {
       Lz.yes.forEach(function (ex, n) {
@@ -350,8 +352,8 @@
         const a = demoCard(pr.w[0]), b = demoCard(pr.w[1]), v = el("div", { class: "verdict " + (pr.ok ? "yes" : "no"), text: pr.ok ? "✓" : "✗" });
         v.hidden = true;
         frames.push({ text: (n ? "Now listen. " : "Listen. ") + cap(pr.w[0]) + ".", gap: hold, show: function (stage) { scene([a, b, v])(stage); a.classList.add("lit"); } });
-        frames.push({ text: cap(pr.w[1]) + ".", gap: few ? 950 : hold, show: lit(b) });
-        frames.push({ text: cap(pr.w[0]) + " and " + pr.w[1] + (pr.ok ? same : diff), gap: few ? 1100 : hold, show: function () { v.hidden = false; a.classList.add("lit"); b.classList.add("lit"); } });
+        frames.push({ text: cap(pr.w[1]) + ".", gap: few ? X(950) : hold, show: lit(b) });
+        frames.push({ text: cap(pr.w[0]) + " and " + pr.w[1] + (pr.ok ? same : diff), gap: few ? X(1100) : hold, show: function () { v.hidden = false; a.classList.add("lit"); b.classList.add("lit"); } });
       });
     }
     return frames;

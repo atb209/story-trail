@@ -822,6 +822,95 @@
     const vowel = "aeiou".indexOf(g) >= 0;
     return { key: key, emoji: one ? one.emoji : team ? team.emoji : "", text: (end ? "the last sound in " : "the first sound in ") + key + (vowel ? " (the short sound; hold it)" : hold && hold.length > 1 ? " (hold it: " + hold + ")" : g === "x" ? " (k-s)" : g === "q" ? " (kw)" : " (short and crisp)") };
   }
+  /* ---------- Pip's pace: listen and adjust, per age group ----------
+     Changes are saved at once and used from the next thing Pip says, so the pace can be tuned
+     by ear here instead of waiting for an update. */
+  let paceBand = null;
+  function paceCard() {
+    const bands = [["3-4", "Ages 3–4", 3], ["5-6", "Ages 5–6", 5], ["7-8", "Ages 7–8", 7], ["9+", "Ages 9 and up", 9]];
+    const who = function (b) { return S.readers.filter(function (r) { return P.paceBand(r.age || 8) === b; }).map(function (r) { return r.name; }); };
+    if (!paceBand) { const first = S.readers.length ? P.paceBand(S.readers.slice().sort(function (a, b) { return (a.age || 8) - (b.age || 8); })[0].age || 8) : "3-4"; paceBand = first; }
+    const band = bands.filter(function (b) { return b[0] === paceBand; })[0], age = band[2], d = P.PACE_DEFAULT[band[0]];
+    const cur = function () { return Object.assign({}, d, (S.settings.pace || {})[band[0]] || {}); };
+    const note = el("p", { class: "pacenote", role: "status", "aria-live": "polite" });
+    function save(k, v) {
+      S.settings.pace = S.settings.pace || {};
+      const o = Object.assign({}, cur()); o[k] = v;
+      S.settings.pace[band[0]] = o; P.saveSettings();
+    }
+    /* one slider: what it is, its value in plain words, and the two ends */
+    function slider(k, label, min, max, step, show, left, right) {
+      const input = el("input", { type: "range", min: String(min), max: String(max), step: String(step), value: String(cur()[k]), id: "pace-" + k, "aria-label": label });
+      const val = el("span", { class: "paceval", text: show(cur()[k]) });
+      input.addEventListener("input", function () { const v = parseFloat(input.value); val.textContent = show(v); save(k, v); });
+      return el("div", { class: "paceslider" }, [
+        el("label", { for: "pace-" + k }, [el("strong", { text: label }), " ", val]),
+        input,
+        el("div", { class: "paceends" }, [el("span", { text: left }), el("span", { text: right })]),
+      ]);
+    }
+    const secs = function (ms) { return (ms / 1000).toFixed(2).replace(/0$/, "") + " seconds"; };
+    const kid = who(band[0])[0] || "friend";
+    /* Samples like the real lessons for this age. */
+    const young = age <= 4, older = age >= 7;
+    const ex = function () { return cur().ex; };
+    const samples = {
+      talk: function () {
+        if (older) return [{ text: "The frog sat on a log by the pond." }, { text: "A big fish swam up and said hello." }, { text: "The frog was so surprised that he fell in with a splash!" }];
+        if (young) return [{ text: "Hi " + kid + "! Let's play a sound game." }, { text: "I will say two little words." }, { text: "You put them together to make a big word." }];
+        return [{ text: "This letter is m. It says mmm, like moon." }, { text: "Let's read some words that start with m." }, { text: "Look at each letter, then say the sounds." }];
+      },
+      choices: function () {
+        const q = older ? "Why did the frog fall in?" : young ? "Put them together. Which picture is it?" : "Which word starts like map?";
+        const o = older ? ["He was surprised", "He was hungry", "He wanted to swim"] : young ? ["Basketball", "Duck", "Sun"] : ["Moon", "Sun", "Pig"];
+        return [{ text: q }].concat(o.map(function (t) { return { text: t + ".", gap: cur().opt, exact: true }; }));
+      },
+      example: function () {
+        /* the same stops as a worked example in a sound game (see paFrames) */
+        const X = function (g) { return Math.round(g * ex()); }, hold = X(young ? 800 : 650);
+        return [{ text: "Listen.", gap: hold }, { text: "Basket.", gap: hold }, { text: "Ball.", gap: young ? X(450) : X(300) }, { text: "Together they make basketball.", gap: young ? X(900) : hold },
+          { text: "Listen again.", gap: young ? X(1100) : hold }, { text: "Cup.", gap: hold }, { text: "Cake.", gap: young ? X(450) : X(300) }, { text: "Together they make cupcake.", gap: young ? X(900) : hold }];
+      },
+    };
+    function play(which) {
+      if (S.settings.mute) { note.textContent = "Pip is muted. Turn sound on in Settings first."; return; }
+      if (!Voice.can()) { note.textContent = "Pip's voice is not set up on this computer yet."; return; }
+      const lines = samples[which]().map(function (l, i) { return Object.assign({ id: "pace" + i }, l); });
+      const words = lines.map(function (l) { return l.text; }).join(" ").split(/\s+/).filter(Boolean).length;
+      let t0 = 0;
+      const was = Voice.lineCb;
+      Voice.lineCb = function (e) { if (!t0 && e && e.id === "pace0") t0 = performance.now(); if (was) { try { was(e); } catch (x) { /* display */ } } };
+      note.textContent = Voice.ready() ? "Playing…" : "Getting Pip ready…";
+      Voice.say(lines, { age: age, quiet: true }).then(function () {
+        Voice.lineCb = was;
+        if (!t0) { note.textContent = ""; return; }
+        const wpm = Math.round(words / ((performance.now() - t0) / 60000));
+        note.textContent = "That was about " + wpm + " words a minute, counting the stops." + (which === "talk" ? " Guide for preschool to 3rd grade: about 120 to 130." : "");
+      });
+    }
+    const btn = function (text, which) { return el("button", { class: "btn quiet small", type: "button", text: text, onclick: function () { play(which); } }); };
+    return el("section", { class: "card pace" }, [
+      el("h2", { text: "Pip's pace" }),
+      el("p", { text: "Change how fast Pip talks and how long Pip stops, for each age, and listen right away. Every change is saved at once and used the next time Pip talks. You do not need an update." }),
+      el("p", { class: "muted small", text: "A guide: children from preschool to about 3rd grade follow speech best at around 120 to 130 words a minute (Fred Rogers spoke at about 124); most adults talk at 160 to 180. Talking slower than normal did not help 5- and 6-year-olds understand more in one study, but fast talk made it harder. New words and worked examples deserve a little extra time." }),
+      el("div", { class: "row pacebands", role: "tablist" }, bands.map(function (b) {
+        const names = who(b[0]);
+        return el("button", { class: "tab" + (b[0] === band[0] ? " on" : ""), type: "button", role: "tab", "aria-selected": b[0] === band[0] ? "true" : "false", text: b[1] + (names.length ? " (" + names.join(", ") + ")" : ""), onclick: function () { paceBand = b[0]; app.showGrown("pace"); } });
+      })),
+      slider("rate", "Talking speed:", 0.8, 1.2, 0.01, function (v) { return Math.round(v * 100) + "%"; }, "slower", "faster"),
+      slider("gap", "Stop after each sentence:", 0, 1500, 50, secs, "shorter", "longer"),
+      slider("opt", "Stop between answer choices:", 100, 1500, 25, secs, "shorter", "longer"),
+      slider("ex", "Worked examples (basket … ball):", 0.5, 2, 0.05, function (v) { return v.toFixed(2).replace(/0$/, "") + "×"; }, "quicker", "slower"),
+      el("div", { class: "row" }, [btn("▶ Hear Pip talk", "talk"), btn("▶ Hear answer choices", "choices"), btn("▶ Hear a worked example", "example"),
+        el("button", { class: "ghost small", type: "button", text: "■ Stop", onclick: function () { Voice.stop(); note.textContent = ""; } })]),
+      note,
+      el("p", { class: "muted small", text: "The first time you play at a new speed, Pip takes a moment to make the speech. Each reader can still be nudged slower or faster under Readers > Edit." }),
+      el("div", { class: "row" }, [el("button", { class: "ghost small", type: "button", text: "Back to the starting point for " + band[1].toLowerCase(), onclick: function () {
+        if (S.settings.pace) { delete S.settings.pace[band[0]]; P.saveSettings(); }
+        app.showGrown("pace");
+      } })]),
+    ]);
+  }
   function soundsCard() {
     const Snd = P.Sounds, list = Snd.LIST;
     const count = el("b", { text: Snd.count() + " of " + list.length });
@@ -911,13 +1000,14 @@
     app.setScene("meadow");
     P.Coach.hide(); P.Coach.again(false);
     setBar([el("button", { class: "btn quiet", type: "button", text: "Done", onclick: app.showHome })]);
-    const tabs = [["readers", "Readers"], ["progress", "Progress"], ["sounds", "Letter sounds"], ["settings", "Settings"], ["about", "About"]];
+    const tabs = [["readers", "Readers"], ["progress", "Progress"], ["pace", "Pip's pace"], ["sounds", "Letter sounds"], ["settings", "Settings"], ["about", "About"]];
     const bar = el("div", { class: "tabs", role: "tablist" }, tabs.map(function (t) {
       return el("button", { class: "tab" + (t[0] === tab ? " on" : ""), type: "button", role: "tab", "aria-selected": t[0] === tab ? "true" : "false", text: t[1], onclick: function () { app.showGrown(t[0]); } });
     }));
     let body;
     if (tab === "settings") body = [checksCard()];
     else if (tab === "sounds") body = [soundsCard()];
+    else if (tab === "pace") body = [paceCard()];
     else if (tab === "progress") body = progressCards();
     else if (tab === "about") body = [aboutCard()];
     else body = (S.readers.length ? S.readers.map(readerCard) : [el("section", { class: "card" }, [el("p", { text: "No readers yet." })])])

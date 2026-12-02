@@ -719,6 +719,13 @@
     return { audio: out, rate: rate, ms: Math.round(out.length / rate * 1000), peak: peak };
   };
 
+  /* Pip's pace for each age group, before any change in Grown-ups > Pip's pace.
+     rate: speaking speed (1 = the voice's normal speed). gap: the stop after each sentence, in ms.
+     opt: the stop between answer choices read one at a time. ex: worked examples, where a stop is
+     left between the parts ("basket ... ball"); 1 as made, more is slower. */
+  const PACE_DEFAULT = { "3-4": { rate: 0.97, gap: 400, opt: 525, ex: 1 }, "5-6": { rate: 0.97, gap: 380, opt: 455, ex: 1 }, "7-8": { rate: 0.97, gap: 320, opt: 315, ex: 1 }, "9+": { rate: 1.0, gap: 250, opt: 315, ex: 1 } };
+  function paceBand(age) { return age <= 4 ? "3-4" : age <= 6 ? "5-6" : age <= 8 ? "7-8" : "9+"; }
+  P.PACE_DEFAULT = PACE_DEFAULT; P.paceBand = paceBand;
   const Voice = (P.Voice = {
     seq: 0, lineCb: null, worker: null, sources: [], last: null,
     ready: function () { return S.models.voice === "ready"; },
@@ -748,19 +755,23 @@
        item: lessons ask for longer stops between things said one at a time (answer choices, the two
        halves of a word, claps). Those were written generously and are scaled by this.
        breathe: a very long sentence gets a comma so the voice takes its own short breath. */
-    pace: function () {
-      const r = S.reader;
-      const age = r ? r.age || 8 : 9, step = r ? Math.max(-2, Math.min(2, r.speed || 0)) : 0;
-      /* One speaking speed for everyone eight and under: what Pip has said to one young reader is
-         then already made for the others. Their stops still differ. */
-      let rate = age <= 8 ? 0.97 : 1.0;
-      let gap = age <= 4 ? 400 : age <= 6 ? 380 : age <= 8 ? 320 : 250;
+    /* How Pip speaks to each age group. A grown-up can change these in Grown-ups > Pip's pace
+       while listening to samples; the starting point is below. forAge: work out the pace for that
+       age (the pace tester) instead of for the reader who is reading. */
+    pace: function (forAge) {
+      const r = forAge == null ? S.reader : null;
+      const age = forAge != null ? forAge : r ? r.age || 8 : 9, step = r ? Math.max(-2, Math.min(2, r.speed || 0)) : 0;
+      const band = paceBand(age), d = PACE_DEFAULT[band], o = (S.settings.pace || {})[band] || {};
+      const num = function (v, dflt, lo, hi) { v = Number(v); return isFinite(v) && v >= lo && v <= hi ? v : dflt; };
+      let rate = num(o.rate, d.rate, 0.75, 1.3), gap = num(o.gap, d.gap, 0, 2500), opt = num(o.opt, d.opt, 0, 2500), ex = num(o.ex, d.ex, 0.3, 3);
       let item = 0.7;
-      rate = Math.max(0.85, Math.min(1.2, rate + 0.04 * step));
-      gap = Math.max(150, gap - 120 * step);
+      /* the reader's own "Pip's voice speed" nudges these, a step at a time */
+      rate = Math.max(0.75, Math.min(1.3, rate + 0.04 * step));
+      gap = Math.max(100, gap - 120 * step);
+      opt = Math.max(150, opt - 100 * step);
       item = Math.max(0.4, item - 0.1 * step);
-      if (S.settings.gaps === false) { gap = 150; item = 0.4; }
-      return { rate: rate, gap: gap, item: item, breathe: age <= 6 && S.settings.gaps !== false };
+      if (S.settings.gaps === false) { gap = 150; item = 0.4; opt = 200; }
+      return { rate: rate, gap: gap, item: item, opt: opt, ex: ex, band: band, breathe: age <= 6 && S.settings.gaps !== false };
     },
     rate: function () { return this.pace().rate; },
     stop: function () {
@@ -869,24 +880,25 @@
     /* Lines to the pieces the voice model is asked for: one per sentence (or per set of exact sounds).
        A piece of one to three words with no stop inside it is "short": see cutLead. */
     pieces: function (lines, opt) {
-      const pace = this.pace(), out = [];
-      const own = function (g) { return Math.round(g * pace.item); };
+      const pace = this.pace(opt && opt.age != null ? opt.age : null), out = [];
+      /* a line's own stop is scaled with the reader's pace, unless it is exact (already worked out) */
+      const own = function (g, l) { return l && l.exact ? Math.round(g) : Math.round(g * pace.item); };
       lines.forEach(function (l) {
         /* A recorded letter sound, or a word blended from recorded sounds. When the sound has not
            been recorded, the line's words (alt) are said instead, or nothing. */
         if (l.sound || l.blend) {
           const c = l.sound ? Sounds.clip(l.sound) : Sounds.blend(l.blend, !!l.slow);
-          if (c) { out.push({ clip: c, sound: l.sound || "blend", id: l.id, gap: l.gap != null ? own(l.gap) : pace.gap, speed: 1, show: l.show || "", follow: l.follow || null, starts: c.starts || [0], base: 0 }); return; }
+          if (c) { out.push({ clip: c, sound: l.sound || "blend", id: l.id, gap: l.gap != null ? own(l.gap, l) : pace.gap, speed: 1, show: l.show || "", follow: l.follow || null, starts: c.starts || [0], base: 0 }); return; }
           if (!l.alt) return;
-          l = { text: l.alt, id: l.id, gap: l.gap, follow: l.altFollow || null };
+          l = { text: l.alt, id: l.id, gap: l.gap, exact: l.exact, follow: l.altFollow || null };
         }
         const speed = l.speed || (opt && opt.slow ? pace.rate * 0.96 : pace.rate);
-        if (l.ipa) { out.push({ ipa: l.ipa, id: l.id, gap: l.gap != null ? own(l.gap) : pace.gap, speed: speed, show: l.text || "", follow: l.follow || null, weights: l.weights || null, base: 0, short: l.short != null ? !!l.short : shortIpa(l.ipa) }); return; }
+        if (l.ipa) { out.push({ ipa: l.ipa, id: l.id, gap: l.gap != null ? own(l.gap, l) : pace.gap, speed: speed, show: l.text || "", follow: l.follow || null, weights: l.weights || null, base: 0, short: l.short != null ? !!l.short : shortIpa(l.ipa) }); return; }
         let base = 0;
         sentencesOf(String(l.text).trim()).forEach(function (raw, k) {
           const bit = speakable(raw), toks = l.follow ? raw.split(/\s+/).filter(Boolean) : null;
           const text = (pace.breathe ? breathe(bit) : bit).slice(0, 480);
-          out.push({ text: text, id: k === 0 ? l.id : null, gap: k === 0 && l.gap != null ? own(l.gap) : pace.gap, speed: speed, follow: l.follow || null, toks: toks, base: base, short: l.short != null ? !!l.short : shortText(text) });
+          out.push({ text: text, id: k === 0 ? l.id : null, gap: k === 0 && l.gap != null ? own(l.gap, l) : pace.gap, speed: speed, follow: l.follow || null, toks: toks, base: base, short: l.short != null ? !!l.short : shortText(text) });
           if (toks) base += toks.length;
         });
       });
