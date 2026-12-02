@@ -1020,8 +1020,7 @@
   /* ---------- Little books: decodable stories for the phonics stops ----------
      Three per stop, written only with that stop's taught letters and patterns plus its heart
      words (checked by the tests), each with a picture per page and two questions. A book is read
-     once its letters have all been introduced. Like the storybook at the end of a Hooked on
-     Phonics lesson, but built in, so no story key is needed. */
+     once its letters have all been introduced. Built in, so no story key is needed. */
   C.books = {
     0: [
       { id: "b0a", title: "Pip in a Pan", emoji: "🦊 🍳", pages: [

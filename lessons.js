@@ -2717,7 +2717,7 @@
   }
   function baseStars(run) { let n = 0; run.res.forEach(function (x, i) { if (x && i !== run.i) n += x.stars || 0; }); return n; }
   /* Every lesson has the same five parts, shown at the top, so a child always knows where they
-     are (a predictable routine, as in UFLI and Hooked on Phonics: learn, practice, read, celebrate). */
+     are (a predictable routine, as in UFLI Foundations: learn, practice, read, celebrate). */
   const STAGES = [
     { id: "warm", icon: "🎵", name: "Warm up", types: ["song", "pa"] },
     { id: "learn", icon: "💡", name: "Learn", types: ["letter", "write", "rule", "contrast", "wordpart"] },
