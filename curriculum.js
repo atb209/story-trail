@@ -952,6 +952,102 @@
   C.stickers = ["🦋", "🐢", "🌈", "🚀", "🦖", "🐬", "🍄", "🎈", "🦉", "🐞", "🌻", "⚽", "🎸", "🐙", "🦄", "🍉", "⛺", "🎨", "🐧", "🌟", "🧁", "🪁", "🐳", "🎪", "🦜", "🌵", "🍓", "🏆", "🐝", "🚂", "🦁", "🍪", "🛶", "🐸", "🎺", "🌙", "🦕", "🍎", "🧭", "👑"];
   C.avatars = ["🦊", "🐻", "🐼", "🦁", "🐸", "🐙", "🦉", "🐢", "🦄", "🐬", "🦖", "🚀"];
 
+  /* ---------- Little books: decodable stories for the phonics stops ----------
+     Three per stop, written only with that stop's taught letters and patterns plus its heart
+     words (checked by the tests), each with a picture per page and two questions. A book is read
+     once its letters have all been introduced. Like the storybook at the end of a Hooked on
+     Phonics lesson, but built in, so no story key is needed. */
+  C.books = {
+    0: [
+      { id: "b0a", title: "Pip in a Pan", emoji: "🦊 🍳", pages: [
+        { t: "Pip sat.", e: "🦊" }, { t: "Nan sat.", e: "👧" }, { t: "Pip sat in a pan!", e: "🦊 🍳" }, { t: "Nan pats Pip.", e: "👧 🦊" }, { t: "Pip naps in the pan.", e: "🦊 😴 🍳" }],
+        questions: [{ q: "Where did Pip sit?", c: ["In a pan", "In a tin", "In a pit"], a: 0, k: "detail" }, { q: "What did Pip do at the end?", c: ["Pip naps", "Pip taps", "Pip sips"], a: 0, k: "detail" }] },
+      { id: "b0b", title: "Tap, Tap, Tap", emoji: "🥫 👆", pages: [
+        { t: "Nat taps a tin.", e: "👦 🥫" }, { t: "Tap, tap, tap!", e: "👆 🥫" }, { t: "Pip sits.", e: "🦊" }, { t: "Pip taps the tin.", e: "🦊 🥫" }, { t: "I tap it, Nat!", e: "🦊 👆" }],
+        questions: [{ q: "What did Nat tap?", c: ["A tin", "A pan", "A pin"], a: 0, k: "detail" }, { q: "Who sits?", c: ["Pip", "Nan", "Nat"], a: 0, k: "detail" }] },
+      { id: "b0c", title: "Pip Naps", emoji: "🦊 😴", pages: [
+        { t: "Pip naps.", e: "🦊 😴" }, { t: "Nat taps Pip.", e: "👦 👆 🦊" }, { t: "Tap, tap.", e: "👆" }, { t: "Pip sits.", e: "🦊" }, { t: "Pip nips at Nat!", e: "🦊 😮" }, { t: "Nat pats Pip.", e: "👦 🦊 ❤️" }],
+        questions: [{ q: "What did Pip do first?", c: ["Pip naps", "Pip sips", "Pip sits"], a: 0, k: "detail" }, { q: "What did Nat do at the end?", c: ["Nat pats Pip", "Nat taps a tin", "Nat sits in a pan"], a: 0, k: "detail" }] },
+    ],
+    1: [
+      { id: "b1a", title: "Dad and the Dog", emoji: "👨 🐶", pages: [
+        { t: "Dad got a dog.", e: "👨 🐶" }, { t: "The dog is Tip.", e: "🐶" }, { t: "Tip can dig.", e: "🐶 ⛏️" }, { t: "Tip digs in a pot.", e: "🐶 🪴" }, { t: "Mom is mad!", e: "👩 😠" }, { t: "Tip naps on a mat.", e: "🐶 😴" }],
+        questions: [{ q: "What did Tip dig in?", c: ["A pot", "A cap", "A map"], a: 0, k: "detail" }, { q: "How did Mom feel?", c: ["Mad", "Sad"], a: 0, k: "inference" }] },
+      { id: "b1b", title: "The Cat and the Cap", emoji: "🐱 🧢", pages: [
+        { t: "A cat sat on a cap.", e: "🐱 🧢" }, { t: "Kim got the cap.", e: "👧 🧢" }, { t: "The cat is sad.", e: "🐱 😢" }, { t: "Kim pats the cat.", e: "👧 🐱" }, { t: "The cat naps on the cap.", e: "🐱 😴 🧢" }],
+        questions: [{ q: "What did the cat sit on?", c: ["A cap", "A mop", "A pan"], a: 0, k: "detail" }, { q: "Why was the cat sad?", c: ["Kim got the cap", "It was wet", "It had no dog"], a: 0, k: "inference" }] },
+      { id: "b1c", title: "A Pig in a Pot", emoji: "🐷 🍲", pages: [
+        { t: "Tom and Dan dig.", e: "👦 👦 ⛏️" }, { t: "Dan got a pot.", e: "👦 🍲" }, { t: "A pig is in the pot!", e: "🐷 🍲" }, { t: "The pig did not nap.", e: "🐷" }, { t: "The pig got on top.", e: "🐷 ⬆️" }, { t: "Tom and Dan sat.", e: "👦 👦" }],
+        questions: [{ q: "What was in the pot?", c: ["A pig", "A cat", "A dog"], a: 0, k: "detail" }, { q: "Where did the pig get?", c: ["On top", "In a pit", "On a mat"], a: 0, k: "detail" }] },
+    ],
+    2: [
+      { id: "b2a", title: "The Red Hen", emoji: "🐔 🐛", pages: [
+        { t: "A red hen sat on a log.", e: "🐔 🪵" }, { t: "The hen had ten bugs.", e: "🐔 🐛" }, { t: "A big rat ran up.", e: "🐀" }, { t: "The rat got a bug!", e: "🐀 🐛" }, { t: "The hen was mad.", e: "🐔 😠" }, { t: "Run, rat, run!", e: "🐀 💨" }],
+        questions: [{ q: "What did the hen have?", c: ["Ten bugs", "Ten nuts", "Ten cups"], a: 0, k: "detail" }, { q: "Why was the hen mad?", c: ["The rat got a bug", "It was hot", "She had no log"], a: 0, k: "inference" }] },
+      { id: "b2b", title: "Fun in the Sun", emoji: "☀️ 🐶", pages: [
+        { t: "Meg and Ben run in the sun.", e: "👧 👦 ☀️" }, { t: "Ben has a red bun.", e: "👦 🍞" }, { t: "Meg has a cup.", e: "👧 ☕" }, { t: "We sit on a rug.", e: "🧺" }, { t: "The pup gets the bun!", e: "🐶 🍞" }, { t: "Ben and Meg hug the pup.", e: "🤗 🐶" }],
+        questions: [{ q: "What did the pup get?", c: ["The bun", "The cup", "The rug"], a: 0, k: "detail" }, { q: "Where did they sit?", c: ["On a rug", "On a bus", "In a tub"], a: 0, k: "detail" }] },
+      { id: "b2c", title: "Gus on the Bus", emoji: "🚌 🥵", pages: [
+        { t: "Gus gets on the bus.", e: "🧒 🚌" }, { t: "The bus is hot.", e: "🚌 🥵" }, { t: "Gus has a fan.", e: "🧒 🌬️" }, { t: "He can fan the men.", e: "🌬️ 👨 👨" }, { t: "The men had fun!", e: "😄" }],
+        questions: [{ q: "How was the bus?", c: ["Hot", "Big", "Red"], a: 0, k: "detail" }, { q: "What did Gus do with the fan?", c: ["He fanned the men", "He hid it", "He sat on it"], a: 0, k: "detail" }] },
+    ],
+    3: [
+      { id: "b3a", title: "The Fox in the Box", emoji: "🦊 📦", pages: [
+        { t: "A fox got in a box.", e: "🦊 📦" }, { t: "Max said, \"Is the fox in the box?\"", e: "👦 ❓" }, { t: "Yes! The fox sat in the box.", e: "🦊 📦" }, { t: "Six bugs got in the box!", e: "🐛 📦" }, { t: "Yum, yum, said the fox.", e: "🦊 😋" }],
+        questions: [{ q: "What did the fox get in?", c: ["A box", "A van", "A jug"], a: 0, k: "detail" }, { q: "How many bugs got in?", c: ["Six", "Ten"], a: 0, k: "detail" }] },
+      { id: "b3b", title: "Jan and the Jet", emoji: "✈️ 🔧", pages: [
+        { t: "Jan has a red jet.", e: "👧 ✈️" }, { t: "The jet can zip and zap!", e: "✈️ ⚡" }, { t: "Jan and Max jog.", e: "👧 👦 🏃" }, { t: "It is wet!", e: "💧" }, { t: "The jet is in the mud.", e: "✈️ 🟤" }, { t: "Max can fix it.", e: "👦 🔧" }],
+        questions: [{ q: "What did Jan have?", c: ["A red jet", "A red van", "A red box"], a: 0, k: "detail" }, { q: "Who can fix it?", c: ["Max", "Jan", "The fox"], a: 0, k: "detail" }] },
+      { id: "b3c", title: "The Vet", emoji: "🐶 👩‍⚕️", pages: [
+        { t: "My pup is sad.", e: "🐶 😢" }, { t: "We get in the van.", e: "🚐" }, { t: "The vet is Val.", e: "👩‍⚕️" }, { t: "Val pets the pup.", e: "👩‍⚕️ 🐶" }, { t: "The pup wags.", e: "🐶 🐾" }, { t: "Yes! The pup is not sad!", e: "🐶 😄" }],
+        questions: [{ q: "Who is the vet?", c: ["Val", "Jan", "Max"], a: 0, k: "detail" }, { q: "How did the pup feel at the end?", c: ["Not sad", "Sad", "Mad"], a: 0, k: "inference" }] },
+    ],
+    4: [
+      { id: "b4a", title: "Jack and the Ball", emoji: "⚽ 🦆", pages: [
+        { t: "Jack has a red ball.", e: "👦 ⚽" }, { t: "He kicks the ball up the hill.", e: "⚽ ⛰️" }, { t: "The ball fell back!", e: "⚽ ⬇️" }, { t: "It hit a duck.", e: "🦆" }, { t: "Quack, quack! said the duck.", e: "🦆 💬" }, { t: "Jack gets the ball and runs.", e: "👦 ⚽ 🏃" }],
+        questions: [{ q: "What did the ball hit?", c: ["A duck", "A doll", "A bell"], a: 0, k: "detail" }, { q: "Where did Jack kick the ball?", c: ["Up the hill", "In a well", "On a deck"], a: 0, k: "detail" }] },
+      { id: "b4b", title: "The Bell", emoji: "🔔 🧱", pages: [
+        { t: "Tess has a small bell.", e: "👧 🔔" }, { t: "The bell fell off the wall!", e: "🔔 🧱" }, { t: "It fell on a rock.", e: "🔔 🪨" }, { t: "Tess picks it up.", e: "👧 🔔" }, { t: "Tess will fix the bell.", e: "👧 🔧" }],
+        questions: [{ q: "Where did the bell fall from?", c: ["The wall", "The hill", "The deck"], a: 0, k: "detail" }, { q: "Who will fix it?", c: ["Tess", "Bill", "Jack"], a: 0, k: "detail" }] },
+      { id: "b4c", title: "Buzz!", emoji: "🐝 🧦", pages: [
+        { t: "A bug can buzz.", e: "🐝" }, { t: "Buzz, buzz, buzz!", e: "🐝 💬" }, { t: "The bug is on Nick's sock.", e: "🐝 🧦" }, { t: "Nick kicks his leg.", e: "👦 🦵" }, { t: "Off, bug, off!", e: "🐝 💨" }, { t: "The bug is back on the doll.", e: "🐝 🪆" }],
+        questions: [{ q: "Where was the bug?", c: ["On a sock", "On a bell", "On a rock"], a: 0, k: "detail" }, { q: "What did the bug do?", c: ["Buzz", "Quack", "Yell"], a: 0, k: "detail" }] },
+    ],
+    5: [
+      { id: "b5a", title: "The Fish Shop", emoji: "🐟 🍟", pages: [
+        { t: "Josh and Beth go to the fish shop.", e: "👦 👧 🐟" }, { t: "They get a fish and chips.", e: "🐟 🍟" }, { t: "Josh has a big dish.", e: "👦 🍽️" }, { t: "Then a cat runs in!", e: "🐱 🏃" }, { t: "The cat gets the fish!", e: "🐱 🐟" }, { t: "\"That cat!\" said Beth.", e: "👧 😮" }],
+        questions: [{ q: "What did they get?", c: ["A fish and chips", "A ship", "A shell"], a: 0, k: "detail" }, { q: "Who got the fish?", c: ["The cat", "Josh", "Beth"], a: 0, k: "detail" }] },
+      { id: "b5b", title: "Bath Time", emoji: "🛁 🚢", pages: [
+        { t: "Chad will not get in the bath.", e: "👦 🛁" }, { t: "Mom said, \"Get in the bath!\"", e: "👩 🛁" }, { t: "Chad gets in with his ship.", e: "👦 🚢" }, { t: "Then the dog gets in!", e: "🐶 🛁" }, { t: "Such a mess!", e: "💦" }, { t: "Chad and the dog are wet.", e: "👦 🐶 💧" }],
+        questions: [{ q: "What did Chad take in the bath?", c: ["His ship", "His fish", "His shell"], a: 0, k: "detail" }, { q: "Who got in the bath with Chad?", c: ["The dog", "The cat", "Mom"], a: 0, k: "detail" }] },
+      { id: "b5c", title: "The Moth", emoji: "🦋 🏚️", pages: [
+        { t: "A moth is on the shed.", e: "🦋 🏚️" }, { t: "Seth checks the moth.", e: "👦 🦋" }, { t: "It is thin and tan.", e: "🦋" }, { t: "Then it is on Seth's chin!", e: "👦 🦋" }, { t: "\"Hush,\" said Seth.", e: "🤫" }, { t: "The moth sits with him.", e: "👦 🦋 💛" }],
+        questions: [{ q: "Where did the moth go?", c: ["On Seth's chin", "On a dish", "On a ship"], a: 0, k: "detail" }, { q: "What color was the moth?", c: ["Tan", "Red", "Pink"], a: 0, k: "detail" }] },
+    ],
+    6: [
+      { id: "b6a", title: "The Frog in the Pond", emoji: "🐸 🪵", pages: [
+        { t: "A frog sat on a log in the pond.", e: "🐸 🪵" }, { t: "It went jump, jump, jump!", e: "🐸 💨" }, { t: "Fran held a net.", e: "👧 🥅" }, { t: "The frog was fast.", e: "🐸 ⚡" }, { t: "It swam to the sand.", e: "🐸 🏖️" }, { t: "Fran and the frog are glad.", e: "👧 🐸 😄" }],
+        questions: [{ q: "Where did the frog sit?", c: ["On a log", "On a rock", "On a sled"], a: 0, k: "detail" }, { q: "Where did it swim to?", c: ["The sand", "The camp", "The desk"], a: 0, k: "detail" }] },
+      { id: "b6b", title: "Camp", emoji: "⛺ 🔦", pages: [
+        { t: "Stan and Greg went to camp.", e: "👦 👦 ⛺" }, { t: "They held a lamp.", e: "🔦" }, { t: "Greg lost his hat in the wind.", e: "🎩 💨" }, { t: "Stan ran fast and got it.", e: "👦 🏃 🎩" }, { t: "Then they had lunch on a bench.", e: "🥪 🪑" }, { t: "Camp is the best!", e: "⛺ ⭐" }],
+        questions: [{ q: "What did Greg lose?", c: ["His hat", "His lamp", "His drum"], a: 0, k: "detail" }, { q: "Where did they have lunch?", c: ["On a bench", "On a raft", "On a sled"], a: 0, k: "detail" }] },
+      { id: "b6c", title: "The Black Truck", emoji: "🛻 🟤", pages: [
+        { t: "Brad has a black truck.", e: "👦 🛻" }, { t: "It is stuck in the mud!", e: "🛻 🟤" }, { t: "Brad must get help.", e: "👦 📣" }, { t: "Dad and Fred lift the truck.", e: "👨 👨 🛻" }, { t: "The truck is not stuck!", e: "🛻 ✅" }, { t: "Brad claps his hands.", e: "👦 👏" }],
+        questions: [{ q: "What was stuck?", c: ["A black truck", "A red sled", "A raft"], a: 0, k: "detail" }, { q: "Who helped lift it?", c: ["Dad and Fred", "Fran and Stan", "The frog"], a: 0, k: "detail" }] },
+    ],
+    7: [
+      { id: "b7a", title: "The King's Ring", emoji: "🤴 💍", pages: [
+        { t: "The king has a pink ring.", e: "🤴 💍" }, { t: "The ring fell in the sink!", e: "💍 🚰" }, { t: "The king sang a sad song.", e: "🤴 🎵 😢" }, { t: "Hank can help.", e: "👦" }, { t: "Hank gets the ring from the sink.", e: "👦 💍" }, { t: "\"Thank you!\" said the king.", e: "🤴 😄" }],
+        questions: [{ q: "Where did the ring fall?", c: ["In the sink", "In the trunk", "In a tank"], a: 0, k: "detail" }, { q: "Who got the ring?", c: ["Hank", "Frank", "The skunk"], a: 0, k: "detail" }] },
+      { id: "b7b", title: "The Skunk", emoji: "🦨 📦", pages: [
+        { t: "A skunk is in the junk.", e: "🦨 📦" }, { t: "It is black.", e: "🦨" }, { t: "Frank wants to pet it.", e: "👦 🦨" }, { t: "\"Do not pet a skunk!\" said Mom.", e: "👩 ✋" }, { t: "What a stink!", e: "🦨 💨" }, { t: "Frank and Mom run fast.", e: "👦 👩 🏃" }],
+        questions: [{ q: "Where was the skunk?", c: ["In the junk", "In the sink", "On a swing"], a: 0, k: "detail" }, { q: "Who said not to pet it?", c: ["Mom", "Frank", "The king"], a: 0, k: "detail" }] },
+      { id: "b7c", title: "Swing and Sing", emoji: "🎵 🥛", pages: [
+        { t: "Jill and Kim swing.", e: "👧 👧" }, { t: "They sing a long song.", e: "🎵" }, { t: "Then they drink milk.", e: "🥛" }, { t: "Honk, honk! It is Dad's truck.", e: "🛻 📯" }, { t: "\"Come in for lunch!\"", e: "👨 🥪" }, { t: "\"Thank you, Dad!\"", e: "👧 👧 😄" }],
+        questions: [{ q: "What did they drink?", c: ["Milk", "Juice", "Tea"], a: 0, k: "detail" }, { q: "Whose truck honked?", c: ["Dad's", "Mom's", "The king's"], a: 0, k: "detail" }] },
+    ],
+  };
+
   /* ---------- Trails: one per grade. Filled in after the levels are built. ---------- */
   C.trails = [
     { name: "Pre-K trail", from: 0, to: 0 }, { name: "Kindergarten trail", from: 1, to: 7 },

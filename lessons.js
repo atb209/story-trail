@@ -1865,6 +1865,21 @@
     S.run = null;
     RR.app.showReader(reader);
   };
+  /* A certificate for finishing a stop on the trail. */
+  L.printCertificate = function (reader, lvl, trail) {
+    const w = window.open("", "_blank");
+    if (!w) return false;
+    const esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+    const what = trail ? "finished the whole " + esc(trail.name.replace(/ trail$/, "")) + " trail" : "finished the stop \u201c" + esc(lvl.name) + "\u201d (" + esc(lvl.sub) + ")";
+    const date = new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Certificate</title><link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Grandstander:wght@800&display=swap" rel="stylesheet"><style>' +
+      '@page{size:letter landscape;margin:0.5in}body{margin:0;font-family:Andika,Verdana,sans-serif;color:#1f2a4d}.c{height:7.3in;border:10px solid #ff7a1a;border-radius:36px;outline:4px solid #1f2a4d;outline-offset:-22px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0.5in;box-sizing:border-box}' +
+      'h1{font-family:Grandstander,Andika,sans-serif;font-size:42pt;margin:0}.n{font-family:Grandstander,Andika,sans-serif;font-size:56pt;margin:0.15in 0;color:#ff7a1a}.w{font-size:22pt;max-width:8in}.s{font-size:48pt;margin:0.2in 0}.d{font-size:14pt;color:#4a567f;margin-top:0.2in}' +
+      '@media screen{body{background:#eef2f8;padding:20px}.c{background:#fff;max-width:10in;margin:0 auto}}</style></head><body><div class="c"><div class="s">⭐ 🦊 ⭐</div><h1>Reading Star</h1><div class="n">' + esc(reader.name) + '</div><div class="w">' + what + ' on Story Trail.</div><div class="d">' + esc(date) + ' · signed, Pip the fox</div></div>' +
+      '<script>setTimeout(function(){window.print()},700)<\/script></body></html>');
+    w.document.close();
+    return true;
+  };
   /* A paper copy: a cover and one page per sheet, big print and the picture, ready to print. */
   L.printBook = function (reader, b) {
     const w = window.open("", "_blank");
@@ -1881,6 +1896,28 @@
     return true;
   };
 
+  /* The next unread built-in book for this stop, using only letters already introduced. */
+  function pickBook(run) {
+    const r = run.reader, lvl = C.levels[r.level];
+    if (!lvl || lvl.kind !== "unit" || !C.books || !C.books[lvl.unit]) return null;
+    const u = C.units[lvl.unit], have = {}, heart = {};
+    if (u.letters) {
+      for (let k = 0; k < lvl.unit; k++) (C.units[k].letters || []).forEach(function (l) { have[l] = 1; });
+      ((r.unit && r.unit.intro) || []).forEach(function (l) { have[l] = 1; });
+      run.acts.forEach(function (a) { if (a.type === "letter" && a.introduce) a.letters.forEach(function (l) { have[l] = 1; }); });
+    }
+    for (let k = 0; k <= lvl.unit; k++) C.units[k].sight.forEach(function (w) { heart[w.toLowerCase()] = 1; });
+    const fits = function (b) {
+      if (!u.letters) return true;
+      return E.plainWords(b.pages.map(function (p) { return p.t; }).join(" ")).every(function (w) { return heart[w] || w.split("").every(function (ch) { return have[ch]; }); });
+    };
+    r.seen.books = r.seen.books || [];
+    const b = C.books[lvl.unit].filter(function (x) { return r.seen.books.indexOf(x.id) < 0 && fits(x); })[0];
+    if (!b) return null;
+    const text = b.pages.map(function (p) { return p.t; }).join(" ");
+    return { id: b.id, title: b.title, emoji: b.emoji, pages: b.pages.map(function (p) { return { t: p.t, e: p.e }; }), questions: b.questions.map(function (q) { return { q: q.q, c: q.c.slice(), a: q.a, k: q.k }; }),
+      focus: [], points: [], bank: "book", names: E.plainWords(text).filter(function (w) { return C.names.indexOf(w) >= 0; }) };
+  }
   function unitStory(a) { return { id: null, title: "", pages: a.sentences.map(function (t) { return { t: t }; }), questions: [], focus: [], names: [], points: [], bank: "unit", count: a.count }; }
   function passageStory(p) {
     return { id: p.id, title: p.title, emoji: p.emoji, scene: p.scene, pages: p.text.map(function (t) { return { t: t }; }), questions: p.questions.map(function (q) { return { q: q.q, c: q.c, a: q.a, k: q.k }; }), focus: p.focus, names: p.names || [], points: p.points || [], bank: "passage" };
@@ -1906,7 +1943,12 @@
     if (r.next && r.next.level === r.level && Array.isArray(r.next.pages) && L.needsFresh(r)) { run.story = r.next; run.usedNext = true; return; }
     /* The reader is waiting on this one, so use the fast writer. */
     const fresh = function () { run.gen = Gen.story(r, { tier: "quick" }).then(function (st) { run.genDone = true; if (st && !run.readStarted) run.story = st; return st; }); };
-    if (lvl.kind === "unit") { run.story = unitStory(a); if (L.needsFresh(r) && Gen.ok()) fresh(); }
+    if (lvl.kind === "unit") {
+      /* A built-in little book whose letters have all been taught, if one is unread. */
+      const bk = pickBook(run);
+      if (bk) { run.story = bk; return; }
+      run.story = unitStory(a); if (L.needsFresh(r) && Gen.ok()) fresh();
+    }
     else if (lvl.kind === "grade") {
       const p = a.passage ? C.passages.filter(function (x) { return x.id === a.passage; })[0] : null;
       if (p) run.story = passageStory(p); else if (Gen.ok()) fresh();
@@ -2360,11 +2402,12 @@
     const story = run.story, paged = lvl.kind === "unit" && lvl.unit < 8;
     RR.app.setScene(sceneFor(r, story));
     if (paged && story.pages.length > 1) await bookCover(run, story);
-    const res = await readAloud(run, { story: story, paged: paged, timed: lvl.kind === "grade" || (lvl.kind === "unit" && lvl.unit >= 10), stops: !!a.stops, model: !!a.model && story.bank === "unit" });
+    const res = await readAloud(run, { story: story, paged: paged, timed: lvl.kind === "grade" || (lvl.kind === "unit" && lvl.unit >= 10), stops: !!a.stops, model: !!a.model && (story.bank === "unit" || story.bank === "book") });
     remember(r, res);
     L.shelve(r, story, res);
     if (story.bank === "passage" && story.id) { r.seen.passages = r.seen.passages.filter(function (x) { return x !== story.id; }).concat([story.id]); }
     if (story.bank === "unit") r.unit.ptrS += story.count || 0;
+    if (story.bank === "book") { r.seen.books = (r.seen.books || []).filter(function (x) { return x !== story.id; }).concat([story.id]); }
     if (run.usedNext) { r.next = null; run.usedNext = false; }
     /* Stopping at periods: two low readings in a row raise the flag; a good one lowers it. */
     if (res.pauses && res.pauses.n >= 4) {
@@ -2891,6 +2934,10 @@
     ]) : null;
     const book = run.lastRead && run.lastRead.story && run.lastRead.story.pages && run.lastRead.story.pages.length > 1 ? (r.books || [])[0] : null;
     const toGrown = book ? el("button", { class: "btn quiet", type: "button", text: "👪 Read my book to a grown-up" }) : null;
+    /* A new stop on the trail earns a certificate to print. */
+    const doneStop = res.newTrail || res.change > 0 ? C.levels[Math.max(0, r.level - 1)] : null;
+    const doneTrail = res.newTrail ? C.trails.filter(function (t) { return r.level - 1 >= t.from && r.level - 1 <= t.to; })[0] : null;
+    const cert = doneStop ? el("button", { class: "btn quiet", type: "button", text: "🖨 Print my certificate", onclick: function () { L.printCertificate(r, doneStop, doneTrail); } }) : null;
     const meter = el("span", { style: "width:" + (before.next && after.next && before.next.at === after.next.at ? before.pct : 0) + "%" });
     const news = [];
     fresh.prizes.forEach(function (p) { news.push(el("div", { class: "newprize" }, [el("span", { class: "sticker big", text: p.icon }), el("b", { text: "New prize: " + p.name + "!" })])); });
@@ -2916,7 +2963,7 @@
         : res.change > 0 ? el("div", { class: "banner", text: "New stop on the trail: " + lvl.name + "!" })
           : res.change < 0 ? el("div", { class: "banner", text: "Next time we will practice a little more at " + lvl.name + "." }) : null,
       nextUp(r) ? el("p", { class: "hint", text: nextUp(r) }) : null,
-      el("div", { class: "row center" }, [toGrown, more, done]),
+      el("div", { class: "row center" }, [cert, toGrown, more, done]),
     ]);
     setTimeout(function () { meter.style.width = (after.next ? after.pct : 100) + "%"; }, 250);
     if (fresh.prizes.length || fresh.badges.length) { Sfx.win(); P.burst(null, 40); Coach.cheer(); }
