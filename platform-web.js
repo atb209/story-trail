@@ -652,7 +652,10 @@
       });
       const self = this;
       return syl.map(function (s2, i) {
-        return self.bit(K.toVoice(s2.ph, true), chunks ? chunks[i] : K.spell(s2.ph), onPart ? function () { onPart(i); } : null, gap);
+        /* A beat that ends in "uh" (the ba and na of banana): after b, p, t, d, k, g or r the voice
+           says it best as a full "uh"; after other sounds (n, s, m, l) as a light one. Measured. */
+        const n = s2.ph.length, light = n >= 2 && s2.ph[n - 1] === "x" && "bptdkgr".indexOf(s2.ph[n - 2]) < 0;
+        return self.bit(K.toVoice(s2.ph, !light), chunks ? chunks[i] : K.spell(s2.ph), onPart ? function () { onPart(i); } : null, gap);
       });
     },
     /* Raw audio for the self-test. */
