@@ -37,7 +37,7 @@
     capsReady: false,
     flags: { ttsOff: false, micOff: false, sampleOff: false, ttsCool: 0, sampleCool: 0 },
     readers: [], deleted: [],
-    settings: { voice: "af_heart", fresh: true, gaps: true, strict: "standard", young: true, sayAs: {}, apiKey: "", checks: {}, setup: false },
+    settings: { voice: "af_heart", mood: 0.2, fresh: true, gaps: true, strict: "standard", young: true, sayAs: {}, apiKey: "", checks: {}, setup: false },
     models: { voice: "idle", ears: "idle", voiceP: 0, earsP: 0, voiceErr: "", earsErr: "", rtf: null, device: "" },
     reader: null, run: null, save: "local",
     onChange: null,
@@ -786,7 +786,9 @@
     /* One piece of speech: from memory, from what has been kept, or made now by the voice model.
        keep: it is being made ahead of time, and is finished and kept even if Pip is interrupted.
        pri: among speech made ahead of time, 1 is wanted soon and 0 is for later. */
-    keyOf: function (piece) { return (piece.short ? "3s|" : "2|") + S.settings.voice + "|" + piece.speed + "|" + (piece.ipa ? "ipa:" + piece.ipa : piece.text); },
+    /* Pip's mood (Grown-ups > Tune Pip): 0 is Heart's own voice; a little more is brighter. */
+    mood: function () { const m = Number(S.settings.mood); return isFinite(m) ? Math.max(0, Math.min(0.7, Math.round(m * 100) / 100)) : 0.2; },
+    keyOf: function (piece) { const m = this.mood(); return (piece.short ? "3s|" : "2|") + S.settings.voice + (m ? "~" + m : "") + "|" + piece.speed + "|" + (piece.ipa ? "ipa:" + piece.ipa : piece.text); },
     make: function (piece, my, keep, pri) {
       if (piece.clip) return Promise.resolve(piece.clip);
       const lead = !!piece.short;
@@ -824,7 +826,7 @@
             if (!t.silent) Kept.put(key, out);
             res(out);
           } };
-          self.worker.postMessage({ type: "say", id: id, seq: my, keep: !!keep, pri: pri ? 1 : 0, now: !!entry.now, ipa: piece.ipa ? (lead ? LEAD_IPA : "") + piece.ipa + (/[.!?]$/.test(piece.ipa) ? "" : ".") : null, text: piece.ipa ? null : (lead ? LEAD_TEXT : "") + piece.text, voice: S.settings.voice, speed: piece.speed, gpu: true });
+          self.worker.postMessage({ type: "say", id: id, seq: my, keep: !!keep, pri: pri ? 1 : 0, now: !!entry.now, ipa: piece.ipa ? (lead ? LEAD_IPA : "") + piece.ipa + (/[.!?]$/.test(piece.ipa) ? "" : ".") : null, text: piece.ipa ? null : (lead ? LEAD_TEXT : "") + piece.text, voice: S.settings.voice, mood: self.mood(), speed: piece.speed, gpu: true });
         });
       });
       if (keep) { inflight[key] = entry; entry.p.then(function () { if (inflight[key] === entry) delete inflight[key]; }); }
@@ -1115,7 +1117,10 @@
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("no microphone");
       const ctx = Sfx.wake();
       if (!ctx) throw new Error("no audio");
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      /* The browser's noise filter can also turn down a child's high voice; a grown-up can switch
+         it off in Grown-ups > Tune Pip > Microphone check. */
+      const filter = S.settings.micFilter !== false;
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: filter, autoGainControl: true } });
       this.src = ctx.createMediaStreamSource(this.stream);
       const ratio = ctx.sampleRate / RATE;
       let acc = 0, accN = 0, pos = 0;
@@ -1154,8 +1159,8 @@
   };
 
   /* Finding the stretches of speech. */
-  const VAD = {
-    noise: -60, on: false, count: 0, quiet: 0, seg: [], pre: [], level: 0,
+  const VAD = (P.VAD = {
+    noise: -60, on: false, count: 0, quiet: 0, seg: [], pre: [], level: 0, segs: 0, heardSegs: 0,
     reset: function () { this.on = false; this.count = 0; this.quiet = 0; this.seg = []; this.pre = []; },
     endFrames: function () {
       const r = S.reader, lvl = r ? C.levels[r.level] : null;
@@ -1171,7 +1176,10 @@
         if (db < this.noise + 6) this.noise = this.noise * 0.96 + db * 0.04;
         this.noise = Math.max(-80, Math.min(-35, this.noise));
       }
-      const loud = db > Math.max(this.noise + 11, -55);
+      /* Young children often read quietly, from further away, in a higher voice: listen for them a
+         little more keenly (the listening model still decides whether it was speech). */
+      const r = S.reader, kid = !r || (r.age || 9) <= 8;
+      const loud = db > Math.max(this.noise + (kid ? 8 : 11), kid ? -62 : -55);
       if (!this.on) {
         this.pre.push(f); if (this.pre.length > 12) this.pre.shift();
         this.count = loud ? this.count + 1 : 0;
@@ -1188,12 +1196,13 @@
       const voiced = this.voiced || 0;
       this.on = false; this.seg = []; this.quiet = 0; this.count = 0; this.pre = []; this.voiced = 0;
       if (voiced < 6 || frames.length < 10) { if (final) Ears.push(null, true); return; }      /* a click or a bump, not speech */
+      this.segs++;
       const audio = new Float32Array(frames.length * FR);
       frames.forEach(function (fr, i) { audio.set(fr, i * FR); });
       Ears.push(audio, final, this.t0);
     },
     flush: function (final) { if (this.on) this.close(final); else if (final) Ears.push(null, true); },
-  };
+  });
 
   /* The listening model and the judging. */
   const Ears = (P.Ears = {
@@ -1223,6 +1232,13 @@
       this.init();
       const id = ++this.id, self = this;
       return new Promise(function (res) { self.waiters[id] = res; self.worker.postMessage({ type: "run", id: id, audio: audio }); });
+    },
+    /* The same speech, a little lower and slower: stretched by k (1.16 is about two and a half
+       semitones lower). */
+    lower: function (a, k) {
+      const n = Math.floor(a.length * k), out = new Float32Array(n);
+      for (let i = 0; i < n; i++) { const x = i / k, j = Math.floor(x), f = x - j; out[i] = (a[j] || 0) * (1 - f) + (a[j + 1] || a[j] || 0) * f; }
+      return out;
     },
     push: function (audio, final, t0) {
       this.queue.push({ audio: audio, final: final, mode: Mic.mode, t0: t0 || performance.now() });
@@ -1262,13 +1278,26 @@
       } else if (Mic.carry && job.final) { audio = Mic.carry; job.t0 = Mic.carryT0; Mic.carry = null; }
       if (!audio) return;
       /* When, on the page's clock, a frame of this audio was said: used to measure stops at periods. */
-      const timeOf = function (f) { const ms = f * 20; return carryMs && ms < carryMs ? carryT0 + ms : job.t0 + ms - (carryMs ? carryMs + 150 : 0); };
+      let warp = 1;
+      const orig = audio;
+      const timeOf = function (f) { const ms = f * 20 / warp; return carryMs && ms < carryMs ? carryT0 + ms : job.t0 + ms - (carryMs ? carryMs + 150 : 0); };
       const m = await this.run(audio);
       if (!m || m.error || !m.logits) return;
-      const Sx = K.prepare(m.logits, m.T, m.V, MAP), heard = K.greedy(Sx);
+      let Sx = K.prepare(m.logits, m.T, m.V, MAP), heard = K.greedy(Sx);
       if (S.models.rtf == null || m.seconds > 0.6) S.models.rtf = m.ms / 1000 / Math.max(0.3, m.seconds);
-      if (!heard.length) return;
       const opt = this.opt();
+      /* The listening model learned from grown-ups' voices. A young child's voice is higher all
+         through (a shorter throat), so when it hears too little, it listens again with the voice
+         lowered a little (the audio played slower), as if a grown-up had said it. */
+      if (opt.young && audio.length > 4800 && heard.length < 2) {
+        const low = Ears.lower(audio, 1.16), m2 = await this.run(low);
+        if (m2 && m2.logits) {
+          const Sx2 = K.prepare(m2.logits, m2.T, m2.V, MAP), heard2 = K.greedy(Sx2);
+          if (heard2.length > heard.length) { Sx = Sx2; heard = heard2; warp = 1.16; Mic.lowered = (Mic.lowered || 0) + 1; }
+        }
+      }
+      if (!heard.length) return;
+      VAD.heardSegs++;
       Mic.heardAt = Date.now();
       if (job.mode === "word") {
         const w = Mic.words[0];
@@ -1279,7 +1308,18 @@
           return K.judge(Sx, t0, t1, w.prons, hs, Object.assign({ alone: true }, opt));
         };
         if (!Mic.sounding) {
-          const j = judgeSpan(heard);
+          let j = judgeSpan(heard);
+          /* A young child's word that was not matched gets a second listen with the voice lowered. */
+          if (!j.ok && opt.young && warp === 1 && audio.length > 4800) {
+            const m2 = await this.run(Ears.lower(audio, 1.16));
+            if (m2 && m2.logits) {
+              const Sx2 = K.prepare(m2.logits, m2.T, m2.V, MAP), h2 = K.greedy(Sx2);
+              if (h2.length) {
+                const j2 = K.judge(Sx2, Math.max(0, h2[0].f0 - 3), Math.min(Sx2.T - 1, h2[h2.length - 1].f1 + 3), w.prons, h2, Object.assign({ alone: true }, opt));
+                if (j2.ok) { j = j2; Mic.lowered = (Mic.lowered || 0) + 1; }
+              }
+            }
+          }
           Mic.put(j.ok ? w.text : heardToken(j, w), { word: K.clean(w.text), ok: j.ok, heard: K.spell(j.heard), diffs: j.diffs, gap: j.gap, why: j.why });
           return;
         }
@@ -1324,8 +1364,8 @@
         const it = L.items[n], k = lo + it.w, w = Mic.words[k];
         if (!it.complete && !job.final) {
           /* The speech stopped in the middle of this word: hold on to its sound and finish it with the next stretch. */
-          const from = Math.max(0, (it.heard[0].f0 - 3) * FR);
-          Mic.carry = audio.slice(from); Mic.carryT0 = timeOf(Math.max(0, it.heard[0].f0 - 3)); Mic.carryAt = Date.now();
+          const from = Math.max(0, Math.floor((it.heard[0].f0 - 3) * FR / warp));
+          Mic.carry = orig.slice(from); Mic.carryT0 = timeOf(Math.max(0, it.heard[0].f0 - 3)); Mic.carryAt = Date.now();
           Mic.emit("sound");
           break;
         }

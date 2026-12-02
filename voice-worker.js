@@ -7,6 +7,41 @@ let tts = null, loading = null, cancelBelow = 0;
 const queue = [];
 let busy = false, urgentAt = 0;
 function post(m, transfer) { self.postMessage(m, transfer || []); }
+
+/* Pip's mood: Heart's voice blended a little with Bella's, a brighter, more upbeat voice from the
+   same model. The model takes a "style" for each voice (256 numbers for each length of speech);
+   mixing the two styles gives a voice between them. mood 0 is Heart alone. */
+const BRIGHT = "af_bella";
+let bright = null, brightLoading = null, mood = 0;
+function brightStyle() {
+  if (bright) return Promise.resolve(bright);
+  if (brightLoading) return brightLoading;
+  const url = "https://huggingface.co/" + MODEL + "/resolve/main/voices/" + BRIGHT + ".bin";
+  brightLoading = (async function () {
+    let cache = null, buf = null;
+    try { cache = await caches.open("kokoro-voices"); const hit = await cache.match(url); if (hit) buf = await hit.arrayBuffer(); } catch (e) { /* no cache */ }
+    if (!buf) { const r = await fetch(url); buf = await r.arrayBuffer(); if (cache) { try { await cache.put(url, new Response(buf.slice(0))); } catch (e) { /* full */ } } }
+    bright = new Float32Array(buf);
+    return bright;
+  })().catch(function () { brightLoading = null; return null; });
+  return brightLoading;
+}
+/* Called by the model for every piece: mix in the bright voice's style for the same length. */
+function wrapModel() {
+  if (!tts || tts.__moody) return;
+  const model = tts.model;
+  tts.model = function (inputs) {
+    try {
+      if (mood > 0 && bright && inputs && inputs.style && inputs.input_ids) {
+        const len = inputs.input_ids.dims[inputs.input_ids.dims.length - 1];
+        const row = 256 * Math.min(Math.max(len - 2, 0), 509), st = inputs.style.data;
+        if (bright.length >= row + 256) for (let i = 0; i < 256; i++) st[i] = st[i] * (1 - mood) + bright[row + i] * mood;
+      }
+    } catch (e) { /* plain Heart */ }
+    return model(inputs);
+  };
+  tts.__moody = true;
+}
 async function load(useGpu) {
   if (loading) return loading;
   loading = (async function () {
@@ -22,6 +57,7 @@ async function load(useGpu) {
       device = "wasm"; dtype = "q8";
       tts = await KokoroTTS.from_pretrained(MODEL, { dtype: dtype, device: device });
     }
+    wrapModel();
     const w0 = performance.now();
     await tts.generate("Hi.", { voice: "af_heart", speed: 1 });
     post({ type: "ready", ms: Math.round(performance.now() - t0), warm: Math.round(performance.now() - w0), device: device });
@@ -47,6 +83,8 @@ async function pump() {
     const t0 = performance.now();
     try {
       await load(job.gpu);
+      mood = Math.max(0, Math.min(0.7, Number(job.mood) || 0));
+      if (mood > 0 && !(await brightStyle())) mood = 0;
       let audio;
       if (job.ipa) {
         const ids = tts.tokenizer(job.ipa, { truncation: true }).input_ids;

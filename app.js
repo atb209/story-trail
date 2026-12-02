@@ -90,6 +90,7 @@
 
   /* ---------- Home ---------- */
   app.showHome = function () {
+    stopMicCheck();
     screen = "home"; S.reader = null; gateAt = 0;
     document.body.dataset.age = "older";
     app.setScene("meadow");
@@ -250,6 +251,7 @@
   const alertLine = el("p", { class: "muted small" });
 
   app.showReader = function (r) {
+    stopMicCheck();
     screen = "reader"; S.reader = r;
     document.body.dataset.age = (r.age || 7) <= 7 ? "young" : "older";
     app.setScene(C.scenes[r.sessionCount % C.scenes.length]);
@@ -911,6 +913,92 @@
       } })]),
     ]);
   }
+  /* Pip's mood: Heart's voice with a little of a brighter voice mixed in. */
+  function moodCard() {
+    const cur = function () { return Voice.mood(); };
+    const note = el("p", { class: "pacenote", role: "status", "aria-live": "polite" });
+    const val = el("span", { class: "paceval" });
+    const show = function (v) { val.textContent = v <= 0 ? "Heart's own voice" : v < 0.2 ? "a touch brighter" : v < 0.4 ? "brighter" : "very bright"; };
+    const input = el("input", { type: "range", min: "0", max: "0.6", step: "0.05", value: String(cur()), id: "pace-mood", "aria-label": "Pip's mood" });
+    show(cur());
+    input.addEventListener("input", function () { const v = parseFloat(input.value); show(v); S.settings.mood = v; P.saveSettings(); });
+    const hear = function () {
+      if (!Voice.can()) { note.textContent = "Pip's voice is not set up on this computer yet."; return; }
+      note.textContent = Voice.ready() ? "Playing…" : "Getting Pip ready…";
+      Voice.say(["Great job! You read that whole page all by yourself.", "Let's see what happens next!"], { quiet: true }).then(function () { note.textContent = ""; });
+    };
+    return el("section", { class: "card pace" }, [
+      el("h2", { text: "Pip's mood" }),
+      el("p", { text: "Pip's voice is Heart, the warm voice. Slide right to mix in a little of a brighter, more upbeat voice, so Pip sounds happier. It stays Pip; only the tone changes." }),
+      el("div", { class: "paceslider" }, [el("label", { for: "pace-mood" }, [el("strong", { text: "Mood:" }), " ", val]), input, el("div", { class: "paceends" }, [el("span", { text: "calm" }), el("span", { text: "cheerful" })])]),
+      el("div", { class: "row" }, [el("button", { class: "btn quiet small", type: "button", text: "▶ Hear Pip", onclick: hear }), el("button", { class: "ghost small", type: "button", text: "■ Stop", onclick: function () { Voice.stop(); note.textContent = ""; } })]),
+      note,
+      el("p", { class: "muted small", text: "After a change, Pip makes each line in the new tone the first time it is said, so there can be short waits for a while." }),
+    ]);
+  }
+  /* Microphone check: see whether Pip hears a reader's voice, and what Pip makes of it. */
+  let micCheck = null;
+  function stopMicCheck() { if (micCheck) { const m = micCheck; micCheck = null; m.stop(); } }
+  function micCard() {
+    stopMicCheck();
+    const word = "cat";
+    let who = S.readers[0] || null;
+    const bar = el("span", { style: "width:0%" }), mark = el("i", { class: "micmark" });
+    const meter = el("div", { class: "meter micmeter", "aria-hidden": "true" }, [bar, mark]);
+    const state = el("p", { class: "pacenote", role: "status", "aria-live": "polite", text: "" });
+    const heardList = el("ul", { class: "michear" });
+    const go = el("button", { class: "btn small", type: "button", text: "🎤 Start the check" });
+    const stop = el("button", { class: "ghost small", type: "button", text: "■ Stop", hidden: true });
+    const filter = el("input", { type: "checkbox", id: "mic-filter" });
+    filter.checked = S.settings.micFilter !== false;
+    filter.addEventListener("change", function () { S.settings.micFilter = filter.checked; P.saveSettings(); if (micCheck) { stopMicCheck(); state.textContent = "Changed. Start the check again."; } });
+    const pick = el("div", { class: "row pacebands" }, S.readers.map(function (r) {
+      return el("button", { class: "tab" + (r === who ? " on" : ""), type: "button", text: r.name, onclick: function () { who = r; Array.prototype.forEach.call(pick.children, function (b) { b.classList.toggle("on", b.textContent === r.name); }); } });
+    }));
+    function begin() {
+      stopMicCheck();
+      const was = S.reader;
+      S.reader = who;
+      heardList.textContent = "";
+      Mic.expect([word], "word");
+      let timer = null, off = null, segs0 = P.VAD.segs, heard0 = P.VAD.heardSegs;
+      micCheck = { stop: function () { clearInterval(timer); if (off) off(); Mic.stop(); S.reader = was; go.hidden = false; stop.hidden = true; } };
+      go.hidden = true; stop.hidden = false;
+      state.textContent = "Starting the microphone…";
+      Mic.start().then(function (ok) {
+        if (!ok) { state.textContent = Mic.lastError === "not_granted" ? "The browser is not allowing the microphone. Allow it in the address bar, then try again." : "The microphone did not start."; stopMicCheck(); return; }
+        off = Mic.on(function (kind) {
+          if (kind !== "text") return;
+          const e = Mic.log[Mic.log.length - 1];
+          if (!e || !e.info) return;
+          const li = el("li", { text: (e.info.ok ? "✓ Heard \"" + word + "\"" : "✗ Heard something else") + (e.info.heard ? " (sounds: " + e.info.heard + ")" : "") });
+          heardList.insertBefore(li, heardList.firstChild);
+          while (heardList.children.length > 6) heardList.removeChild(heardList.lastChild);
+          Mic.expect([word], "word");
+        });
+        timer = setInterval(function () {
+          const V = P.VAD, pct = function (db) { return Math.max(0, Math.min(100, (db + 80) / 60 * 100)); };
+          const kid = !who || (who.age || 9) <= 8, need = Math.max(V.noise + (kid ? 8 : 11), kid ? -62 : -55);
+          bar.style.width = pct(V.level) + "%"; mark.style.left = pct(need) + "%";
+          const missed = (V.segs - segs0) - (V.heardSegs - heard0);
+          state.textContent = V.on ? "🟢 Hearing a voice…" : (V.segs > segs0 && missed > 0 && V.heardSegs === heard0 ? "Pip heard a voice but could not make out the sounds yet. Try once more, a little closer." : "Listening. Have " + (who ? who.name : "your child") + " say \"" + word + "\".");
+        }, 100);
+      });
+    }
+    go.addEventListener("click", begin);
+    stop.addEventListener("click", function () { stopMicCheck(); state.textContent = ""; });
+    return el("section", { class: "card pace" }, [
+      el("h2", { text: "Microphone check" }),
+      el("p", { text: "If Pip does not seem to hear your child, test it here. Pick who is talking, press Start, and have them say the word \"" + word + "\" a few times in their normal reading voice." }),
+      S.readers.length ? pick : null,
+      el("div", { class: "pic big", text: word }),
+      meter,
+      el("p", { class: "muted small", text: "The bar is how loud the microphone hears the room. The line is how loud a voice must be for Pip to listen. When your child talks, the bar should go past the line." }),
+      el("div", { class: "row" }, [go, stop]),
+      state, heardList,
+      el("label", { class: "check", for: "mic-filter" }, [filter, " Filter out background noise (try turning this off if Pip misses your child's voice)"]),
+    ]);
+  }
   function soundsCard() {
     const Snd = P.Sounds, list = Snd.LIST;
     const count = el("b", { text: Snd.count() + " of " + list.length });
@@ -1000,14 +1088,15 @@
     app.setScene("meadow");
     P.Coach.hide(); P.Coach.again(false);
     setBar([el("button", { class: "btn quiet", type: "button", text: "Done", onclick: app.showHome })]);
-    const tabs = [["readers", "Readers"], ["progress", "Progress"], ["pace", "Pip's pace"], ["sounds", "Letter sounds"], ["settings", "Settings"], ["about", "About"]];
+    stopMicCheck();
+    const tabs = [["readers", "Readers"], ["progress", "Progress"], ["pace", "Tune Pip"], ["sounds", "Letter sounds"], ["settings", "Settings"], ["about", "About"]];
     const bar = el("div", { class: "tabs", role: "tablist" }, tabs.map(function (t) {
       return el("button", { class: "tab" + (t[0] === tab ? " on" : ""), type: "button", role: "tab", "aria-selected": t[0] === tab ? "true" : "false", text: t[1], onclick: function () { app.showGrown(t[0]); } });
     }));
     let body;
     if (tab === "settings") body = [checksCard()];
     else if (tab === "sounds") body = [soundsCard()];
-    else if (tab === "pace") body = [paceCard()];
+    else if (tab === "pace") body = [paceCard(), moodCard(), micCard()];
     else if (tab === "progress") body = progressCards();
     else if (tab === "about") body = [aboutCard()];
     else body = (S.readers.length ? S.readers.map(readerCard) : [el("section", { class: "card" }, [el("p", { text: "No readers yet." })])])

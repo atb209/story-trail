@@ -157,6 +157,18 @@
           if (o.guide != null && !over) buttons[o.answer].classList.add("glow");
         });
         if (Voice.prime && o.onRight && !o.assess) { try { const yes = o.onRight(); if (yes) Voice.prime(yes); } catch (e) { /* only a head start */ } }
+        /* What Pip says after a wrong pick is made ready too, so there is no wait when a child gets
+           one wrong (dry: work out the words only, change nothing on the screen). */
+        if (Voice.prime && !o.assess && o.guide == null) {
+          try {
+            const seen = {};
+            o.choices.forEach(function (c, i) {
+              if (i === o.answer) return;
+              const w = o.onWrong ? o.onWrong(i, true) : "Not yet. Try again.", k = JSON.stringify(w);
+              if (w && !seen[k]) { seen[k] = 1; Voice.prime(w); }
+            });
+          } catch (e) { /* only a head start */ }
+        }
         /* Only if the voice never finishes (it always should): a long, length-based safety net. */
         setTimeout(wake, Math.min(90000, 8000 + chars * 160 + lines.length * 1200));
       } else { if (o.guide != null) buttons[o.answer].classList.add("glow"); ready(); }
@@ -409,7 +421,7 @@
       o.say = little ? lead.concat([{ text: "Listen, and count the claps." }], clapOut(), [{ text: "How many claps?", gap: 800 }])
         : lead.concat(["Clap the beats in " + it.ask + ".", { text: cap(it.ask) + ".", gap: 800 }, { text: "How many claps?", gap: 800 }]);
       model.hidden = !little;
-      o.onWrong = function () { Array.prototype.forEach.call(model.children, function (p) { p.classList.remove("lit"); }); return [{ text: "Not yet. Listen, and count the claps." }].concat(clapOut(), [{ text: "How many claps?", gap: 700 }]); };
+      o.onWrong = function (i, dry) { if (!dry) Array.prototype.forEach.call(model.children, function (p) { p.classList.remove("lit"); }); return [{ text: "Not yet. Listen, and count the claps." }].concat(clapOut(), [{ text: "How many claps?", gap: 700 }]); };
       o.onRight = function () { return "Yes! " + cap(it.ask) + " has " + (it.count === 1 ? "one beat." : it.count + " beats."); };
     }
     return o;
@@ -2928,6 +2940,7 @@
     run.finished = true;   /* everything is saved from here on: Home just goes home */
     P.saveReader(r);
     L.writeAhead(r);
+    warmBonus(r);
     const lvl = C.levels[r.level];
     /* 1. Pick a sticker (only when the session counts). */
     if (res.sticker && res.choices && res.choices.length > 1) {
@@ -3040,10 +3053,22 @@
       warmRun(run);
     } catch (e) { /* only a head start */ }
   };
-  function plannedFor(reader, mic) {
+  /* On the screen at the end of a session: the next ("Keep going") session is planned and its
+     first words made while the child looks at their stickers, so Pip starts at once. */
+  function warmBonus(reader) {
+    if (!Voice.prime || !reader) return;
+    try {
+      const mic = Mic.ok(), plan = E.plan(reader, { mic: mic, bonus: true });
+      PLANS.set(reader, { plan: plan, at: Date.now(), mic: mic, n: reader.sessionCount, level: reader.level, bonus: true });
+      const run = { reader: reader, acts: plan.acts, focus: plan.focus, i: 0, ruleDone: {}, bonus: true };
+      ahead(introLines(run).join(" "));
+      openAhead(run, 0);
+    } catch (e) { /* only a head start */ }
+  }
+  function plannedFor(reader, mic, bonus) {
     const z = PLANS.get(reader);
     PLANS.delete(reader);
-    return z && Date.now() - z.at < 20 * 60000 && z.mic === mic && z.n === reader.sessionCount && z.level === reader.level ? z.plan : null;
+    return z && Date.now() - z.at < 20 * 60000 && z.mic === mic && !!z.bonus === !!bonus && z.n === reader.sessionCount && z.level === reader.level ? z.plan : null;
   }
   L.start = async function (reader, opts) {
     opts = opts || {};
@@ -3055,7 +3080,7 @@
       run.i = z.i; run.res = z.res; run.spent = z.spent; run.lastRead = z.lastRead || null; run.resumed = true; run.focus = z.focus || null;
       if (run.lastRead) { run.story = run.lastRead.story; run.readStarted = true; }
     } else {
-      const plan = (!opts.bonus && plannedFor(reader, Mic.ok())) || E.plan(reader, { mic: Mic.ok(), bonus: !!opts.bonus });
+      const plan = plannedFor(reader, Mic.ok(), !!opts.bonus) || E.plan(reader, { mic: Mic.ok(), bonus: !!opts.bonus });
       run = makeRun(reader, plan.acts, opts.bonus ? Math.max(3, Math.round(plan.minutes / 2)) : plan.minutes, opts.bonus);
       run.focus = plan.focus;
       reader.resume = null;
