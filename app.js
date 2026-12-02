@@ -53,7 +53,7 @@
     row.appendChild(modelChip(m.voice, m.voiceP, "Pip's voice ready", "Loading Pip's voice", "Pip's voice did not load"));
     row.appendChild(modelChip(m.ears, m.earsP, "Listening ready", "Loading the listening", "Listening did not load"));
     const fresh = Gen.ok();
-    row.appendChild(el("span", { class: "chip " + (fresh ? "on" : "off"), text: fresh ? "New stories on" : "Built-in stories" }));
+    row.appendChild(el("span", { class: "chip" + (fresh ? " on" : ""), text: fresh ? "New stories on" : "Built-in stories" }));
     row.appendChild(el("span", { class: "chip " + (S.save === "unsaved" ? "off" : "on"), text: S.save === "unsaved" ? "Progress is not being saved" : "Progress saved on this device" }));
     return row;
   }
@@ -95,8 +95,8 @@
     screen = "home"; S.reader = null; gateAt = 0;
     document.body.dataset.age = "older";
     app.setScene("meadow");
-    P.Coach.hide();
-    setBar([el("button", { class: "btn quiet", type: "button", text: "Grown-ups", onclick: app.showGrown })]);
+    P.Coach.hide(); P.Coach.again(false);
+    setBar([el("button", { class: "btn quiet", type: "button", text: "Grown-ups", onclick: function () { app.showGrown(); } })]);
     const wrap = el("div", { class: "wrap" });
     if (!S.settings.setup) wrap.appendChild(setupCard());
     if (!S.readers.length) {
@@ -112,11 +112,14 @@
       wrap.appendChild(el("h1", { text: "Who is reading today?" }));
       const grid = el("div", { class: "readers" });
       S.readers.forEach(function (r) {
-        const lvl = C.levels[r.level], due = Object.keys(r.words || {}).length;
+        const lvl = C.levels[r.level], rw = E.rewards(r), last = (r.stickers || []).slice(-4);
         grid.appendChild(el("button", { class: "reader", type: "button", onclick: function () { app.showReader(r); } }, [
           el("span", { class: "face", text: r.avatar }), el("span", { class: "name", text: r.name }),
-          el("span", { text: E.trailOf(r.level).name + ": " + lvl.name }),
-          el("span", { class: "muted small", text: r.sessions.length ? "Last read " + day(r.sessions[0].d) + (due ? ", " + due + " tricky word" + (due > 1 ? "s" : "") : "") : "Ready for a first session" }),
+          el("span", { class: "mini" }, [el("span", { text: "⭐ " + rw.stars }), rw.streak >= 2 ? el("span", { text: "🔥 " + rw.streak }) : null, rw.prizes.length ? el("span", { class: "st", title: rw.prizes[rw.prizes.length - 1].name, text: rw.prizes[rw.prizes.length - 1].icon }) : null]),
+          last.length ? el("span", { class: "mini st", "aria-label": rw.stickers + " stickers", text: last.join(" ") }) : null,
+          rw.next ? el("div", { class: "meter", title: (rw.next.at - rw.stars) + " more stars for " + rw.next.name }, [el("span", { style: "width:" + Math.max(4, rw.pct) + "%" })]) : null,
+          el("span", { class: "small", text: E.trailOf(r.level).name + ": " + lvl.name }),
+          rw.today ? el("span", { class: "small todaydone", text: "✅ Read today" }) : el("span", { class: "muted small", text: r.sessions.length ? "Last read " + day(r.sessions[0].d) : "Ready for a first session" }),
         ]));
       });
       grid.appendChild(el("button", { class: "reader add", type: "button", text: "+ Add a reader", onclick: function () { app.showReaderForm(null); } }));
@@ -135,6 +138,40 @@
     return n;
   }
   const SCENERY = ["🌲", "🌼", "⛺", "🌳", "🦋", "🌲", "🍄", "🏕️", "🌻", "🌳", "⛰️", "🌲", "🚩"];
+  /* Everything earned, where the reader sees it every day: stars toward the next prize, the week,
+     the sticker albums and the badges. */
+  function rewardsCard(r) {
+    const rw = E.rewards(r);
+    const prize = rw.next ? el("div", { class: "prizebar" }, [
+      el("b", { text: "⭐ " + rw.stars }),
+      el("div", { class: "meter big" }, [el("span", { style: "width:" + Math.max(3, rw.pct) + "%" })]),
+      el("span", { class: "prizeicon", title: rw.next.name, text: rw.next.icon }),
+      el("span", { class: "muted", text: (rw.next.at - rw.stars) + " more for " + rw.next.name }),
+    ]) : el("p", { text: "⭐ " + rw.stars + ". Every prize won!" });
+    const won = rw.prizes.length ? el("div", { class: "row" }, [el("span", { class: "muted small", text: "Prizes:" })].concat(rw.prizes.map(function (p) { return el("span", { class: "prizeicon won", title: p.name + " (" + p.at + " stars)", text: p.icon }); }))) : null;
+    const week = el("div", { class: "week", "aria-label": "This week" }, rw.week.map(function (d) { return el("span", { class: "dayd" + (d.done ? " done" : "") + (d.today ? " today" : ""), text: d.done ? "✓" : d.label }); })
+      .concat([el("span", { class: "muted", text: rw.streak >= 2 ? "🔥 " + rw.streak + " days in a row" : rw.today ? "Read today" : "Read today to start a streak" })]));
+    /* Albums with stickers first, then the next ones to start. */
+    const started = rw.albums.filter(function (a) { return a.got.length; }), rest = rw.albums.filter(function (a) { return !a.got.length; });
+    const albumNode = function (a) {
+      return el("div", { class: "album" + (a.full ? " full" : "") }, [
+        el("div", { class: "name" }, [el("span", { text: a.name }), el("span", { class: "muted small", text: a.got.length + " of " + a.items.length })]),
+        el("div", { class: "slots" }, a.items.map(function (x) { return el("span", { class: "slot" + (a.got.indexOf(x) >= 0 ? "" : " empty"), text: x }); })),
+      ]);
+    };
+    const albums = el("div", { class: "albums" }, started.concat(rest.slice(0, Math.max(1, 2 - started.length))).map(albumNode));
+    const more = rest.length > Math.max(1, 2 - started.length) ? el("button", { class: "ghost", type: "button", text: "Show all " + rw.albums.length + " albums", onclick: function () { albums.textContent = ""; rw.albums.forEach(function (a) { albums.appendChild(albumNode(a)); }); more.remove(); } }) : null;
+    const have = rw.badges.filter(function (b) { return b.have; }), next = rw.badges.filter(function (b) { return !b.have; }).slice(0, 3);
+    return el("section", { class: "card rewards" }, [
+      el("h3", { text: "Stars and prizes" }), prize, won, week,
+      el("h3", { text: "Sticker book" }), albums, more,
+      rw.extras.length ? el("div", { class: "row" }, [el("span", { class: "muted small", text: "Earlier stickers:" }), el("span", { text: rw.extras.join(" ") })]) : null,
+      el("p", { class: "muted small", text: "Finish the reading to pick a new sticker." }),
+      el("h3", { text: "Badges" }),
+      el("div", { class: "status" }, have.map(function (b) { return el("span", { class: "chip badge on", text: b.icon + " " + b.name }); })
+        .concat(next.map(function (b) { return el("span", { class: "chip badge off", title: "Not yet", text: b.icon + " " + b.name }); }))),
+    ]);
+  }
   function stickerRow(r) {
     const got = (r.stickers || []).slice(-14), row = el("div", { class: "stickers", role: "img", "aria-label": got.length + " stickers collected" });
     got.forEach(function (st) { row.appendChild(el("span", { class: "sticker", text: st })); });
@@ -190,7 +227,7 @@
     screen = "reader"; S.reader = r;
     document.body.dataset.age = (r.age || 7) <= 7 ? "young" : "older";
     app.setScene(C.scenes[r.sessionCount % C.scenes.length]);
-    P.Coach.hide();
+    P.Coach.hide(); P.Coach.again(false);
     setBar([el("button", { class: "btn quiet", type: "button", text: "Switch reader", onclick: app.showHome })]);
     const lvl = C.levels[r.level], mins = E.minutes(r), tricky = Object.keys(r.words).length, t = E.trailOf(r.level);
     const actions = el("div", { class: "row" });
@@ -222,19 +259,16 @@
     mount(el("div", { class: "wrap" }, [
       el("div", { class: "row" }, [el("span", { style: "font-size:3.4rem;line-height:1", text: r.avatar }), el("h1", { text: r.name + "'s trail" }), el("span", { class: "stars", text: "⭐ " + r.stars }),
         streak >= 2 ? el("span", { class: "chip streak", text: "🔥 " + streak + " days in a row" }) : null]),
-      trail(r),
       el("section", { class: "card", style: "display:grid;gap:14px" }, [
         el("div", {}, [el("p", { class: "muted", text: t.name }), el("h2", { text: lvl.name }), el("p", { text: lvl.sub })]),
         memory.length ? el("p", { text: memory.join(" ") }) : null,
         actions,
       ]),
-      r.placed && !needsEval ? L.planCard(r) : null,
+      rewardsCard(r),
+      trail(r),
       free,
+      r.placed && !needsEval ? L.planCard(r) : null,
       r.placed && !needsEval ? proficiencyCard(r) : null,
-      el("section", { class: "card", style: "display:grid;gap:10px" }, [
-        el("h3", { text: "Sticker book" }), stickerRow(r),
-        el("p", { class: "muted small", text: "One new sticker for every session where you read the whole story." }),
-      ]),
     ]));
     /* Make Pip's first words now, so the session starts talking the moment Start is pressed. */
     if (L.warm) L.warm(r);
@@ -318,16 +352,27 @@
   /* ---------- Grown-ups ---------- */
   /* A question a young child cannot answer. A pass lasts a minute and a half, so a grown-up is not
      asked twice in a row, but a child cannot ride on it later. */
+  /* The grown-up check. With a PIN set (Settings), it asks for the PIN. Without one, it asks a
+     two-step sum that a young reader will not get by guessing. */
   app.gate = function (then) {
     if (Date.now() - gateAt < 90000) { gateAt = Date.now(); return then(); }
-    const a = 6 + Math.floor(Math.random() * 4), b = 6 + Math.floor(Math.random() * 4);
-    const input = el("input", { type: "number", id: "gate-answer", inputmode: "numeric", autocomplete: "off" });
+    const pin = S.settings.pin || "";
+    const a = 12 + Math.floor(Math.random() * 8), b = 3 + Math.floor(Math.random() * 7), c = 11 + Math.floor(Math.random() * 19);
+    const input = el("input", { type: pin ? "password" : "number", id: "gate-answer", inputmode: "numeric", autocomplete: "off", maxlength: pin ? "8" : null });
     const err = el("p", { style: "color:var(--bad)", role: "alert" });
-    function go() { if (parseInt(input.value, 10) === a * b) { gateAt = Date.now(); app.closeModal(); then(); } else { err.textContent = "That is not it. Try again."; input.value = ""; input.focus(); } }
+    let usePin = !!pin;
+    const label = el("label", { for: "gate-answer" });
+    const ask = function () { label.textContent = usePin ? "Enter the grown-up PIN" : "What is " + a + " × " + b + " + " + c + "?"; input.type = usePin ? "password" : "number"; input.value = ""; };
+    ask();
+    function go() {
+      const ok = usePin ? input.value === pin : parseInt(input.value, 10) === a * b + c;
+      if (ok) { gateAt = Date.now(); app.closeModal(); then(); } else { err.textContent = "That is not it. Try again."; input.value = ""; input.focus(); }
+    }
     input.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); });
     app.modal([
-      el("h2", { text: "Grown-ups only" }), el("label", { for: "gate-answer", text: "What is " + a + " × " + b + "?" }), input, err,
-      el("div", { class: "row" }, [el("button", { class: "btn", type: "button", text: "Open", onclick: go }), el("button", { class: "ghost", type: "button", text: "Cancel", onclick: app.closeModal })]),
+      el("h2", { text: "Grown-ups only" }), label, input, err,
+      el("div", { class: "row" }, [el("button", { class: "btn", type: "button", text: "Open", onclick: go }), el("button", { class: "ghost", type: "button", text: "Cancel", onclick: app.closeModal }),
+        pin ? el("button", { class: "ghost", type: "button", text: "Forgot the PIN?", onclick: function () { usePin = false; err.textContent = "Answer this instead."; ask(); input.focus(); } }) : null]),
     ]);
     input.focus();
   };
@@ -496,6 +541,18 @@
     const keyDrop = el("button", { class: "btn quiet small", type: "button", text: "Remove key" });
     keyDrop.addEventListener("click", function () { S.settings.apiKey = ""; S.settings.freshOk = false; P.saveSettings(); keyIn.placeholder = "sk-ant-…"; keyNote.textContent = "Removed. Built-in stories are used."; refresh(); });
 
+    /* Grown-up PIN */
+    const pinIn = el("input", { type: "password", id: "g-pin", inputmode: "numeric", autocomplete: "new-password", placeholder: S.settings.pin ? "PIN is set" : "4 to 8 digits", maxlength: "8" });
+    const pinNote = el("span", { class: "muted small", text: S.settings.pin ? "The grown-up check asks for this PIN." : "Without a PIN, the grown-up check asks a sum." });
+    const pinSave = el("button", { class: "btn quiet small", type: "button", text: "Save PIN" });
+    pinSave.addEventListener("click", function () {
+      const v = pinIn.value.trim();
+      if (!/^\d{4,8}$/.test(v)) { pinNote.textContent = "Use 4 to 8 digits."; return; }
+      S.settings.pin = v; P.saveSettings(); pinIn.value = ""; pinIn.placeholder = "PIN is set"; pinNote.textContent = "Saved. The grown-up check now asks for this PIN.";
+    });
+    const pinDrop = el("button", { class: "btn quiet small", type: "button", text: "Remove PIN" });
+    pinDrop.addEventListener("click", function () { S.settings.pin = ""; P.saveSettings(); pinIn.placeholder = "4 to 8 digits"; pinNote.textContent = "Removed. The grown-up check asks a sum."; });
+
     /* 7. Backup */
     const backBtn = el("button", { class: "btn quiet small", type: "button", text: "Download a backup" });
     backBtn.addEventListener("click", function () {
@@ -534,55 +591,122 @@
           fixNote, fixList]),
         el("div", { class: "field" }, [el("label", { class: "label", for: "g-key", text: "6. New stories (optional)" }), keyIn, el("div", { class: "row" }, [keySave, keyDrop]), keyNote,
           el("span", { class: "muted small", text: "Uses your own Claude API key. The key stays on this device. Story requests include age, interests and practice words, never names or voices." })]),
+        el("div", { class: "field" }, [el("label", { class: "label", for: "g-pin", text: "Grown-up PIN (optional)" }), pinIn, el("div", { class: "row" }, [pinSave, pinDrop]), pinNote]),
         el("div", { class: "field" }, [el("span", { class: "label", text: "7. Backup" }), backBtn, el("label", { class: "muted small", for: "g-restore", text: "Restore from a backup file" }), restoreIn, restoreNote,
           el("span", { class: "muted small", text: "Progress lives in this browser. Keep a backup, and use it to move readers to another computer." })]),
       ]),
     ]);
   }
   function link(href, text) { return el("a", { href: href, target: "_blank", rel: "noopener", text: text }); }
-  function methodCard() {
+  /* ---------- Grown-ups: three tabs ---------- */
+  function aboutCard() {
+    const B = E.bar, pc = function (x) { return Math.round(x * 100) + "%"; };
+    const sec = function (title, kids) { return el("section", { class: "card about" }, [el("h2", { text: title })].concat(kids)); };
+    const ul = function (items) { return el("ul", { class: "plain" }, items.map(function (t) { return typeof t === "string" ? el("li", { text: t }) : t; })); };
     const item = function (title, body, src) { return el("li", {}, [el("strong", { text: title + " " }), body + " ", src]); };
-    return el("section", { class: "card" }, [
-      el("h2", { text: "How Story Trail teaches" }),
-      el("ul", { class: "plain" }, [
-        item("Five strands, taught on purpose.", "Sound awareness, phonics, fluency, vocabulary and comprehension each get direct practice, which is the approach the National Reading Panel found works best.", link("https://www.nichd.nih.gov/research/supported/nrp", "National Reading Panel")),
-        item("Sounds and spellings in a fixed order.", "The Kindergarten, Grade 1 and Grade 2 trails move from single letters to blends, magic e, vowel teams and long words. Each stop has the child sound out words, build them with letter tiles, and read them in sentences, following the federal practice guide for kindergarten to grade 3.", link("https://ies.ed.gov/ncee/wwc/PracticeGuide/21", "IES foundational skills guide")),
-        item("Heart words, not flash-card memorizing.", "Common irregular words are taught by matching the letters to sounds and marking the one part that breaks the rules, which is how words stick in memory.", link("https://www.readingrockets.org/reading-101/reading-and-writing-basics/sight-words-and-orthographic-mapping", "Orthographic mapping")),
-        item("Reading out loud with feedback, then again.", "Every session has the child read connected text aloud. Missed words get an instant mini-lesson and come back in later sessions. Pace is compared with published norms for the grade.", link("https://www.readingrockets.org/article/fluency-norms-chart-2017-update", "Hasbrouck and Tindal fluency norms")),
-        item("Older readers: long words, word parts, meaning.", "From grade 3 the focus shifts to breaking long words into syllables, prefixes, suffixes and roots, building word knowledge, and answering detail, inference, vocabulary and main-idea questions.", link("https://ies.ed.gov/ncee/wwc/PracticeGuide/29", "IES grades 4 to 9 guide")),
-        item("Short and often.", "Sessions run 5 to 20 minutes by age. Research on five-to-ten-minute tutoring bursts for young children showed real gains.", link("https://ed.stanford.edu/news/short-bursts-tutoring-improves-young-readers-skills-only-minutes-day-stanford-study-finds", "Stanford short-burst tutoring study")),
+    return el("div", { class: "aboutgrid" }, [
+      sec("What Story Trail is", [
+        el("p", { text: "A reading tutor for one child at a time, from first letter sounds to eighth-grade passages. Pip teaches a skill, the child practices it out loud, and the listening hears which sounds and words went wrong. The next session is built from that." }),
+        el("p", { text: "Everything runs on this computer. A child's voice is never recorded or sent anywhere." }),
       ]),
-      el("h3", { text: "How a lesson runs" }),
-      el("ul", { class: "plain" }, [
-        el("li", { text: "It starts with an evaluation: letters, sound skills, then word reading. Each reader's game plan is built from it and changes after every session." }),
-        el("li", { text: "I do, we do, you do. Every new skill is taught first: a reading rule gets several screens with worked examples, Pip sounds the words out syllable by syllable, the reader picks the word they hear, then reads words and a sentence that use the rule." }),
-        el("li", { text: "Minimal pairs. When the listening hears a reader swap two sounds (shady read as shaddy), the next lesson teaches those two sounds side by side with words that differ only by them." }),
-        el("li", { text: "Spaced review. Missed words come back in later sessions until they stick, and rules are reviewed every few lessons." }),
-        el("li", { text: "Decodable text, then repeated reading. Beginners read sentences made only of what they have been taught; older readers reread for smoothness." }),
-        el("li", { text: "The voice slows down for young readers, stops after each sentence, and reads answer choices one at a time." }),
+      sec("The trails", [
+        el("p", { text: "Each grade is a trail, and each trail is a row of stops. A reader works at one stop until it is solid, then moves to the next." }),
+        el("div", { class: "tablebox" }, [el("table", {}, [
+          el("thead", {}, [el("tr", {}, ["Trail", "Stops", "What is learned"].map(function (h) { return el("th", { text: h, scope: "col" }); }))]),
+          el("tbody", {}, C.trails.map(function (t) {
+            const names = [];
+            for (let i = t.from; i <= t.to; i++) names.push(C.levels[i].name);
+            return el("tr", {}, [el("td", { text: t.name }), el("td", { text: String(t.to - t.from + 1) }), el("td", { text: names.join(", ") })]);
+          })),
+        ])]),
       ]),
-      el("h3", { text: "How it listens" }),
-      el("ul", { class: "plain" }, [
-        el("li", { text: "It listens to the sounds, not for a dictionary word. Shaddy for shady, jugger for jogger, fair for far, or nandy for Nadia is marked wrong, and the review shows what was heard." }),
-        el("li", { text: "It follows along. If a reader goes back to fix a word, the highlight goes back with them and the fix counts." }),
-        el("li", { text: "Pause stops the listening during story reading, so talk in the room is not judged. The listening also pauses itself while Pip is talking." }),
-        el("li", { text: "Nothing is sent anywhere: the listening and Pip's voice run on this computer." }),
-        el("li", { text: "If a word is marked wrong that was read right, use \"Grown-up: change what was marked\" on the results screen, or set the listening to Gentle above." }),
+      sec("What happens in a session", [
+        ul([
+          "First time: a short evaluation (letters, sound games, then words) places the reader and builds their plan. It can be run again from the Readers tab.",
+          "Pre-K: sound games (putting words together, clapping beats, rhymes, first sounds), a few letters, and story time read by Pip.",
+          "Kindergarten to Grade 2: a reading rule when one is due, new words sounded out with letter tiles (Pip shows, then the reader tries), heart words, word building, then sentences or a short story read out loud.",
+          "Grade 3 and up: word parts, words from the passage, a passage read out loud, questions, and sometimes a retell or a second read for smoothness.",
+          "After reading out loud, missed words are fixed on the spot and come back in later sessions until they stick.",
+          "Sessions are short on purpose: about 5 minutes at age three, 8 at five, 15 at nine. You can change the length for each reader.",
+        ]),
+      ]),
+      sec("How a reader moves forward", [
+        ul([
+          "Pre-K: moves to the Kindergarten trail once six letters are known.",
+          "Kindergarten to Grade 2 stops: a session passes when reading out loud is at least " + pc(B.unitRead) + " right and word reading is at least " + pc(B.unitWords) + " right. " + B.unitPasses + " passes move the reader to the next stop (a near-perfect session counts twice), once all of the stop's letters have been taught.",
+          "Grade 3 to 8 stops: a session passes at " + pc(B.gradeRead) + " accuracy, " + pc(B.gradeQuiz) + " of questions right, and a pace within " + B.gradePace + " words a minute of the usual pace for the grade. " + B.gradePasses + " passes move the reader up.",
+          "Two low sessions in a row (under 75% at a phonics stop, under 88% at a grade stop) move the reader back one stop for more practice.",
+          "A session counts only if the reading was really done. Stopping early still saves the practice, but not a pass or a sticker.",
+          "A word Pip had to help with counts as not yet known, and comes back another day.",
+          "You can set the stop by hand in the Readers tab at any time.",
+        ]),
+      ]),
+      sec("How the plan changes for each reader", [
+        ul([
+          "Missed words go on a practice list. They come back the next session, then at wider gaps (1, 2, then 4 sessions later). Read right four times in a row, a word counts as fixed.",
+          "Several misses with the same spelling pattern (say, magic e) bring a lesson on that rule next time.",
+          "When the listening hears the same two sounds swapped again and again (short a for short e), the next session teaches those two sounds side by side.",
+          "Endings left off, stops skipped at periods, slow pace, and kinds of questions missed each bring their own practice.",
+          "The game plan on each reader's page, and in the Readers tab, shows what is being worked on now, what comes next, and what to watch.",
+        ]),
+      ]),
+      sec("How the listening works", [
+        ul([
+          "It listens for sounds, not for dictionary words, so a made-up word like shaddy for shady is caught, and the review shows what was heard.",
+          "Sounding out is welcome. Sounds said one at a time light the letter tiles and are never marked wrong; the word counts once it is said together.",
+          "Beginners are never skipped ahead: the highlight stays on the word they are working on.",
+          "It was checked against recordings of real people saying single words: 40 of 43 right words were accepted and all 30 wrong words were caught. Children's voices are harder than adults', so expect some mistakes.",
+          "If a word is marked wrong that was read right, use \"Grown-up: change what was marked\" on the results screen, or choose Gentle in Settings.",
+          "Pause stops the listening during a story. The listening also goes quiet while Pip is talking.",
+        ]),
+      ]),
+      sec("Stars, stickers and prizes", [
+        ul([
+          "A star for each right answer and each word read right.",
+          "Star prizes at " + C.prizes.slice(0, 6).map(function (p) { return p.at; }).join(", ") + " stars and beyond.",
+          "One sticker for each session where the reading was finished. The reader picks it from three, and stickers fill themed albums.",
+          "Days in a row are counted, and there are badges for streaks, finished trails, fixed words and full albums.",
+        ]),
+      ]),
+      sec("What you can change", [
+        ul([
+          "Readers tab: name, age and interests; the stop on the trail; session length; how fast Pip talks; whether the microphone is used; run the evaluation again; remove a reader.",
+          "Settings tab: Pip's voice; stops after sentences; how strict the listening is; allowances for young children's speech; a fix for any word Pip says wrong; a grown-up PIN; new stories with your own Claude key; backup and restore.",
+        ]),
+      ]),
+      sec("What it is built on", [
+        el("ul", { class: "plain" }, [
+          item("Five strands, taught on purpose.", "Sound awareness, phonics, fluency, vocabulary and comprehension each get direct practice.", link("https://www.nichd.nih.gov/research/supported/nrp", "National Reading Panel")),
+          item("Sounds and spellings in a fixed order,", "taught explicitly: shown first, done together, then tried alone.", link("https://ies.ed.gov/ncee/wwc/PracticeGuide/21", "IES foundational skills guide")),
+          item("Heart words,", "learned by matching letters to sounds and marking the part that breaks the rules.", link("https://www.readingrockets.org/reading-101/reading-and-writing-basics/sight-words-and-orthographic-mapping", "Orthographic mapping")),
+          item("Reading out loud with feedback,", "with pace compared to published norms.", link("https://www.readingrockets.org/article/fluency-norms-chart-2017-update", "Hasbrouck and Tindal fluency norms")),
+          item("Older readers:", "long words, word parts and meaning.", link("https://ies.ed.gov/ncee/wwc/PracticeGuide/29", "IES grades 4 to 9 guide")),
+          item("Short and often.", "Five-to-ten-minute tutoring bursts showed real gains for young children.", link("https://ed.stanford.edu/news/short-bursts-tutoring-improves-young-readers-skills-only-minutes-day-stanford-study-finds", "Stanford short-burst tutoring study")),
+        ]),
+        el("p", { class: "muted small", text: "One thing Pip cannot do yet: say a bare letter sound such as \"sss\". The voice cannot make single sounds cleanly, so Pip names each letter with a key word (S, like sun). Sitting in on early lessons and saying the sounds with your child helps." }),
       ]),
     ]);
   }
-  app.showGrown = function () {
+  app.showGrown = function (tab) {
     if (S.run) return;
-    if (Date.now() - gateAt >= 90000 && screen !== "grown" && screen !== "form") return app.gate(app.showGrown);
+    if (typeof tab !== "string") tab = app.grownTab || "readers";
+    if (Date.now() - gateAt >= 90000 && screen !== "grown" && screen !== "form") return app.gate(function () { app.showGrown(tab); });
     gateAt = Date.now();
-    screen = "grown"; S.reader = null;
+    screen = "grown"; S.reader = null; app.grownTab = tab;
     document.body.dataset.age = "older";
     app.setScene("meadow");
-    P.Coach.hide();
+    P.Coach.hide(); P.Coach.again(false);
     setBar([el("button", { class: "btn quiet", type: "button", text: "Done", onclick: app.showHome })]);
-    mount(el("div", { class: "wrap grown" }, [el("h1", { text: "Grown-ups" })]
-      .concat(S.readers.length ? S.readers.map(readerCard) : [el("section", { class: "card" }, [el("p", { text: "No readers yet." }), el("button", { class: "btn", type: "button", text: "Add a reader", onclick: function () { app.showReaderForm(null); } })])])
-      .concat([checksCard(), methodCard()])));
+    const tabs = [["readers", "Readers"], ["settings", "Settings"], ["about", "About"]];
+    const bar = el("div", { class: "tabs", role: "tablist" }, tabs.map(function (t) {
+      return el("button", { class: "tab" + (t[0] === tab ? " on" : ""), type: "button", role: "tab", "aria-selected": t[0] === tab ? "true" : "false", text: t[1], onclick: function () { app.showGrown(t[0]); } });
+    }));
+    let body;
+    if (tab === "settings") body = [checksCard()];
+    else if (tab === "about") body = [aboutCard()];
+    else body = (S.readers.length ? S.readers.map(readerCard) : [el("section", { class: "card" }, [el("p", { text: "No readers yet." })])])
+      .concat([el("div", { class: "row" }, [el("button", { class: "btn", type: "button", text: "Add a reader", onclick: function () { app.showReaderForm(null); } })])]);
+    mount(el("div", { class: "wrap grown" }, [el("h1", { text: "Grown-ups" }), bar].concat(body)));
   };
 
   /* ---------- Boot ---------- */
@@ -596,10 +720,19 @@
     const b = document.querySelector("#stage [data-primary]:not([disabled])");
     if (b) { e.preventDefault(); b.click(); }
   });
-  $("homeBtn").addEventListener("click", function () { if (S.run) L.askStop(); else app.showHome(); });
-  $("coachAgain").addEventListener("click", function () { if (Voice.last) Voice.say(Voice.last, { quiet: Voice.lastQuiet }); });
+  /* Home: in the middle of a session it asks first; once the session is finished and saved (the
+     sticker and stars screens) it just goes home. */
+  $("homeBtn").addEventListener("click", function () {
+    if (S.run && S.run.finished) { S.run.goHome = true; L.stop(); }
+    else if (S.run) L.askStop();
+    else app.showHome();
+  });
+  $("coachAgain").addEventListener("click", function () { Sfx.wake(); if (Voice.last) Voice.say(Voice.last, { quiet: Voice.lastQuiet }); });
   S.onChange = function () { if (screen === "home" && !S.run) app.showHome(); };
   P.loadLocal();
-  app.showHome();
+  /* If the page was reloaded in the middle of a session, come straight back to that reader, where
+     "Pick up where you left off" is waiting. */
+  const mid = S.readers.filter(function (r) { return r.resume && Date.now() - (r.resume.at || 0) < 20 * 60000 && L.canResume(r); });
+  if (mid.length === 1) app.showReader(mid[0]); else app.showHome();
   P.init();
 })();

@@ -913,6 +913,41 @@
   };
   C.interests = ["animals", "space", "sports", "dinosaurs", "trucks and trains", "the ocean", "fairy tales", "robots", "nature", "cooking", "music", "mysteries", "superheroes", "inventions"];
   /* One sticker for every finished session, in this order. */
+  /* ---------- Rewards ----------
+     Stickers live in albums. Each finished session earns one, picked by the reader from three,
+     with two of the three from the album that matches the day's story when there is one. */
+  C.albums = [
+    { id: "ocean", name: "Ocean", scene: ["ocean", "beach"], items: ["🐋", "🐠", "🐙", "🐢", "🦀", "🐬", "🦈", "🐚"] },
+    { id: "forest", name: "Forest", scene: ["forest", "night", "meadow"], items: ["🦊", "🦉", "🐿️", "🍄", "🌲", "🦔", "🐻", "🦌"] },
+    { id: "space", name: "Space", scene: ["space"], items: ["🚀", "🪐", "🌙", "⭐", "☄️", "🛸", "🌍", "🔭"] },
+    { id: "farm", name: "Farm", scene: ["farm"], items: ["🐄", "🐖", "🐔", "🚜", "🐑", "🐴", "🌾", "🥕"] },
+    { id: "jungle", name: "Jungle", scene: ["jungle", "desert"], items: ["🐒", "🦜", "🐯", "🐍", "🦁", "🐘", "🦒", "🌴"] },
+    { id: "castle", name: "Castle", scene: ["castle"], items: ["🏰", "🐉", "👑", "🛡️", "🧙", "🦄", "🗝️", "💎"] },
+    { id: "dino", name: "Dinosaurs", scene: ["dino"], items: ["🦕", "🦖", "🌋", "🥚", "🦴", "🌿", "🐊", "🦎"] },
+    { id: "garden", name: "Garden", scene: ["garden"], items: ["🌻", "🐝", "🦋", "🐞", "🌷", "🐌", "🐛", "🍓"] },
+    { id: "treats", name: "Treats", scene: ["city"], items: ["🧁", "🍪", "🍉", "🍎", "🍦", "🍩", "🥞", "🍕"] },
+    { id: "play", name: "Play", scene: ["snow"], items: ["⚽", "🎈", "🪁", "🎸", "🎨", "🛼", "🎪", "🎺"] },
+  ];
+  /* Star prizes: a trophy each time the star total passes one of these. */
+  C.prizes = [
+    { at: 10, icon: "✨", name: "First Sparkle" }, { at: 25, icon: "🥉", name: "Bronze Star" }, { at: 50, icon: "🥈", name: "Silver Star" },
+    { at: 75, icon: "🥇", name: "Gold Star" }, { at: 100, icon: "🌠", name: "Star Catcher" }, { at: 150, icon: "🎖️", name: "Rocket Reader" },
+    { at: 200, icon: "🦸", name: "Super Reader" }, { at: 300, icon: "🏆", name: "Trail Hero" }, { at: 400, icon: "🧙", name: "Word Wizard" },
+    { at: 500, icon: "👑", name: "Reading Champion" }, { at: 750, icon: "🐲", name: "Legend" }, { at: 1000, icon: "🌟", name: "Story Master" },
+  ];
+  /* Badges for things other than stars. */
+  C.badges = [
+    { id: "day1", icon: "🥾", name: "First Trail Day", kind: "sessions", at: 1 }, { id: "day5", icon: "🎒", name: "5 Trail Days", kind: "sessions", at: 5 },
+    { id: "day10", icon: "🧭", name: "10 Trail Days", kind: "sessions", at: 10 }, { id: "day25", icon: "⛺", name: "25 Trail Days", kind: "sessions", at: 25 },
+    { id: "day50", icon: "🏔️", name: "50 Trail Days", kind: "sessions", at: 50 },
+    { id: "row3", icon: "🔥", name: "3 Days in a Row", kind: "streak", at: 3 }, { id: "row5", icon: "🔥", name: "5 Days in a Row", kind: "streak", at: 5 },
+    { id: "row7", icon: "🌈", name: "A Whole Week", kind: "streak", at: 7 }, { id: "row14", icon: "⚡", name: "Two Weeks in a Row", kind: "streak", at: 14 },
+    { id: "fix5", icon: "🔧", name: "Word Fixer", kind: "fixed", at: 5 }, { id: "fix20", icon: "🛠️", name: "Master Fixer", kind: "fixed", at: 20 },
+    { id: "abc", icon: "🔤", name: "Alphabet Ace", kind: "letters", at: 26 },
+    { id: "perfect", icon: "💯", name: "Perfect Read", kind: "perfect", at: 1 },
+    { id: "trail1", icon: "🏕️", name: "Trail Finished", kind: "trails", at: 1 }, { id: "trail3", icon: "🗻", name: "3 Trails Finished", kind: "trails", at: 3 },
+    { id: "album1", icon: "📒", name: "Album Complete", kind: "albums", at: 1 }, { id: "album3", icon: "📚", name: "3 Albums Complete", kind: "albums", at: 3 },
+  ];
   C.stickers = ["🦋", "🐢", "🌈", "🚀", "🦖", "🐬", "🍄", "🎈", "🦉", "🐞", "🌻", "⚽", "🎸", "🐙", "🦄", "🍉", "⛺", "🎨", "🐧", "🌟", "🧁", "🪁", "🐳", "🎪", "🦜", "🌵", "🍓", "🏆", "🐝", "🚂", "🦁", "🍪", "🛶", "🐸", "🎺", "🌙", "🦕", "🍎", "🧭", "👑"];
   C.avatars = ["🦊", "🐻", "🐼", "🦁", "🐸", "🐙", "🦉", "🐢", "🦄", "🐬", "🦖", "🚀"];
 

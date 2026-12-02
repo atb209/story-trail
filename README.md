@@ -27,4 +27,12 @@ A static site with no server code.
 - `prons.js`: pronunciations from the CMU Pronouncing Dictionary (public domain).
 - `vendor/phonemizer.js`: the phonemizer package (Apache-2.0, see `vendor/LICENSE-phonemizer.txt`), which contains eSpeak NG compiled to WebAssembly (GPL-3.0), for names and rare words.
 - `coi-serviceworker.js` (MIT) turns on cross-origin isolation on GitHub Pages so the listening can use several threads.
+- `sounds/clap.mp3`: a hand clap from the FluidR3 GM sound set by Frank Wen (MIT), by way of [WebAudioFont](https://github.com/surikov/webaudiofont).
 - `curriculum.js`, `engine.js`, `lessons.js`, `app.js`: the scope and sequence, the per-reader plan, the lessons and the screens.
+
+## How Pip speaks
+
+- Everything Pip says is made on the device, one sentence at a time, trimmed of the model's own silence, and kept in the browser so it starts at once the next time.
+- The voice model is weak on very short things said alone (a lone "Sat." or one beat of a word). Those are made behind a short lead-in sentence ("Now listen. Sat.") and the lead-in is cut off at the stop between the two, which is found in the sound itself. Measured with the listening model, this turns garbled short words into clean ones.
+- The listening model hears "or" and "ar" as one vowel, so the dictionary writes them the same way; when Pip speaks exact sounds, the spelling decides which one is said (corn is not "carn").
+- Pip does not make bare letter sounds: the voice model cannot say a lone sound cleanly. Letters are taught with key words ("S, like sun").

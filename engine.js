@@ -958,9 +958,85 @@
     r.resume = null;
     r.stickers = r.stickers || [];
     let sticker = null;
-    if (valid) { sticker = C.stickers[r.stickers.length % C.stickers.length]; r.stickers.push(sticker); }
+    let choices = [];
+    if (valid) { choices = E.stickerChoices(r, s.scene || null); sticker = choices[0] || C.stickers[r.stickers.length % C.stickers.length]; r.stickers.push(sticker); }
+    r.bestStreak = Math.max(r.bestStreak || 0, E.streak(r, s.date));
     r.updatedAt = Date.now();
-    return { change: change, from: from, to: r.level, sticker: sticker, newTrail: change > 0 && E.trailOf(r.level) !== fromTrail ? E.trailOf(r.level) : null };
+    return { change: change, from: from, to: r.level, sticker: sticker, choices: choices, newTrail: change > 0 && E.trailOf(r.level) !== fromTrail ? E.trailOf(r.level) : null };
+  };
+
+  /* ================= Rewards: stars, prizes, stickers, streaks, badges ================= */
+  E.albumOf = function (sticker) { for (let k = 0; k < C.albums.length; k++) if (C.albums[k].items.indexOf(sticker) >= 0) return C.albums[k]; return null; };
+  /* Three stickers to pick from: ones the reader does not have yet, two from the album that goes
+     with the day's story when there is one. */
+  E.stickerChoices = function (r, scene, rnd) {
+    rnd = rnd || Math.random;
+    const have = {};
+    (r.stickers || []).forEach(function (x) { have[x] = 1; });
+    const fresh = function (a) { return a.items.filter(function (x) { return !have[x]; }); };
+    const home = C.albums.filter(function (a) { return scene && a.scene.indexOf(scene) >= 0; })[0];
+    const out = [];
+    if (home) shuffle(fresh(home), rnd).slice(0, 2).forEach(function (x) { out.push(x); });
+    /* The rest come from the albums closest to being full, so albums get finished. */
+    const others = C.albums.filter(function (a) { return a !== home && fresh(a).length; })
+      .sort(function (a, b) { return fresh(a).length - fresh(b).length || rnd() - 0.5; });
+    for (let k = 0; out.length < 3 && k < others.length; k++) { const f = shuffle(fresh(others[k]), rnd); if (f.length) out.push(f[0]); }
+    if (home) fresh(home).forEach(function (x) { if (out.length < 3 && out.indexOf(x) < 0) out.push(x); });
+    /* Every album full: any sticker will do. */
+    for (let k = 0; out.length < 3 && k < 40; k++) { const a = C.albums[Math.floor(rnd() * C.albums.length)], x = a.items[Math.floor(rnd() * a.items.length)]; if (out.indexOf(x) < 0) out.push(x); }
+    return shuffle(out, rnd);
+  };
+  /* The reader chose a different sticker than the one put in the book for them. */
+  E.swapSticker = function (r, pick) {
+    r.stickers = r.stickers || [];
+    if (!r.stickers.length) { r.stickers.push(pick); return; }
+    r.stickers[r.stickers.length - 1] = pick;
+  };
+  function bestStreak(r) {
+    const days = {};
+    (r.sessions || []).forEach(function (s) { const d = new Date(s.d); days[new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()] = 1; });
+    const ks = Object.keys(days).map(Number).sort(function (a, b) { return a - b; });
+    let best = 0, run = 0, prev = null;
+    ks.forEach(function (t) { run = prev != null && Math.round((t - prev) / 86400000) === 1 ? run + 1 : 1; best = Math.max(best, run); prev = t; });
+    return best;
+  }
+  /* Everything the reader has earned, and what comes next. */
+  E.rewards = function (r, now) {
+    const stars = r.stars || 0, streak = E.streak(r, now);
+    const next = C.prizes.filter(function (p) { return p.at > stars; })[0] || null;
+    const won = C.prizes.filter(function (p) { return p.at <= stars; });
+    const prev = won.length ? won[won.length - 1].at : 0;
+    const albums = C.albums.map(function (a) {
+      const got = a.items.filter(function (x) { return (r.stickers || []).indexOf(x) >= 0; });
+      return { id: a.id, name: a.name, items: a.items, got: got, full: got.length === a.items.length };
+    });
+    const extras = (r.stickers || []).filter(function (x, i, arr) { return !E.albumOf(x) && arr.indexOf(x) === i; });
+    const trails = C.trails.filter(function (t) { return r.level > t.to; }).length;
+    const count = {
+      sessions: r.sessionCount || 0, streak: Math.max(streak, r.bestStreak || 0, bestStreak(r)), fixed: r.fixed || 0,
+      letters: E.knownLetters ? E.knownLetters(r).length : 0, perfect: (r.sessions || []).some(function (s) { return s.valid !== false && s.r === 100; }) ? 1 : 0,
+      trails: trails, albums: albums.filter(function (a) { return a.full; }).length,
+    };
+    const badges = C.badges.map(function (b) { return { id: b.id, icon: b.icon, name: b.name, have: (count[b.kind] || 0) >= b.at, at: b.at, kind: b.kind, now: count[b.kind] || 0 }; });
+    const d = new Date(now || Date.now()), today = (r.sessions || []).some(function (s) { const x = new Date(s.d); return x.getFullYear() === d.getFullYear() && x.getMonth() === d.getMonth() && x.getDate() === d.getDate(); });
+    /* The last seven days, oldest first: was there a session that day? */
+    const week = [];
+    for (let k = 6; k >= 0; k--) {
+      const t = new Date(d.getFullYear(), d.getMonth(), d.getDate() - k);
+      week.push({ label: "SMTWTFS"[t.getDay()], done: (r.sessions || []).some(function (s) { const x = new Date(s.d); return x.getFullYear() === t.getFullYear() && x.getMonth() === t.getMonth() && x.getDate() === t.getDate(); }), today: k === 0 });
+    }
+    return { stars: stars, next: next, prev: prev, pct: next ? Math.round(100 * (stars - prev) / (next.at - prev)) : 100, prizes: won, streak: streak, today: today, week: week,
+      albums: albums, extras: extras, stickers: (r.stickers || []).length, badges: badges };
+  };
+  /* What is new since a snapshot taken before the session: prizes and badges just earned. */
+  E.newRewards = function (before, after) {
+    const had = {};
+    before.badges.forEach(function (b) { if (b.have) had[b.id] = 1; });
+    return {
+      prizes: after.prizes.filter(function (p) { return p.at > before.stars; }),
+      badges: after.badges.filter(function (b) { return b.have && !had[b.id]; }),
+      albums: after.albums.filter(function (a, i) { return a.full && !before.albums[i].full; }),
+    };
   };
 
   /* ================= Trails: one per grade, with no end until the reader is proficient ================= */

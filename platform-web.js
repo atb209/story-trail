@@ -59,18 +59,61 @@
       const j = JSON.parse(localStorage.getItem(LS) || "null");
       if (j) { S.readers = (j.readers || []).map(E.migrate); S.deleted = j.deleted || []; Object.assign(S.settings, j.settings || {}); }
     } catch (e) { /* storage can be missing; the app still works */ }
+    P.takeHandover();
   };
-  function saveLocal() {
-    try { localStorage.setItem(LS, JSON.stringify({ readers: S.readers, settings: S.settings, deleted: S.deleted })); S.save = "local"; }
+  /* Two tabs of Story Trail can be open at once. Before saving, anything another tab has saved
+     since (a reader this tab does not have, or a newer copy of one it is not using) is taken in, so
+     neither tab wipes out the other's work. */
+  function takeIn(stored, keep) {
+    let moved = false;
+    if (!stored) return moved;
+    (stored.deleted || []).forEach(function (id) { if (S.deleted.indexOf(id) < 0) { S.deleted.push(id); moved = true; } });
+    (stored.readers || []).forEach(function (raw) {
+      if (!raw || !raw.id || S.deleted.indexOf(raw.id) >= 0) return;
+      const i = S.readers.findIndex(function (x) { return x.id === raw.id; });
+      if (i < 0) { S.readers.push(E.migrate(raw)); moved = true; }
+      else if ((raw.updatedAt || 0) > (S.readers[i].updatedAt || 0) && S.readers[i] !== keep && S.readers[i] !== S.reader) { S.readers[i] = E.migrate(raw); moved = true; }
+    });
+    const gone = S.readers.length;
+    S.readers = S.readers.filter(function (r) { return S.deleted.indexOf(r.id) < 0 || r === S.reader; });
+    if (S.readers.length !== gone) moved = true;
+    if (moved) S.readers.sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+    return moved;
+  }
+  function saveLocal(keep) {
+    try {
+      try { takeIn(JSON.parse(localStorage.getItem(LS) || "null"), keep); } catch (e) { /* unreadable: this tab's copy stands */ }
+      localStorage.setItem(LS, JSON.stringify({ readers: S.readers, settings: S.settings, deleted: S.deleted })); S.save = "local";
+    }
     catch (e) { S.save = "unsaved"; }
   }
-  P.saveReader = function (r) { r.updatedAt = Date.now(); saveLocal(); };
+  try {
+    window.addEventListener("storage", function (e) {
+      if (e.key !== LS || !e.newValue) return;
+      try { if (takeIn(JSON.parse(e.newValue)) && !S.run) changed(); } catch (err) { /* ignore */ }
+    });
+  } catch (e) { /* no window events here */ }
+  /* Progress handed over from the old version inside Claude. It is taken in when the page opens
+     (newer copies win, removed readers stay removed) and kept for two weeks in case an old tab
+     saves over it in the meantime. */
+  const HANDOVER = "storytrail.handover.v1";
+  P.takeHandover = function () {
+    try {
+      const h = JSON.parse(localStorage.getItem(HANDOVER) || "null");
+      if (!h || !h.readers) return 0;
+      if (Date.now() - (h.at || 0) > 14 * 86400000) { localStorage.removeItem(HANDOVER); return 0; }
+      const before = S.readers.length;
+      if (takeIn({ readers: h.readers })) { saveLocal(); return Math.max(1, S.readers.length - before); }
+    } catch (e) { /* ignore */ }
+    return 0;
+  };
+  P.saveReader = function (r) { r.updatedAt = Date.now(); saveLocal(r); };
   P.saveSettings = function () { saveLocal(); };
   P.addReader = function (r) { S.readers.push(r); P.saveReader(r); };
   P.removeReader = function (r) { S.readers = S.readers.filter(function (x) { return x.id !== r.id; }); S.deleted.push(r.id); saveLocal(); };
   /* A backup a grown-up can download and restore on this or another device. The story key stays out. */
   P.backup = function () {
-    const settings = Object.assign({}, S.settings); delete settings.apiKey;
+    const settings = Object.assign({}, S.settings); delete settings.apiKey; delete settings.pin;
     return JSON.stringify({ app: "story-trail", v: 1, exported: new Date().toISOString(), readers: S.readers, settings: settings }, null, 1);
   };
   P.restore = function (text) {
@@ -94,12 +137,23 @@
   /* ---------- Pip the guide: whatever is spoken is also shown in the speech bubble ---------- */
   const $ = function (id) { return document.getElementById(id); };
   const Coach = (P.Coach = {
-    show: function (text) {
+    /* The bubble is a caption: the sentence Pip is saying now, not the whole script. full: show
+       everything (used when the voice is off and the words are all there is). */
+    show: function (text, full) {
       const c = $("coach"), t = $("coachText");
       if (!c || !t) return;
-      t.textContent = text; c.classList.remove("quiet");
+      clearTimeout(this.restT);
+      t.textContent = text; c.classList.remove("quiet"); c.classList.toggle("full", !!full);
     },
-    hide: function () { const c = $("coach"); if (c) c.classList.add("quiet"); },
+    hide: function () { const c = $("coach"); clearTimeout(this.restT); if (c) c.classList.add("quiet"); },
+    /* After Pip stops talking the caption goes away for readers too young to read it; the round
+       button beside Pip says it again. */
+    rest: function () {
+      const self = this, r = S.reader;
+      clearTimeout(this.restT);
+      if (r && (r.age || 9) <= 6) this.restT = setTimeout(function () { self.hide(); }, 2200);
+    },
+    again: function (on) { const b = $("coachAgain"); if (b) b.hidden = !on; },
     talk: function (on) { const c = $("coach"); if (c) c.classList.toggle("talk", !!on); },
     cheer: function () { const c = $("coach"); if (!c) return; c.classList.remove("cheer"); void c.offsetWidth; c.classList.add("cheer"); },
   });
@@ -129,6 +183,7 @@
         if (!AC) return null;
         if (!this.ctx) this.ctx = new AC();
         if (this.ctx.state === "suspended") this.ctx.resume().catch(function () {});
+        if (!this.clapAsked) this.loadClap();
         return this.ctx;
       } catch (e) { return null; }
     },
@@ -144,6 +199,33 @@
           o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + n[1] + 0.02);
           t += n[1] * 0.8;
         });
+      } catch (e) { /* ignore */ }
+    },
+    /* A real hand clap (a short recording), with a made-up one as a stand-in until it has loaded. */
+    clapBuf: null, clapAsked: false,
+    loadClap: function () {
+      const ctx = this.ctx, self = this;
+      if (!ctx || this.clapAsked) return;
+      this.clapAsked = true;
+      fetch("sounds/clap.mp3" + VER).then(function (r) { return r.arrayBuffer(); }).then(function (b) { return ctx.decodeAudioData(b); })
+        .then(function (buf) { self.clapBuf = buf; }).catch(function () { self.clapAsked = false; });
+    },
+    clap: function () {
+      const ctx = this.wake();
+      if (!ctx || S.settings.mute) return;
+      this.loadClap();
+      try {
+        if (this.clapBuf) {
+          const src = ctx.createBufferSource(), g = ctx.createGain();
+          src.buffer = this.clapBuf; g.gain.value = 0.9; src.connect(g); g.connect(ctx.destination); src.start();
+          return;
+        }
+        /* Stand-in: a short burst of filtered noise, which is what a clap is. */
+        const n = Math.round(ctx.sampleRate * 0.16), buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+        for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.03));
+        const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+        bp.type = "bandpass"; bp.frequency.value = 1600; bp.Q.value = 0.8; g.gain.value = 0.7;
+        src.buffer = buf; src.connect(bp); bp.connect(g); g.connect(ctx.destination); src.start();
       } catch (e) { /* ignore */ }
     },
     good: function () { this.tone([[660, 0.12], [880, 0.18]]); },
@@ -190,6 +272,35 @@
   }
   /* The voice model leaves silence of its own at the start and end of everything it says. That is
      cut off here, so the stop between two sentences is exactly the stop asked for and no longer. */
+  /* The voice model is at its worst on very short things said alone: a lone "Sat." or one beat of
+     a word comes out with junk at its edges and with its vowel off (measured: the listening model
+     hears a lone "Sat." as "is that", and a lone "hen" as "han"). Said after a short lead-in
+     sentence, the same word comes out clean, every time. So every short piece is made as
+     "Now listen. Sat." and the lead-in is cut off at the stop between the two. On this model that
+     stop is 170 to 240 ms of silence starting 0.7 to 0.8 s in; it is found in the sound itself.
+     Returns the sound after the stop, or null when no such stop is there. */
+  const LEAD_TEXT = "Now listen. ", LEAD_IPA = "nˈaʊ lˈɪsən. ";
+  function cutLead(audio, rate, speed) {
+    const hop = Math.max(1, Math.round(rate / 100)), F = Math.floor(audio.length / hop);
+    if (F < 60) return null;
+    const e = new Float32Array(F);
+    let peak = 0;
+    for (let f = 0; f < F; f++) { let sum = 0; for (let i = f * hop, end = i + hop; i < end; i++) sum += audio[i] * audio[i]; e[f] = Math.sqrt(sum / hop); if (e[f] > peak) peak = e[f]; }
+    if (peak < 0.002) return null;
+    const quiet = peak * 0.04, k = 1 / (speed || 1), first = Math.round(45 * k), last = Math.round(140 * k);
+    let from = -1;
+    for (let f = 0; f < F; f++) {
+      const q = e[f] < quiet;
+      if (q && from < 0) from = f;
+      if (!q && from >= 0) {
+        if (from >= first && from <= last && f - from >= 11 && F - f >= 6) return audio.slice(Math.max(0, (f - 3) * hop));
+        from = -1;
+      }
+    }
+    return null;
+  }
+  function shortText(t) { const w = String(t).trim().split(/\s+/); return w.length <= 3 && t.length <= 24 && !/[,;:—…]/.test(t) && !/[.!?].*[.!?]/.test(t); }
+  function shortIpa(x) { return String(x).length <= 18 && !/[,;:—…]/.test(x) && !/[.!?].+/.test(x); }
   function trimClip(audio, rate) {
     const win = Math.max(1, Math.round(rate / 100)), n = Math.floor(audio.length / win);
     if (n < 4) return { audio: audio, lead: 0, tail: 0 };
@@ -349,7 +460,8 @@
        keep: it is being made ahead of time, and is finished and kept even if Pip is interrupted.
        pri: among speech made ahead of time, 1 is wanted soon and 0 is for later. */
     make: function (piece, my, keep, pri) {
-      const key = "2|" + S.settings.voice + "|" + piece.speed + "|" + (piece.ipa ? "ipa:" + piece.ipa : piece.text);
+      const lead = !!piece.short;
+      const key = (lead ? "3s|" : "2|") + S.settings.voice + "|" + piece.speed + "|" + (piece.ipa ? "ipa:" + piece.ipa : piece.text);
       const hit = cacheGet(key);
       if (hit) return Promise.resolve(hit);
       const self = this, going = inflight[key];
@@ -367,14 +479,23 @@
           const id = (entry.id = ++jobId), t0 = performance.now();
           pendingAudio[id] = { keep: !!keep, fn: function (m) {
             if (m.error || !m.audio) return res(null);
-            const t = trimClip(m.audio, m.rate), out = { audio: t.audio, rate: m.rate, lead: t.lead, tail: t.tail, took: Math.round(performance.now() - t0), work: m.ms || 0 };
+            let sound = m.audio;
+            if (lead) {
+              sound = cutLead(m.audio, m.rate, piece.speed);
+              if (!sound) {
+                /* The stop could not be found (it always should be): make it the plain way, once, and keep that. */
+                self.make(Object.assign({}, piece, { short: false }), my, keep, pri).then(function (c) { if (c) { cachePut(key, c); Kept.put(key, c); } res(c); });
+                return;
+              }
+            }
+            const t = trimClip(sound, m.rate), out = { audio: t.audio, rate: m.rate, lead: t.lead, tail: t.tail, took: Math.round(performance.now() - t0), work: m.ms || 0 };
             /* How fast this computer makes speech: time spent making it over how long it lasts. */
             if (m.ms && m.audio.length > m.rate * 0.4) { const x = m.ms / (m.audio.length / m.rate * 1000); self.rtf = self.rtf ? self.rtf * 0.7 + x * 0.3 : x; }
             cachePut(key, out);
             if (!t.silent) Kept.put(key, out);
             res(out);
           } };
-          self.worker.postMessage({ type: "say", id: id, seq: my, keep: !!keep, pri: pri ? 1 : 0, now: !!entry.now, ipa: piece.ipa || null, text: piece.ipa ? null : piece.text, voice: S.settings.voice, speed: piece.speed, gpu: true });
+          self.worker.postMessage({ type: "say", id: id, seq: my, keep: !!keep, pri: pri ? 1 : 0, now: !!entry.now, ipa: piece.ipa ? (lead ? LEAD_IPA : "") + piece.ipa + (/[.!?]$/.test(piece.ipa) ? "" : ".") : null, text: piece.ipa ? null : (lead ? LEAD_TEXT : "") + piece.text, voice: S.settings.voice, speed: piece.speed, gpu: true });
         });
       });
       if (keep) { inflight[key] = entry; entry.p.then(function () { if (inflight[key] === entry) delete inflight[key]; }); }
@@ -411,10 +532,13 @@
       const my = ++this.seq;
       if (this.worker) this.worker.postMessage({ type: "cancel", seq: my });
       dropPending();
-      this.last = lines;
-      if (!opt.quiet) Coach.show(lines.map(function (l) { return l.show != null ? l.show : l.text || ""; }).join(" ").trim());
-      if (S.settings.mute || S.flags.ttsOff) return;
+      this.last = lines; this.lastQuiet = !!opt.quiet;
+      Coach.again(true);
+      const whole = lines.map(function (l) { return l.show != null ? l.show : l.text || ""; }).join(" ").trim();
+      if (S.settings.mute || S.flags.ttsOff) { if (!opt.quiet) Coach.show(whole, true); return; }
+      if (!opt.quiet) Coach.show(sentencesOf(whole)[0] || whole);
       await this.speak(lines, opt, my);
+      if (!opt.quiet && my === this.seq) Coach.rest();
     },
     /* Pip's own voice must not be heard as the reader: listening is hushed exactly while Pip can be
        heard (and a moment after, for the echo), not while speech is only being prepared. */
@@ -424,15 +548,20 @@
       clearTimeout(this.quietT);
       this.quietT = setTimeout(function () { if (!self.sources.length && !self.sysTalking) { Mic.hush = false; VAD.reset(); } }, 180);
     },
-    /* Lines to the pieces the voice model is asked for: one per sentence (or per set of exact sounds). */
+    /* Lines to the pieces the voice model is asked for: one per sentence (or per set of exact sounds).
+       A piece of one to three words with no stop inside it is "short": see cutLead. */
     pieces: function (lines, opt) {
       const pace = this.pace(), out = [];
       const own = function (g) { return Math.round(g * pace.item); };
       lines.forEach(function (l) {
         const speed = l.speed || (opt && opt.slow ? pace.rate * 0.96 : pace.rate);
-        if (l.ipa) { out.push({ ipa: l.ipa, id: l.id, gap: l.gap != null ? own(l.gap) : pace.gap, speed: speed, show: l.text || "" }); return; }
-        sentencesOf(speakable(String(l.text).trim())).forEach(function (bit, k) {
-          out.push({ text: (pace.breathe ? breathe(bit) : bit).slice(0, 480), id: k === 0 ? l.id : null, gap: k === 0 && l.gap != null ? own(l.gap) : pace.gap, speed: speed });
+        if (l.ipa) { out.push({ ipa: l.ipa, id: l.id, gap: l.gap != null ? own(l.gap) : pace.gap, speed: speed, show: l.text || "", follow: l.follow || null, weights: l.weights || null, base: 0, short: l.short != null ? !!l.short : shortIpa(l.ipa) }); return; }
+        let base = 0;
+        sentencesOf(String(l.text).trim()).forEach(function (raw, k) {
+          const bit = speakable(raw), toks = l.follow ? raw.split(/\s+/).filter(Boolean) : null;
+          const text = (pace.breathe ? breathe(bit) : bit).slice(0, 480);
+          out.push({ text: text, id: k === 0 ? l.id : null, gap: k === 0 && l.gap != null ? own(l.gap) : pace.gap, speed: speed, follow: l.follow || null, toks: toks, base: base, short: l.short != null ? !!l.short : shortText(text) });
+          if (toks) base += toks.length;
         });
       });
       return out;
@@ -468,39 +597,63 @@
           if (i > 0) { const left = pieces[i].gap - (performance.now() - endedAt); if (left > 0) await P.pause(left); }
           if (my !== this.seq) break;
           if (this.lineCb && pieces[i].id) { try { this.lineCb({ line: i, id: pieces[i].id }); } catch (e) { /* display hook */ } }
+          if (!(opt && opt.quiet)) { const cap = pieces[i].text || pieces[i].show; if (cap) Coach.show(cap); }
+          if (pieces[i].follow && clip) this.pointAlong(pieces[i], clip, my);
           await this.play(clip, my);
           endedAt = performance.now();
         }
       } finally { if (my === this.seq) Coach.talk(false); }
+    },
+    /* Reading with a finger under the words: while a sentence plays, its words are pointed to one
+       after another. The voice model does not say when each word starts, so the time is shared
+       out by how many sounds each word has (a comma takes a little extra). line.follow(n) is
+       called with the word's place in the line. */
+    pointAlong: function (piece, clip, my) {
+      const self = this, dur = clip.audio.length / clip.rate * 1000;
+      const w = piece.weights ? piece.weights : piece.toks.map(function (t) {
+        const letters = K.clean(t), pr = letters ? K.lookup(letters) : null;
+        return (pr ? pr[0].ph.length : Math.max(1, Math.round(letters.length * 0.8))) + 0.6 + (/[,;:]$/.test(t) ? 2.2 : 0);
+      });
+      const total = w.reduce(function (a, b) { return a + b; }, 0) || 1;
+      let acc = 0;
+      w.forEach(function (t, i) {
+        const at = 30 + Math.max(0, dur - 110) * acc / total;
+        acc += w[i];
+        setTimeout(function () { if (my === self.seq) { try { piece.follow(piece.base + i); } catch (e) { /* display hook */ } } }, at);
+      });
     },
     /* One word, said inside a sentence and a little slower: short words like "an" come out clearly. */
     word: function (w, opt) { return this.say([{ text: "This word is " + w + ".", speed: this.pace().rate * 0.96 }], opt || { quiet: true }); },
     /* The exact sounds of a word, as the voice should say them. */
     ipaOf: function (word) {
       const prons = K.lookup(word);
-      return prons ? K.wordVoice(prons[0]) : null;
+      return prons ? K.wordVoice(K.voicePron(word, prons[0])) : null;
     },
-    /* Lines that say a word one syllable at a time, matched to the written chunks when they line up.
-       Returns null when the sounds of the word are not known. */
-    syllableLines: function (word, chunks) {
+    /* One short piece of exact sounds (a beat of a word, half of a compound word). onStart is
+       called as it starts to play. */
+    bit: function (ipa, text, onStart, gap) {
+      return { ipa: ipa, text: text || "", short: true, weights: [1], follow: onStart || null, gap: gap != null ? gap : 450, speed: this.pace().rate };
+    },
+    /* A word said one syllable at a time ("rab", "bit"): one piece per syllable, so the stop
+       between them is exact and a clap can land on each. A syllable never ends on a short vowel:
+       the next consonant closes it, the way a teacher claps a word (rab-bit, lem-mon). Each is
+       said as a whole little word, so its vowel is clear. onPart(i) is called as part i starts.
+       Returns null when the word's sounds are not known or do not match the written parts. */
+    sylLines: function (word, chunks, onPart, gap) {
       const prons = K.lookup(word);
       if (!prons) return null;
-      let syl = K.syllables(prons[0]);
+      let syl = K.syllables(K.voicePron(word, prons[0]));
       if (chunks && chunks.length !== syl.length) return null;
-      /* rab-bit: when the written syllable ends with a consonant, so does the spoken one. */
-      if (chunks) syl = syl.map(function (s, i) {
-        const ch = chunks[i], next = syl[i + 1];
-        if (next && /[^aeiouy]$/i.test(ch) && K.isVowel(s.ph[s.ph.length - 1]) && !K.isVowel(next.ph[0])) return { ph: s.ph + next.ph[0], stress: s.stress };
-        return s;
+      syl = syl.map(function (s2, i) {
+        const next = syl[i + 1], last = s2.ph[s2.ph.length - 1];
+        if (!next || !K.isVowel(last) || K.isVowel(next.ph[0])) return s2;
+        const close = chunks ? /[^aeiouy]$/i.test(chunks[i]) : "@EIUA".indexOf(last) >= 0 || (last === "x" && s2.stress);
+        return close ? { ph: s2.ph + next.ph[0], stress: s2.stress } : s2;
       });
-      const slow = this.pace().rate * 0.95;
-      return syl.map(function (s, i) { return { ipa: K.toVoice(s.ph, s.stress || syl.length === 1), id: "s" + i, gap: 450, speed: slow, text: chunks ? chunks[i] : "" }; });
-    },
-    /* A short word stretched out without stopping ("sssaaat"), the way children are taught to blend. */
-    stretchLine: function (word) {
-      const prons = K.lookup(word);
-      if (!prons) return null;
-      return { ipa: K.toVoice(prons[0].ph, true, true), id: "stretch", speed: Math.max(0.8, this.pace().rate * 0.9), gap: 300 };
+      const self = this;
+      return syl.map(function (s2, i) {
+        return self.bit(K.toVoice(s2.ph, true), chunks ? chunks[i] : K.spell(s2.ph), onPart ? function () { onPart(i); } : null, gap);
+      });
     },
     /* Raw audio for the self-test. */
     synth: function (ipa) { const my = this.seq; return this.make({ ipa: ipa, speed: 1 }, my); },
@@ -544,16 +697,20 @@
   const RATE = 16000, FR = 320;
   const Mic = (P.Mic = {
     finals: "", partial: "", state: "idle", reason: null, lastError: null, subs: [], free: false,
-    mode: "read", words: [], ptr: 0, paused: false, hush: false, busy: 0, details: {}, times: {}, log: [],
+    mode: "read", words: [], ptr: 0, paused: false, hush: false, busy: 0, sounding: false, snd: { n: 0, of: 0, sounded: false, codes: "", loose: [], at: 0, tries: 0 }, heardAt: 0, details: {}, times: {}, log: [],
     ok: function () { return !!S.caps.mic && !S.flags.micOff && S.models.ears !== "failed" && !(S.reader && S.reader.noMic); },
     text: function () { return (this.finals + " " + this.partial).trim(); },
     on: function (fn) { const subs = this.subs; subs.push(fn); return function () { const i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); }; },
     emit: function (kind) { this.subs.slice().forEach(function (fn) { try { fn(kind); } catch (e) { console.error(e); } }); },
     /* What the reader is about to say: one word ("word") or a passage ("read"). */
-    expect: function (words, mode) {
+    /* opt.sounding: the reader may say the word a sound at a time first. Mic.snd then follows how
+       far they have got ({ n, of, sounded }) and "sound" is sent to listeners as it changes. */
+    expect: function (words, mode, opt) {
       this.mode = mode || (words.length === 1 ? "word" : "read");
       this.words = words.map(function (w) { return { text: String(w), prons: K.lookup(w) }; });
       this.ptr = 0; this.carry = null;
+      this.sounding = !!(opt && opt.sounding);
+      this.snd = { n: 0, of: 0, sounded: false, codes: "", loose: [], at: 0, tries: 0 };
       const unknown = this.words.filter(function (w) { return !w.prons && K.clean(w.text); }).map(function (w) { return K.clean(w.text); });
       if (unknown.length) Ears.g2p(unknown).then(function (map) {
         Mic.words.forEach(function (w) { const ipa = map[K.clean(w.text)]; if (!w.prons && ipa) { const codes = K.fromIPA(ipa); if (codes.replace(/[',]/g, "")) { K.addPron(K.clean(w.text), [codes]); w.prons = K.lookup(w.text); } } });
@@ -741,11 +898,14 @@
       const w = this.idle.splice(0); w.forEach(function (f) { f(); });
     },
     opt: function () {
-      const r = S.reader;
-      return { tau: K.STRICT[S.settings.strict] || K.STRICT.standard, young: S.settings.young !== false && (!r || (r.age || 9) <= 7) };
+      const r = S.reader, lvl = r ? C.levels[r.level] : null;
+      /* A beginner reads word by word, sounding out as they go: nothing is skipped on their behalf. */
+      const beginner = !!lvl && (lvl.kind === "pre" || (lvl.kind === "unit" && lvl.unit < 10));
+      return { tau: K.STRICT[S.settings.strict] || K.STRICT.standard, young: S.settings.young !== false && (!r || (r.age || 9) <= 7), noSkip: beginner };
     },
     handle: async function (job) {
       let audio = job.audio, carryMs = 0, carryT0 = 0;
+      if (Mic.carry && Mic.carryAt && Date.now() - Mic.carryAt > 9000) Mic.carry = null;      /* too long ago to be the same word */
       if (Mic.carry && audio) {
         const gap = new Float32Array(2400), joined = new Float32Array(Mic.carry.length + gap.length + audio.length);
         joined.set(Mic.carry, 0); joined.set(gap, Mic.carry.length); joined.set(audio, Mic.carry.length + gap.length);
@@ -761,13 +921,51 @@
       if (S.models.rtf == null || m.seconds > 0.6) S.models.rtf = m.ms / 1000 / Math.max(0.3, m.seconds);
       if (!heard.length) return;
       const opt = this.opt();
+      Mic.heardAt = Date.now();
       if (job.mode === "word") {
         const w = Mic.words[0];
         if (!w) return;
         if (!w.prons) { Mic.put(w.text, { word: K.clean(w.text), ok: true, why: "unknown word" }); return; }
-        const t0 = Math.max(0, heard[0].f0 - 3), t1 = Math.min(Sx.T - 1, heard[heard.length - 1].f1 + 3);
-        const j = K.judge(Sx, t0, t1, w.prons, heard, Object.assign({ alone: true }, opt));
-        Mic.put(j.ok ? w.text : heardToken(j, w), { word: K.clean(w.text), ok: j.ok, heard: K.spell(j.heard), diffs: j.diffs, gap: j.gap, why: j.why });
+        const judgeSpan = function (hs) {
+          const t0 = Math.max(0, hs[0].f0 - 3), t1 = Math.min(Sx.T - 1, hs[hs.length - 1].f1 + 3);
+          return K.judge(Sx, t0, t1, w.prons, hs, Object.assign({ alone: true }, opt));
+        };
+        if (!Mic.sounding) {
+          const j = judgeSpan(heard);
+          Mic.put(j.ok ? w.text : heardToken(j, w), { word: K.clean(w.text), ok: j.ok, heard: K.spell(j.heard), diffs: j.diffs, gap: j.gap, why: j.why });
+          return;
+        }
+        /* The reader may be sounding the word out. What was said is split where they stopped; the
+           last run of sounds said together is the try at the whole word. */
+        const J = Mic.snd, prons = w.prons.some(function (p) { return p.st.length; }) ? w.prons.filter(function (p) { return p.st.length; }) : w.prons;
+        const len = prons[0].ph.length, groups = K.groups(heard, 12), last = groups[groups.length - 1];
+        if (Date.now() - J.at > 12000) { J.codes = ""; J.loose = []; J.n = 0; }       /* a long silence: start again */
+        J.at = Date.now();
+        if (last.length >= Math.min(2, len)) {
+          const j = judgeSpan(last);
+          if (j.ok) {
+            J.n = J.of = len; J.sounded = true; J.codes = ""; J.loose = [];
+            Mic.put(w.text, { word: K.clean(w.text), ok: true, heard: K.spell(j.heard), diffs: [], gap: j.gap, why: j.why, soundedFirst: groups.length > 1 });
+            Mic.emit("sound");
+            return;
+          }
+        }
+        groups.forEach(function (g) { g.forEach(function (h) { J.codes += h.c; J.loose.push(g.length === 1); }); });
+        if (J.codes.length > 40) { J.codes = J.codes.slice(-40); J.loose = J.loose.slice(-40); }
+        const sd = K.sounding(prons, J.codes, J.loose);
+        if (sd.n > 0) {
+          J.n = sd.n; J.of = sd.of;
+          if (sd.done) { J.sounded = true; J.codes = ""; J.loose = []; }             /* every sound said, one at a time */
+          Mic.emit("sound");
+          return;
+        }
+        /* Not the start of the word. Sounds said together are a try at the word, and it was wrong. */
+        if (last.length >= Math.max(2, len - 1)) {
+          const j = judgeSpan(last);
+          J.codes = ""; J.loose = []; J.n = 0; J.tries++;
+          Mic.put(heardToken(j, w), { word: K.clean(w.text), ok: false, heard: K.spell(j.heard), diffs: j.diffs, gap: j.gap, why: j.why });
+        }
+        Mic.emit("sound");
         return;
       }
       /* Reading: line the sounds up with a window of the text around where the reader is. */
@@ -779,7 +977,8 @@
         if (!it.complete && !job.final) {
           /* The speech stopped in the middle of this word: hold on to its sound and finish it with the next stretch. */
           const from = Math.max(0, (it.heard[0].f0 - 3) * FR);
-          Mic.carry = audio.slice(from); Mic.carryT0 = timeOf(Math.max(0, it.heard[0].f0 - 3));
+          Mic.carry = audio.slice(from); Mic.carryT0 = timeOf(Math.max(0, it.heard[0].f0 - 3)); Mic.carryAt = Date.now();
+          Mic.emit("sound");
           break;
         }
         const t0 = Math.max(0, it.heard[0].f0 - 2), t1 = Math.min(Sx.T - 1, it.heard[it.heard.length - 1].f1 + 2);
@@ -808,6 +1007,23 @@
 
   /* Check the whole chain with Pip's own voice: say words right and wrong, and see whether the
      listening tells them apart. Used by the grown-up check and to tune how strict it is. */
+  /* Speech from the voice model at the listening model's rate, with a little silence around it. */
+  P.to16 = async function (clip) {
+    const n = Math.ceil(clip.audio.length * RATE / clip.rate);
+    try {
+      const oc = new OfflineAudioContext(1, n, RATE), b = oc.createBuffer(1, clip.audio.length, clip.rate);
+      b.getChannelData(0).set(clip.audio);
+      const src = oc.createBufferSource();
+      src.buffer = b; src.connect(oc.destination); src.start();
+      const x = (await oc.startRendering()).getChannelData(0), a = new Float32Array(x.length + 6400);
+      a.set(x, 3200);
+      return a;
+    } catch (e) {
+      const a = new Float32Array(n + 6400);
+      for (let k = 0; k < n; k++) a[k + 3200] = clip.audio[Math.floor(k * clip.rate / RATE)];
+      return a;
+    }
+  };
   P.selfTest = async function (onStep) {
     const cases = [
       ["shady", "ʃˈeɪdi", true], ["shady", "ʃˈædi", false], ["jogger", "dʒˈɑːɡɚ", true], ["jogger", "dʒˈʌɡɚ", false],
@@ -822,11 +1038,10 @@
     }
     if (!Voice.ready() || S.models.ears !== "ready") return { error: "The voice or the listening is not ready.", cases: out };
     for (const c of cases) {
-      const clip = await Voice.make({ ipa: c[1], speed: 0.95 }, Voice.seq);
+      const clip = await Voice.make({ ipa: c[1], speed: 0.95, short: true }, Voice.seq);
       if (!clip) { out.push({ word: c[0], said: c[1], expect: c[2], error: "no audio" }); continue; }
       /* 24 kHz to 16 kHz, with a little silence around it. */
-      const n = Math.floor(clip.audio.length * RATE / clip.rate), a = new Float32Array(n + 6400);
-      for (let k = 0; k < n; k++) a[k + 3200] = clip.audio[Math.floor(k * clip.rate / RATE)];
+      const a = await P.to16(clip);
       const m = await Ears.run(a);
       const Sx = K.prepare(m.logits, m.T, m.V, MAP), heard = K.greedy(Sx), prons = K.lookup(c[0]);
       const j = heard.length ? K.judge(Sx, Math.max(0, heard[0].f0 - 3), Math.min(Sx.T - 1, heard[heard.length - 1].f1 + 3), prons, heard, Object.assign({ alone: true }, Ears.opt())) : { ok: false, heard: "", gap: 0 };
