@@ -68,12 +68,13 @@
      placed where it lines up best with what came before, so a voice keeps its pitch and a hiss
      stays a hiss. */
   function stretch(seg, rate, target, noise) {
-    const W = Math.round(rate * (noise ? 0.03 : 0.04)), H = W >> 1;
-    if (seg.length < W * 2) return seg;
+    /* Pieces of 30 to 40 ms; shorter when the steady part itself is short (a quick l or n). */
+    const W = Math.max(2, Math.min(Math.round(rate * (noise ? 0.03 : 0.04)), Math.floor(seg.length / 3)) & ~1), H = W >> 1;
+    if (seg.length < Math.round(rate * 0.02)) return seg;
     const n = Math.max(target, seg.length), out = new Float32Array(n + W), wsum = new Float32Array(n + W);
     const win = new Float32Array(W);
     for (let i = 0; i < W; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (W - 1));
-    const tol = Math.round(rate * 0.012);
+    const tol = Math.max(1, Math.min(Math.round(rate * 0.012), Math.floor(W / 3)));
     let src = 0, step = (seg.length - W) / Math.max(1, (n - W) / H), seed = 7;
     for (let o = 0; o + W <= out.length - 1 && o < n; o += H) {
       let at = Math.round(src);
@@ -130,10 +131,8 @@
     let out = null, cut = null;
     if (kind === "hiss") {
       /* After the vowel: the hiss, from where it starts until it fades. */
-      const s0 = first(cls, "F", vow[1], cls.length);
-      if (s0 < 0) return null;
-      cut = runFrom(cls, "F", s0);
-      if (cut[1] - cut[0] < 8) return null;
+      cut = longest(cls, "F", vow[1]);
+      if (!cut || cut[1] - cut[0] < 8) return null;
       const seg = a.slice(at(cut[0]), at(cut[1]));
       out = fade(level(stretch(seg.slice(Math.round(seg.length * 0.1), Math.round(seg.length * 0.85)), rate, hold, true), 0.07), rate, 45, 110);
     } else if (kind === "hum") {
@@ -185,9 +184,9 @@
       out = fade(level(seg.slice(), 0.07), rate, 4, 40);
     } else if (kind === "ks") {
       /* After the vowel: the k and the s together. */
-      const s0 = first(cls, "F", vow[1], cls.length);
-      if (s0 < 0) return null;
-      cut = [vow[1], runFrom(cls, "F", s0)[1]];
+      const fr = longest(cls, "F", vow[1]);
+      if (!fr) return null;
+      cut = [vow[1], fr[1]];
       const seg = a.slice(at(cut[0]), at(cut[1]));
       out = fade(level(seg.slice(), 0.065), rate, 6, 70);
     }
