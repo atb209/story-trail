@@ -835,6 +835,9 @@
     const band = bands.filter(function (b) { return b[0] === paceBand; })[0], age = band[2], d = P.PACE_DEFAULT[band[0]];
     const cur = function () { return Object.assign({}, d, (S.settings.pace || {})[band[0]] || {}); };
     const note = el("p", { class: "pacenote", role: "status", "aria-live": "polite" });
+    /* After a change, the last sample plays again by itself so the difference can be heard at once. */
+    let last = null, again = 0;
+    function replay() { if (!last) return; clearTimeout(again); again = setTimeout(function () { play(last); }, 200); }
     function save(k, v) {
       S.settings.pace = S.settings.pace || {};
       const o = Object.assign({}, cur()); o[k] = v;
@@ -845,6 +848,7 @@
       const input = el("input", { type: "range", min: String(min), max: String(max), step: String(step), value: String(cur()[k]), id: "pace-" + k, "aria-label": label });
       const val = el("span", { class: "paceval", text: show(cur()[k]) });
       input.addEventListener("input", function () { const v = parseFloat(input.value); val.textContent = show(v); save(k, v); });
+      input.addEventListener("change", replay);
       return el("div", { class: "paceslider" }, [
         el("label", { for: "pace-" + k }, [el("strong", { text: label }), " ", val]),
         input,
@@ -874,21 +878,31 @@
           { text: "Listen again.", gap: young ? X(1100) : hold }, { text: "Cup.", gap: hold }, { text: "Cake.", gap: young ? X(450) : X(300) }, { text: "Together they make cupcake.", gap: young ? X(900) : hold }];
       },
     };
-    function play(which) {
+    /* The whole sample is made before it plays. Otherwise the time this computer takes to make each
+       sentence becomes part of the stops, and a change to the sliders gets lost in those waits. */
+    let tok = 0;
+    async function play(which) {
       if (S.settings.mute) { note.textContent = "Pip is muted. Turn sound on in Settings first."; return; }
       if (!Voice.can()) { note.textContent = "Pip's voice is not set up on this computer yet."; return; }
+      last = which;
+      const my = ++tok;
+      Voice.stop();
       const lines = samples[which]().map(function (l, i) { return Object.assign({ id: "pace" + i }, l); });
       const words = lines.map(function (l) { return l.text; }).join(" ").split(/\s+/).filter(Boolean).length;
+      note.textContent = "Getting it ready…";
+      await Voice.primeAll(lines, { age: age });
+      if (my !== tok || !document.body.contains(note)) return;
       let t0 = 0;
       const was = Voice.lineCb;
       Voice.lineCb = function (e) { if (!t0 && e && e.id === "pace0") t0 = performance.now(); if (was) { try { was(e); } catch (x) { /* display */ } } };
-      note.textContent = Voice.ready() ? "Playing…" : "Getting Pip ready…";
-      Voice.say(lines, { age: age, quiet: true }).then(function () {
-        Voice.lineCb = was;
-        if (!t0) { note.textContent = ""; return; }
-        const wpm = Math.round(words / ((performance.now() - t0) / 60000));
-        note.textContent = "That was about " + wpm + " words a minute, counting the stops." + (which === "talk" ? " Guide for preschool to 3rd grade: about 120 to 130." : "");
-      });
+      const p = cur();
+      note.textContent = "Playing at " + Math.round(p.rate * 100) + "% speed…";
+      await Voice.say(lines, { age: age, quiet: true });
+      Voice.lineCb = was;
+      if (my !== tok) return;
+      if (!t0) { note.textContent = ""; return; }
+      const wpm = Math.round(words / ((performance.now() - t0) / 60000));
+      note.textContent = "That was about " + wpm + " words a minute, counting the stops." + (which === "talk" ? " Guide for preschool to 3rd grade: about 120 to 130." : "");
     }
     const btn = function (text, which) { return el("button", { class: "btn quiet small", type: "button", text: text, onclick: function () { play(which); } }); };
     return el("section", { class: "card pace" }, [
@@ -899,14 +913,14 @@
         const names = who(b[0]);
         return el("button", { class: "tab" + (b[0] === band[0] ? " on" : ""), type: "button", role: "tab", "aria-selected": b[0] === band[0] ? "true" : "false", text: b[1] + (names.length ? " (" + names.join(", ") + ")" : ""), onclick: function () { paceBand = b[0]; app.showGrown("pace"); } });
       })),
-      slider("rate", "Talking speed:", 0.8, 1.2, 0.01, function (v) { return Math.round(v * 100) + "%"; }, "slower", "faster"),
+      slider("rate", "Talking speed:", 0.7, 1.3, 0.01, function (v) { return Math.round(v * 100) + "%"; }, "slower", "faster"),
       slider("gap", "Stop after each sentence:", 0, 1500, 50, secs, "shorter", "longer"),
       slider("opt", "Stop between answer choices:", 100, 1500, 25, secs, "shorter", "longer"),
       slider("ex", "Worked examples (basket … ball):", 0.5, 2, 0.05, function (v) { return v.toFixed(2).replace(/0$/, "") + "×"; }, "quicker", "slower"),
       el("div", { class: "row" }, [btn("▶ Hear Pip talk", "talk"), btn("▶ Hear answer choices", "choices"), btn("▶ Hear a worked example", "example"),
-        el("button", { class: "ghost small", type: "button", text: "■ Stop", onclick: function () { Voice.stop(); note.textContent = ""; } })]),
+        el("button", { class: "ghost small", type: "button", text: "■ Stop", onclick: function () { tok++; last = null; Voice.stop(); note.textContent = ""; } })]),
       note,
-      el("p", { class: "muted small", text: "The first time you play at a new speed, Pip takes a moment to make the speech. Each reader can still be nudged slower or faster under Readers > Edit." }),
+      el("p", { class: "muted small", text: "Play a sample, then move a slider: the sample plays again with the change. At a new speed Pip first makes the speech, so there is a short wait before it plays. Each reader can still be nudged slower or faster under Readers > Edit." }),
       el("div", { class: "row" }, [el("button", { class: "ghost small", type: "button", text: "Back to the starting point for " + band[1].toLowerCase(), onclick: function () {
         if (S.settings.pace) { delete S.settings.pace[band[0]]; P.saveSettings(); }
         app.showGrown("pace");
@@ -921,19 +935,29 @@
     const show = function (v) { val.textContent = v <= 0 ? "Heart's own voice" : v < 0.2 ? "a touch brighter" : v < 0.4 ? "brighter" : "very bright"; };
     const input = el("input", { type: "range", min: "0", max: "0.6", step: "0.05", value: String(cur()), id: "pace-mood", "aria-label": "Pip's mood" });
     show(cur());
+    let tok = 0, heard = false, again = 0;
     input.addEventListener("input", function () { const v = parseFloat(input.value); show(v); S.settings.mood = v; P.saveSettings(); });
-    const hear = function () {
+    input.addEventListener("change", function () { if (heard) { clearTimeout(again); again = setTimeout(hear, 200); } });
+    async function hear() {
+      if (S.settings.mute) { note.textContent = "Pip is muted. Turn sound on in Settings first."; return; }
       if (!Voice.can()) { note.textContent = "Pip's voice is not set up on this computer yet."; return; }
-      note.textContent = Voice.ready() ? "Playing…" : "Getting Pip ready…";
-      Voice.say(["Great job! You read that whole page all by yourself.", "Let's see what happens next!"], { quiet: true }).then(function () { note.textContent = ""; });
-    };
+      heard = true;
+      const my = ++tok, lines = ["Great job! You read that whole page all by yourself.", "Let's see what happens next!"];
+      Voice.stop();
+      note.textContent = "Getting it ready…";
+      await Voice.primeAll(lines, {});
+      if (my !== tok || !document.body.contains(note)) return;
+      note.textContent = "Playing…";
+      await Voice.say(lines, { quiet: true });
+      if (my === tok) note.textContent = "";
+    }
     return el("section", { class: "card pace" }, [
       el("h2", { text: "Pip's mood" }),
-      el("p", { text: "Pip's voice is Heart, the warm voice. Slide right to mix in a little of a brighter, more upbeat voice, so Pip sounds happier. It stays Pip; only the tone changes." }),
+      el("p", { text: "Pip's voice is Heart, the warm voice. Slide right and Pip's voice gets a little higher and brighter, so Pip sounds happier. The pace stays the same. Tap Hear Pip, then move the slider: Pip says it again in the new tone." }),
       el("div", { class: "paceslider" }, [el("label", { for: "pace-mood" }, [el("strong", { text: "Mood:" }), " ", val]), input, el("div", { class: "paceends" }, [el("span", { text: "calm" }), el("span", { text: "cheerful" })])]),
-      el("div", { class: "row" }, [el("button", { class: "btn quiet small", type: "button", text: "▶ Hear Pip", onclick: hear }), el("button", { class: "ghost small", type: "button", text: "■ Stop", onclick: function () { Voice.stop(); note.textContent = ""; } })]),
+      el("div", { class: "row" }, [el("button", { class: "btn quiet small", type: "button", text: "▶ Hear Pip", onclick: hear }), el("button", { class: "ghost small", type: "button", text: "■ Stop", onclick: function () { tok++; heard = false; Voice.stop(); note.textContent = ""; } })]),
       note,
-      el("p", { class: "muted small", text: "After a change, Pip makes each line in the new tone the first time it is said, so there can be short waits for a while." }),
+      el("p", { class: "muted small", text: "After a change, Pip makes each line in the new tone the first time it is said, so there can be short waits in lessons for a while." }),
     ]);
   }
   /* Microphone check: see whether Pip hears a reader's voice, and what Pip makes of it. */
@@ -952,9 +976,12 @@
     const filter = el("input", { type: "checkbox", id: "mic-filter" });
     filter.checked = S.settings.micFilter !== false;
     filter.addEventListener("change", function () { S.settings.micFilter = filter.checked; P.saveSettings(); if (micCheck) { stopMicCheck(); state.textContent = "Changed. Start the check again."; } });
+    const littleNote = el("p", { class: "muted small", text: "" });
+    const showLittle = function () { littleNote.textContent = who && (who.age || 7) <= 4 ? who.name + " is 4 or under. Listening programs learn from grown-ups' voices and can't make out what a child this young says, so Pip doesn't judge " + who.name + "'s words sound by sound. Pip listens for a voice, counts it as a try, and says the word back. Here you'll see ✓ each time Pip hears " + who.name + "." : ""; littleNote.hidden = !littleNote.textContent; };
     const pick = el("div", { class: "row pacebands" }, S.readers.map(function (r) {
-      return el("button", { class: "tab" + (r === who ? " on" : ""), type: "button", text: r.name, onclick: function () { who = r; Array.prototype.forEach.call(pick.children, function (b) { b.classList.toggle("on", b.textContent === r.name); }); } });
+      return el("button", { class: "tab" + (r === who ? " on" : ""), type: "button", text: r.name, onclick: function () { who = r; showLittle(); if (micCheck) begin(); Array.prototype.forEach.call(pick.children, function (b) { b.classList.toggle("on", b.textContent === r.name); }); } });
     }));
+    showLittle();
     function begin() {
       stopMicCheck();
       const was = S.reader;
@@ -971,7 +998,7 @@
           if (kind !== "text") return;
           const e = Mic.log[Mic.log.length - 1];
           if (!e || !e.info) return;
-          const li = el("li", { text: (e.info.ok ? "✓ Heard \"" + word + "\"" : "✗ Heard something else") + (e.info.heard ? " (sounds: " + e.info.heard + ")" : "") });
+          const li = el("li", { text: e.info.effort ? "✓ Heard " + (who ? who.name : "your child") + "'s voice. That counts as a try." : (e.info.ok ? "✓ Heard \"" + word + "\"" : "✗ Heard something else") + (e.info.heard ? " (sounds: " + e.info.heard + ")" : "") });
           heardList.insertBefore(li, heardList.firstChild);
           while (heardList.children.length > 6) heardList.removeChild(heardList.lastChild);
           Mic.expect([word], "word");
@@ -991,6 +1018,7 @@
       el("h2", { text: "Microphone check" }),
       el("p", { text: "If Pip does not seem to hear your child, test it here. Pick who is talking, press Start, and have them say the word \"" + word + "\" a few times in their normal reading voice." }),
       S.readers.length ? pick : null,
+      littleNote,
       el("div", { class: "pic big", text: word }),
       meter,
       el("p", { class: "muted small", text: "The bar is how loud the microphone hears the room. The line is how loud a voice must be for Pip to listen. When your child talks, the bar should go past the line." }),

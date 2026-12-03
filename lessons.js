@@ -21,6 +21,9 @@
   function click(run, node) { return until(run, new Promise(function (res) { node.addEventListener("click", function () { res(); }, { once: true }); })); }
   function elapsed(run) { return run.spent + (Date.now() - run.t0); }
   function young(r) { return (r.age || 7) <= 7; }
+  /* 4 and under: Pip listens for a try, not for exact sounds (see Mic.little). */
+  function little(r) { return (r.age || 7) <= 4; }
+  function tried(w) { const d = (Mic.details || {})[K ? K.clean(w) : String(w).toLowerCase()]; return !!(d && d.effort); }
   function star(run, n) {
     run.cur += n || 1;
     const s = document.getElementById("starCount");
@@ -1039,14 +1042,27 @@
     }
     again.disabled = true; holder.textContent = "";
     if (ok) { Sfx.good(); Coach.cheer(); parts.forEach(function (p) { p.classList.add("good"); }); }
-    await until(run, Promise.race([Voice.say(ok ? "Yes! You read " + w + "." : "Good try. We will see that word again soon."), pause(5000)]));
-    return ok;
+    const justTried = ok && Mic.ok() && tried(w);
+    await until(run, Promise.race([Voice.say(justTried ? "Good try! " + cap(w) + "." : ok ? "Yes! You read " + w + "." : "Good try. We will see that word again soon."), pause(5000)]));
+    return ok && !justTried;
   }
 
   /* A run of word cards. With the mic it listens the whole time and moves on by itself.
      There is nothing to tap: a word is read, or it times out and comes back another day. */
   /* Wait for one word in what the microphone is hearing now. A one-letter word ("I", "a") is too
      short to catch reliably, so any speech counts for it. */
+  /* Wait for a child's voice (any words), then a short quiet. True if heard within ms. */
+  function waitVoice(run, ms) {
+    const t0 = Date.now();
+    return new Promise(function (res) {
+      const timer = setInterval(function () {
+        const v = Mic.voiceAt || 0, V = P.VAD;
+        if (run.cancelled || Mic.state === "idle") { clearInterval(timer); return res(false); }
+        if (v > t0 && !(V && V.on) && Date.now() - v > 300) { clearInterval(timer); return res(true); }
+        if (v <= t0 && !(V && V.on) && Date.now() - t0 > ms) { clearInterval(timer); return res(false); }
+      }, 150);
+    });
+  }
   function waitWord(run, target, ms) {
     return new Promise(function (resolve) {
       const cut = E.tokens(Mic.text()).length;
@@ -1094,7 +1110,7 @@
   async function flash(run, items, o) {
     o = o || {};
     const coached = [], heard = {};
-    const results = items.map(function () { return false; });
+    const results = items.map(function () { return false; }), triedK = [];
     const dots = items.map(function () { return el("div", { class: "dot" }); });
     const slot = el("div"), foot = el("div", { class: "row center" }), note = el("p", { class: "hint" });
     act([el("div", { class: "dots" }, dots), slot, note, foot]);
@@ -1165,6 +1181,11 @@
           k--; continue;
         }
         mark(k, res === true, node);
+        if (res === true && tried(items[k].w)) {
+          /* A little reader's try: cheered like any other, but not counted as read. */
+          results[k] = false; triedK.push(k); coached.push(k);
+          await until(run, Promise.race([Voice.say("Good try! " + cap(items[k].w) + ".", { quiet: true }), pause(4000)]));
+        }
         if (res !== true && said) heard[k] = said;
         if (res !== true && o.coach) {
           /* Help on the spot: say the word, then the reader says it back. Nothing is left to guess. */
@@ -1206,7 +1227,7 @@
       if (o.stopAfterMisses && results.slice(0, k + 1).filter(function (x) { return !x; }).length >= o.stopAfterMisses) break;
     }
     if (useMic && !o.keepMic) await Mic.stop();
-    results.coached = coached; results.heard = heard;
+    results.coached = coached; results.heard = heard; results.tried = triedK;
     return results;
   }
 
@@ -1271,6 +1292,7 @@
   function chunkText(x) { return document.createTextNode(E.chunks(x.w, x.marked).join("·")); }
   function noteWords(r, items, results) {
     items.forEach(function (x, i) {
+      if (results.tried && results.tried.indexOf(i) >= 0) return;       /* a little reader's try: not judged either way */
       E.notePattern(r, x.w, results[i]);
       if (!results[i]) E.noteWord(r, x.w, false);
       else if (r.words[x.w.toLowerCase()]) E.noteWord(r, x.w, true);
@@ -1375,7 +1397,8 @@
     finally { Voice.lineCb = null; T.busy = false; }
     await pause(500);
   }
-  /* You do: listen while the reader works on the word. Returns "read", "helped" or "missed". */
+  /* You do: listen while the reader works on the word. Returns "read", "helped", "missed", or "tried"
+     (a reader 4 or under said something: a try, not judged). */
   async function tryWord(run, x, T, note) {
     const w = x.w, target = E.tokens(w)[0];
     let tries = 0, nudges = 0, saidFast = false, modelled = false;
@@ -1409,7 +1432,7 @@
       Mic.expect([w], "word", { sounding: true }); cut = E.tokens(Mic.text()).length; lastActive = Date.now(); saidFast = true;
       for (let k = 0; k < 2; k++) {
         const ev = await waitFor(9000);
-        if (ev === "read") return "helped";
+        if (ev === "read") return tried(w) ? "tried" : "helped";
         if (ev === "stopped") return "missed";
         if (ev.indexOf("wrong") === 0 && k === 0) { await until(run, Voice.say("Almost. The word is " + w + ". Say " + w + ".", { quiet: true })); lastActive = Date.now(); continue; }
         break;
@@ -1418,7 +1441,7 @@
     };
     for (;;) {
       const ev = await waitFor(nudges ? 11000 : 8000);
-      if (ev === "read") return tries || modelled ? "helped" : "read";
+      if (ev === "read") return tried(w) ? "tried" : tries || modelled ? "helped" : "read";
       if (ev === "stopped") return "stopped";
       if (ev === "sounded") {
         saidFast = true; T.lit(99);
@@ -1493,7 +1516,7 @@
   /* The whole activity: one tap on the microphone, then word after word. */
   async function soundWords(run, items, a) {
     const r = run.reader, lvl = C.levels[r.level], st = r.unit || {};
-    const results = items.map(function () { return false; }), heard = {}, coached = [];
+    const results = items.map(function () { return false; }), heard = {}, coached = [], triedK = [];
     const dots = items.map(function () { return el("div", { class: "dot" }); });
     const slot = el("div", { class: "wordslot" }), note = el("p", { class: "hint" }), foot = el("div", { class: "row center" });
     act([el("div", { class: "dots" }, dots), slot, note, foot]);
@@ -1551,21 +1574,23 @@
           if (!live) break;
           k--; continue;
         }
-        if (out === "read" || out === "helped") { T.all(true); }
+        if (out === "read" || out === "helped" || out === "tried") { T.all(true); }
       }
       if (out === "stopped") break;
       results[k] = out === "read";
       if (out !== "read") coached.push(k);
-      dots[k].classList.add(out === "read" ? "ok" : "no");
+      if (out === "tried") triedK.push(k);
+      dots[k].classList.add(out === "read" || out === "tried" ? "ok" : "no");
       const tok = E.tokens(Mic.text());
       if (out !== "read") { const info = (Mic.details || {})[K ? K.clean(x.w) : x.w.toLowerCase()]; if (info && info.heard && !info.ok) heard[k] = info.heard; else if (tok.length) heard[k] = heard[k] || null; }
       if (out === "read") { Sfx.good(); star(run); P.burst(slot, 12); Coach.cheer(); await until(run, Voice.say(["Yes! " + cap(x.w) + "."], { quiet: true })); }
+      else if (out === "tried") { Sfx.good(); star(run); Coach.cheer(); await until(run, Voice.say(["Good try! " + cap(x.w) + "."], { quiet: true })); }
       else if (out === "helped") { star(run); await until(run, Voice.say(["Good. " + cap(x.w) + "."], { quiet: true })); }
       else await until(run, Voice.say(["The word is " + x.w + ". We will try it again another day."], { quiet: true }));
       await pause(450);
     }
     if (Mic.state !== "idle") await Mic.stop();
-    results.heard = heard; results.coached = coached;
+    results.heard = heard; results.coached = coached; results.tried = triedK;
     return results;
   }
 
@@ -1604,7 +1629,8 @@
     const fresh = coach && !results ? items.filter(function (x) { return x.kind === "new"; }).slice(0, 3) : [];
     if (fresh.length && Voice.can()) await modelWords(run, fresh, lvl.unit);
     if (!results) results = await flash(run, items, { coach: coach, say: fresh.length ? "Your turn. Tap the microphone first. Then read each word out loud." : null });
-    const missed = items.filter(function (x, i) { return !results[i]; });
+    const triedSet = results.tried || [];
+    const missed = items.filter(function (x, i) { return !results[i] && triedSet.indexOf(i) < 0; });
     noteWords(r, items, results);
     items.forEach(function (x, i) { if (!results[i] && results.heard[i]) E.noteMiscue(r, x.w.toLowerCase(), results.heard[i]); });
     if (lvl.kind === "unit") r.unit.ptrW += a.newCount || 0;      /* move on to fresh words next time, finished or not */
@@ -1614,7 +1640,7 @@
       const x = toDrill[k];
       await drill(run, Object.assign({ heard: results.heard[items.indexOf(x)] }, x), k === 0 ? "Let's fix " + (toDrill.length > 1 ? "a few tricky words." : "one tricky word.") : null);
     }
-    return { n: items.length, c: results.filter(Boolean).length, missed: missed.map(function (x) { return x.w; }) };
+    return { n: items.length - triedSet.length, c: results.filter(Boolean).length, missed: missed.map(function (x) { return x.w; }) };
   };
 
   /* ================= A reading rule: a real lesson, one idea per screen ================= */
@@ -2025,6 +2051,49 @@
     }
     if (o.paged) showPage(0); else showAll();
     act([head, book, help, note, ctl]);
+
+    /* Echo reading for readers 4 and under: Pip reads a sentence while pointing to each word, then
+       the child says it back. A listening model cannot follow a 3- or 4-year-old word by word, so Pip
+       listens only for a voice and moves on. Nothing is marked right or wrong. */
+    if (little(r) && Mic.ok()) {
+      const t0 = Date.now();
+      head.textContent = "I read it. Then you say it.";
+      const mb = micButton();
+      ctl.textContent = ""; ctl.appendChild(mb);
+      Voice.say("Tap the microphone. I will read, then you say it after me.");
+      const live = await micGo(run, mb);
+      ctl.textContent = "";
+      if (live) {
+        for (let p = 0; p < pages.length; p++) {
+          if (o.paged) showPage(p);
+          const sents = [];
+          let cur = [];
+          Lay.words.forEach(function (w, i) { if (w.page !== p) return; cur.push(i); if (/[.!?]["”’')]*$/.test(w.text)) { sents.push(cur); cur = []; } });
+          if (cur.length) sents.push(cur);
+          for (let k = 0; k < sents.length; k++) {
+            const sw = sents[k];
+            const point = function (j) { spans.forEach(function (sp) { sp.classList.remove("saying"); }); if (sw[j] != null) spans[sw[j]].classList.add("saying"); };
+            note.textContent = "Listen.";
+            await until(run, Promise.race([Voice.say([{ text: sw.map(function (i) { return Lay.words[i].text; }).join(" "), follow: point }], { quiet: true }), pause(20000)]));
+            spans.forEach(function (sp) { sp.classList.remove("saying"); });
+            sw.forEach(function (i) { spans[i].classList.add("echo"); });
+            note.textContent = "Your turn. Say it.";
+            await until(run, Promise.race([Voice.say("Your turn.", { quiet: true }), pause(4000)]));
+            const said = await until(run, waitVoice(run, 9000));
+            sw.forEach(function (i) { spans[i].classList.remove("echo"); if (said) spans[i].classList.add("ok"); });
+            if (said) Sfx.good();
+            await pause(350);
+          }
+        }
+        if (Mic.state !== "idle") await Mic.stop();
+        note.textContent = "";
+        showAll();
+        star(run); Coach.cheer();
+        await until(run, Promise.race([Voice.say("You said the whole thing with me. Great job!", { quiet: true }), pause(6000)]));
+        const total = Lay.words.filter(function (w) { return w.n; }).length;
+        return { att: 0, c: 0, wcpm: null, missed: [], helped: [], ms: Date.now() - t0, total: total, frac: 1, pauses: null, lay: Lay, status: Lay.words.map(function () { return "none"; }), heardAs: {}, details: {}, fixed: 0, echo: true };
+      }
+    }
 
     let score = null, ms = 0, helped = [], pauses = null, empty = 0, byHand = !Mic.ok(), modelled = false, lastDetails = {};
     const tAt = new Array(n), suspect = {}, seenFor = {}, toldAt = {};

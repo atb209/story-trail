@@ -753,3 +753,7 @@ input[type="password"] { width: 100%; }
 .michear { list-style: none; padding: 0; margin: 6px 0; }
 .michear li { padding: 3px 0; font-weight: 600; }
 .pace .pic.big { font-size: 3.2rem; font-weight: 800; letter-spacing: 0.04em; }
+
+/* Round 8: echo reading for readers 4 and under — the sentence to say back is underlined; said ones turn green. */
+.w.echo { box-shadow: inset 0 -5px 0 var(--sun); }
+.w.ok { color: var(--good); }

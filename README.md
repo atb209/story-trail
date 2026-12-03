@@ -36,7 +36,13 @@ A static site with no server code.
 - Everything Pip says is made on the device, one sentence at a time, trimmed of the model's own silence, and kept in the browser so it starts at once the next time.
 - The voice model is weak on very short things said alone (a lone "Sat." or one beat of a word). Those are made behind a short lead-in sentence ("Now listen. Sat.") and the lead-in is cut off at the stop between the two, which is found in the sound itself. Measured with the listening model, this turns garbled short words into clean ones.
 - The listening model hears "or" and "ar" as one vowel, so the dictionary writes them the same way; when Pip speaks exact sounds, the spelling decides which one is said (corn is not "carn").
+- Pip's mood (Tune Pip tab) blends a little of a brighter voice into Heart's and lifts the pitch: the speech is made slightly slower and played slightly faster (up to about two semitones), so the pace does not change.
+- The pace and mood samples in Tune Pip are made in full before they play, so the stops heard are exactly the ones set, and a sample plays again by itself when a slider is moved. (In lessons, a sentence that is not ready yet still adds to the stop before it; Pip makes speech about as fast as it is spoken, so lines are made ahead where they can be.)
 - Letter sounds (`lettersounds.js`): the voice model adds a vowel to a lone sound ("suh"), so each sound is cut out of a word Pip says well (s from "bus", m from "hum", the short vowels from "hat", "pet", "pit", "hot", "hut") and held by waveform-similarity overlap-add, so a hum keeps its pitch and a hiss stays a hiss. Quick sounds (b, p, t…) are kept short. They are made once on the device, in the background, and kept. A letter's sound is only played where the word really has it (not the y in "my" or the s in "is").
+
+## Listening to the youngest readers
+
+Speech recognizers learn from grown-ups' voices and do poorly on 3- and 4-year-olds, whose speech is still developing. So for readers 4 and under, Pip does not judge words sound by sound: a quarter second of voice counts as a try, Pip praises it and says the word back, and the word is neither marked right nor wrong. Stories are echo-read: Pip reads each sentence while pointing to the words, the child says it back, and nothing is scored. From age 5, Pip listens word by word again (with a second listen at a lowered pitch for young voices).
 
 ## How a lesson works
 

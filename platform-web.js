@@ -357,7 +357,7 @@
               if (!v || !v.pcm) return res(null);
               const pcm = new Int16Array(v.pcm), audio = new Float32Array(pcm.length);
               for (let i = 0; i < pcm.length; i++) audio[i] = pcm[i] / 32767;
-              res({ audio: audio, rate: v.rate, kept: true });
+              res({ audio: audio, rate: v.rate, kept: true, k: v.lift || 1 });
             };
             rq.onerror = function () { res(null); };
           } catch (e) { res(null); }
@@ -371,7 +371,7 @@
         try {
           const pcm = new Int16Array(clip.audio.length);
           for (let i = 0; i < pcm.length; i++) pcm[i] = Math.max(-32767, Math.min(32767, Math.round(clip.audio[i] * 32767)));
-          db.transaction("clips", "readwrite").objectStore("clips").put({ k: k, t: Date.now(), rate: clip.rate, pcm: pcm.buffer });
+          db.transaction("clips", "readwrite").objectStore("clips").put({ k: k, t: Date.now(), rate: clip.rate, pcm: pcm.buffer, lift: clip.k || 1 });
           if (++self.puts % 60 === 0) self.prune();
         } catch (e) { /* the store is a convenience; speech still works without it */ }
       });
@@ -763,10 +763,10 @@
       const age = forAge != null ? forAge : r ? r.age || 8 : 9, step = r ? Math.max(-2, Math.min(2, r.speed || 0)) : 0;
       const band = paceBand(age), d = PACE_DEFAULT[band], o = (S.settings.pace || {})[band] || {};
       const num = function (v, dflt, lo, hi) { v = Number(v); return isFinite(v) && v >= lo && v <= hi ? v : dflt; };
-      let rate = num(o.rate, d.rate, 0.75, 1.3), gap = num(o.gap, d.gap, 0, 2500), opt = num(o.opt, d.opt, 0, 2500), ex = num(o.ex, d.ex, 0.3, 3);
+      let rate = num(o.rate, d.rate, 0.7, 1.3), gap = num(o.gap, d.gap, 0, 2500), opt = num(o.opt, d.opt, 0, 2500), ex = num(o.ex, d.ex, 0.3, 3);
       let item = 0.7;
       /* the reader's own "Pip's voice speed" nudges these, a step at a time */
-      rate = Math.max(0.75, Math.min(1.3, rate + 0.04 * step));
+      rate = Math.max(0.7, Math.min(1.3, rate + 0.04 * step));
       gap = Math.max(100, gap - 120 * step);
       opt = Math.max(150, opt - 100 * step);
       item = Math.max(0.4, item - 0.1 * step);
@@ -788,7 +788,11 @@
        pri: among speech made ahead of time, 1 is wanted soon and 0 is for later. */
     /* Pip's mood (Grown-ups > Tune Pip): 0 is Heart's own voice; a little more is brighter. */
     mood: function () { const m = Number(S.settings.mood); return isFinite(m) ? Math.max(0, Math.min(0.7, Math.round(m * 100) / 100)) : 0.2; },
-    keyOf: function (piece) { const m = this.mood(); return (piece.short ? "3s|" : "2|") + S.settings.voice + (m ? "~" + m : "") + "|" + piece.speed + "|" + (piece.ipa ? "ipa:" + piece.ipa : piece.text); },
+    /* A happier voice is also a little higher. The speech is made a little slower and played a
+       little faster, so the pace stays the same and only the pitch goes up: at the top of the
+       mood slider (0.6), about two semitones. */
+    lift: function () { return 1 + 0.2 * this.mood(); },
+    keyOf: function (piece) { const m = this.mood(); return (piece.short ? "4s|" : "4|") + S.settings.voice + (m ? "~" + m : "") + "|" + piece.speed + "|" + (piece.ipa ? "ipa:" + piece.ipa : piece.text); },
     make: function (piece, my, keep, pri) {
       if (piece.clip) return Promise.resolve(piece.clip);
       const lead = !!piece.short;
@@ -801,7 +805,7 @@
         if (!keep) { going.now = true; if (going.id && this.worker) this.worker.postMessage({ type: "bump", id: going.id }); }
         return going.p;
       }
-      const entry = { id: 0, p: null };
+      const entry = { id: 0, p: null }, lift = this.lift(), speed = piece.speed / lift;
       entry.p = Kept.get(key).then(function (old) {
         if (old) { cachePut(key, old); return old; }
         if (!keep && my !== self.seq) return null;                     /* cut off while looking */
@@ -812,21 +816,21 @@
             if (m.error || !m.audio) return res(null);
             let sound = m.audio;
             if (lead) {
-              sound = cutLead(m.audio, m.rate, piece.speed);
+              sound = cutLead(m.audio, m.rate, speed);
               if (!sound) {
                 /* The stop could not be found (it always should be): make it the plain way, once, and keep that. */
                 self.make(Object.assign({}, piece, { short: false }), my, keep, pri).then(function (c) { if (c) { cachePut(key, c); Kept.put(key, c); } res(c); });
                 return;
               }
             }
-            const t = trimClip(sound, m.rate), out = { audio: t.audio, rate: m.rate, lead: t.lead, tail: t.tail, took: Math.round(performance.now() - t0), work: m.ms || 0 };
+            const t = trimClip(sound, m.rate), out = { audio: t.audio, rate: m.rate, lead: t.lead, tail: t.tail, took: Math.round(performance.now() - t0), work: m.ms || 0, k: lift };
             /* How fast this computer makes speech: time spent making it over how long it lasts. */
             if (m.ms && m.audio.length > m.rate * 0.4) { const x = m.ms / (m.audio.length / m.rate * 1000); self.rtf = self.rtf ? self.rtf * 0.7 + x * 0.3 : x; }
             cachePut(key, out);
             if (!t.silent) Kept.put(key, out);
             res(out);
           } };
-          self.worker.postMessage({ type: "say", id: id, seq: my, keep: !!keep, pri: pri ? 1 : 0, now: !!entry.now, ipa: piece.ipa ? (lead ? LEAD_IPA : "") + piece.ipa + (/[.!?]$/.test(piece.ipa) ? "" : ".") : null, text: piece.ipa ? null : (lead ? LEAD_TEXT : "") + piece.text, voice: S.settings.voice, mood: self.mood(), speed: piece.speed, gpu: true });
+          self.worker.postMessage({ type: "say", id: id, seq: my, keep: !!keep, pri: pri ? 1 : 0, now: !!entry.now, ipa: piece.ipa ? (lead ? LEAD_IPA : "") + piece.ipa + (/[.!?]$/.test(piece.ipa) ? "" : ".") : null, text: piece.ipa ? null : (lead ? LEAD_TEXT : "") + piece.text, voice: S.settings.voice, mood: self.mood(), speed: speed, gpu: true });
         });
       });
       if (keep) { inflight[key] = entry; entry.p.then(function () { if (inflight[key] === entry) delete inflight[key]; }); }
@@ -840,15 +844,16 @@
         try {
           const buf = ctx.createBuffer(1, clip.audio.length, clip.rate);
           buf.copyToChannel ? buf.copyToChannel(clip.audio, 0) : buf.getChannelData(0).set(clip.audio);
-          const src = ctx.createBufferSource();
+          const src = ctx.createBufferSource(), k = clip.k || 1;
           src.buffer = buf; src.connect(ctx.destination);
+          if (k !== 1) src.playbackRate.value = k;
           const over = function () { self.sources = self.sources.filter(function (s) { return s !== src; }); self.hushOff(); res(); };
           src.onended = over;
           src._done = over;
           self.sources.push(src);
           self.hushOn();
           src.start();
-          setTimeout(res, buf.duration * 1000 + 1500);
+          setTimeout(res, buf.duration / k * 1000 + 1500);
         } catch (e) { res(); }
       });
     },
@@ -916,6 +921,15 @@
         .filter(function (x) { return x && ((x.text && String(x.text).trim()) || x.ipa); });
       this.pieces(lines, opt).slice(0, opt.max || (opt.later ? 80 : 8)).forEach(function (p) { Voice.make(p, 0, true, opt.later ? 0 : 1); });
     },
+    /* Make every line now and resolve once all of it is ready, so saying the same lines next plays
+       straight through with exactly the stops asked for (used by the grown-ups' pace and mood samples). */
+    primeAll: function (what, opt) {
+      opt = opt || {};
+      if (!this.worker || S.models.voice === "failed" || S.settings.mute || S.flags.ttsOff) return Promise.resolve(false);
+      const lines = (Array.isArray(what) ? what : [what]).map(function (x) { return typeof x === "string" ? { text: x } : x; })
+        .filter(function (x) { return x && ((x.text && String(x.text).trim()) || x.ipa); });
+      return Promise.all(this.pieces(lines, opt).map(function (p) { return Voice.make(p, 0, true, 1); })).then(function () { return true; }, function () { return false; });
+    },
     speak: async function (lines, opt, my) {
       const pieces = this.pieces(lines, opt);
       /* Only recorded sounds: they need no voice model. */
@@ -951,7 +965,7 @@
        out by how many sounds each word has (a comma takes a little extra). line.follow(n) is
        called with the word's place in the line. */
     pointAlong: function (piece, clip, my) {
-      const self = this, dur = clip.audio.length / clip.rate * 1000;
+      const self = this, dur = clip.audio.length / clip.rate * 1000 / (clip.k || 1);
       /* Recorded sounds blended into a word: the exact moment each sound starts is known. */
       if (piece.starts) {
         piece.starts.forEach(function (at, i) { setTimeout(function () { if (my === self.seq) { try { piece.follow(piece.base + i); } catch (e) { /* display hook */ } } }, at); });
@@ -1047,7 +1061,7 @@
   const RATE = 16000, FR = 320;
   const Mic = (P.Mic = {
     finals: "", partial: "", state: "idle", reason: null, lastError: null, subs: [], free: false,
-    mode: "read", words: [], ptr: 0, paused: false, hush: false, busy: 0, sounding: false, snd: { n: 0, of: 0, sounded: false, codes: "", loose: [], at: 0, tries: 0 }, heardAt: 0, details: {}, times: {}, log: [],
+    mode: "read", words: [], ptr: 0, paused: false, hush: false, busy: 0, sounding: false, snd: { n: 0, of: 0, sounded: false, codes: "", loose: [], at: 0, tries: 0 }, heardAt: 0, voiceAt: 0, details: {}, times: {}, log: [],
     ok: function () { return !!S.caps.mic && !S.flags.micOff && S.models.ears !== "failed" && !(S.reader && S.reader.noMic); },
     text: function () { return (this.finals + " " + this.partial).trim(); },
     on: function (fn) { const subs = this.subs; subs.push(fn); return function () { const i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); }; },
@@ -1097,6 +1111,10 @@
     pause: function () { this.paused = true; VAD.flush(false); this.emit("paused"); },
     resume: function () { this.paused = false; VAD.reset(); this.emit("paused"); },
     show: function (token) { return token; },
+    /* Readers 4 and under. Listening models are trained on grown-ups' speech and cannot tell what
+       a 3- or 4-year-old said, so Pip does not judge their words sound by sound: a voice counts as
+       a try, and Pip says the word back to them. */
+    little: function () { const r = S.reader; return !!r && (r.age || 7) <= 4; },
     /* A word was judged. */
     put: function (token, info) {
       if (!token) return;
@@ -1197,6 +1215,7 @@
       this.on = false; this.seg = []; this.quiet = 0; this.count = 0; this.pre = []; this.voiced = 0;
       if (voiced < 6 || frames.length < 10) { if (final) Ears.push(null, true); return; }      /* a click or a bump, not speech */
       this.segs++;
+      if (voiced >= 12) { Mic.voiceAt = Date.now(); Mic.emit("voice"); }           /* a quarter second of voice */
       const audio = new Float32Array(frames.length * FR);
       frames.forEach(function (fr, i) { audio.set(fr, i * FR); });
       Ears.push(audio, final, this.t0);
@@ -1277,6 +1296,10 @@
         audio = joined; Mic.carry = null;
       } else if (Mic.carry && job.final) { audio = Mic.carry; job.t0 = Mic.carryT0; Mic.carry = null; }
       if (!audio) return;
+      if (Mic.mode === "word" && Mic.little() && Mic.words.length) {
+        if (audio.length >= 4000) { const w = K.clean(Mic.words[0].text); VAD.heardSegs++; Mic.heardAt = Date.now(); Mic.put(w, { word: w, ok: true, effort: true, index: 0 }); }
+        return;
+      }
       /* When, on the page's clock, a frame of this audio was said: used to measure stops at periods. */
       let warp = 1;
       const orig = audio;
