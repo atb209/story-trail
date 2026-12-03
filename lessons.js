@@ -159,7 +159,7 @@
           wake();
           if (o.guide != null && !over) buttons[o.answer].classList.add("glow");
         });
-        if (Voice.prime && o.onRight && !o.assess) { try { const yes = o.onRight(); if (yes) Voice.prime(yes); } catch (e) { /* only a head start */ } }
+        if (Voice.prime && o.onRight && !o.assess) { try { const yes = o.onRight(); if (yes) Voice.prime(yes, { pri: 3 }); } catch (e) { /* only a head start */ } }
         /* What Pip says after a wrong pick is made ready too, so there is no wait when a child gets
            one wrong (dry: work out the words only, change nothing on the screen). */
         if (Voice.prime && !o.assess && o.guide == null) {
@@ -168,7 +168,7 @@
             o.choices.forEach(function (c, i) {
               if (i === o.answer) return;
               const w = o.onWrong ? o.onWrong(i, true) : "Not yet. Try again.", k = JSON.stringify(w);
-              if (w && !seen[k]) { seen[k] = 1; Voice.prime(w); }
+              if (w && !seen[k]) { seen[k] = 1; Voice.prime(w, { pri: 1 }); }
             });
           } catch (e) { /* only a head start */ }
         }
@@ -2855,7 +2855,7 @@
     right.appendChild(el("span", { class: "who" }, [el("span", { text: run.reader.avatar }), el("span", { text: run.reader.name })]));
     if (!run.placement) right.appendChild(el("span", { class: "stars", id: "starCount", text: "⭐ " + (run.base + run.cur) }));
     if (run.inAct) right.appendChild(el("button", { class: "btn quiet small", type: "button", text: "Grown-up", onclick: L.grownMenu }));
-    right.appendChild(el("button", { class: "btn quiet small", type: "button", text: "Stop", onclick: L.askStop }));
+    right.appendChild(el("button", { class: "btn quiet small", type: "button", text: "Home", onclick: L.askStop }));
   }
   function navReset(run) {
     let rej;
@@ -2888,10 +2888,10 @@
     const run = S.run;
     if (!run) return;
     RR.app.modal([
-      el("h2", { text: "Stop for now?" }), el("p", { text: "Your place is saved. You can pick up where you left off." }),
+      el("h2", { text: "Go home?" }), el("p", { text: "Your place is saved. You can pick up where you left off." }),
       el("div", { class: "row" }, [
         el("button", { class: "btn", type: "button", text: "Keep reading", onclick: RR.app.closeModal }),
-        el("button", { class: "btn quiet", type: "button", text: "Stop", onclick: function () { RR.app.closeModal(); L.stop(); } }),
+        el("button", { class: "btn quiet", type: "button", text: "Go home", onclick: function () { RR.app.closeModal(); L.stop(); } }),
       ]),
     ]);
   };
@@ -3110,6 +3110,43 @@
   const PLANS = new WeakMap();
   const EVAL_HI = function (reader) { return "Hi " + reader.name + "! I am Pip. I want to find out what you already know, so I can make a plan just for you."; };
   const EVAL_LETTERS = "First, letters. I will say a letter. You tap it. If you do not know one, just pick your best guess.";
+  /* While the app sits on the home screen or a reader's page, Pip makes speech the lessons need
+     again and again (the sound-game questions, their picture words, and the "Yes!" after them)
+     and keeps it on this computer, so in a lesson it starts at once. It is made only when nothing
+     else is being made, and set aside as soon as a lesson starts. */
+  const warmedFor = {};
+  L.idleWarm = function (readers) {
+    if (!Voice.prime || !Voice.ready || !Voice.ready()) return;
+    (readers || []).forEach(function (r) {
+      try {
+        const sig = P.paceBand(r.age || 8) + "|" + (r.speed || 0) + "|" + r.level + "|" + JSON.stringify((S.settings.pace || {})[P.paceBand(r.age || 8)] || {});
+        if (warmedFor[r.id] === sig) return;
+        warmedFor[r.id] = sig;
+        const plan = E.plan(r, { mic: Mic.ok(), bonus: false });
+        const pa = plan.acts.filter(function (a) { return a.type === "pa"; });
+        const lines = [], seen = {};
+        const add = function (x) { const t = typeof x === "string" ? x : x && x.text; if (t && !seen[t]) { seen[t] = 1; lines.push(typeof x === "string" ? { text: x } : x); } };
+        if (pa.length) {
+          const few = (r.age || 7) <= 4, kinds = {};
+          pa.forEach(function (a) { (a.kinds || []).forEach(function (k) { kinds[k] = 1; }); });
+          const nxt = C.paOrder[C.paOrder.indexOf(E.paNext(r)) + 1];
+          if (nxt) kinds[nxt] = 1;
+          Object.keys(kinds).forEach(function (kind) {
+            for (let k = 0; k < 24; k++) {
+              const it = E.makePA(kind, null, few), o = paAsk(it, null);
+              (Array.isArray(o.say) ? o.say : [o.say]).forEach(add);
+              (o.options || []).forEach(function (t) { add(cap(String(t)) + "."); });
+              if (o.onRight) add(o.onRight());
+            }
+          });
+        }
+        if (!lines.length) return;
+        const was = S.reader;
+        S.reader = r;
+        try { Voice.prime(lines, { later: true, max: 600 }); } finally { S.reader = was; }
+      } catch (e) { /* only a head start */ }
+    });
+  };
   L.warm = function (reader) {
     if (!Voice.prime || !reader) return;
     if (E.needsEval(reader)) { ahead([EVAL_HI(reader)].concat((reader.age || 7) <= 6 ? [EVAL_LETTERS] : [])); return; }
@@ -3141,6 +3178,7 @@
   }
   L.start = async function (reader, opts) {
     opts = opts || {};
+    if (Voice.dropLater) { Voice.dropLater(); Object.keys(warmedFor).forEach(function (k) { delete warmedFor[k]; }); }
     await getReady(reader);
     let run;
     if (opts.resume && L.canResume(reader)) {

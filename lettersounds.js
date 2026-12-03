@@ -24,9 +24,13 @@
   };
   LS.LIST = "abcdefghijklmnopqrstuvwxyz".split("").concat(["sh", "ch", "th", "ng"]);
   /* Raised whenever the way sounds are made changes, so they are made again. */
-  LS.VERSION = 1;
-  /* The speed the source words are said at: a little slow, so each sound has a steady middle. */
+  LS.VERSION = 2;
+  /* The speed the source words are said at: a little slow, so each sound has a steady middle.
+     Vowels come from words said slowly, so the vowel is long in Pip's own voice and needs no
+     stretching (stretching a short vowel sounded layered and glitchy: version 1). */
   LS.SPEED = 0.85;
+  LS.VOWEL_SPEED = 0.6;
+  LS.speedOf = function (g) { const s = LS.SOURCES[g]; return s && s[2] === "vowel" ? LS.VOWEL_SPEED : LS.SPEED; };
 
   /* ---------- Measuring the word, 10 ms at a time ----------
      Two numbers per step tell the kinds of sound apart in Pip's voice (measured on its words):
@@ -131,7 +135,7 @@
     if (!vow || vow[1] - vow[0] < 6) return null;
     const info = { cls: cls.join(""), vowel: vow };
     const at = function (f) { return Math.max(0, Math.min(a.length, Math.round(f * hop))); };
-    const hold = ms(rate, 460), holdVowel = ms(rate, 420);
+    const hold = ms(rate, 460);
     let out = null, cut = null;
     if (kind === "hiss") {
       /* After the vowel: the hiss, from where it starts until it fades. */
@@ -170,10 +174,11 @@
       cut = [v0, fz[1]];
       out = fade(level(hiss, 0.07), rate, 40, 120);
     } else if (kind === "vowel") {
-      /* The steady middle of the vowel, held. */
+      /* The vowel just as Pip said it (slowly), without the edges where it turns into the
+         consonants. Nothing is stretched or layered. */
       cut = vow;
-      const seg = a.slice(at(vow[0] + (vow[1] - vow[0]) * 0.22), at(vow[0] + (vow[1] - vow[0]) * 0.78));
-      out = fade(level(stretch(seg, rate, holdVowel, false), 0.085), rate, 35, 110);
+      const seg = a.slice(at(vow[0] + (vow[1] - vow[0]) * 0.06), at(vow[0] + (vow[1] - vow[0]) * 0.94));
+      out = fade(level(seg.slice(), 0.085), rate, 25, 80);
     } else if (kind === "puff") {
       /* From the start until the vowel: the puff of air, nothing after it. */
       cut = [0, vow[0]];

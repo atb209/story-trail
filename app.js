@@ -89,8 +89,13 @@
   }
 
   /* ---------- Home ---------- */
+  /* On the home screen and reader pages, Pip quietly makes the speech lessons use most. */
+  let warmT = 0;
+  function idleWarm() { clearTimeout(warmT); warmT = setTimeout(function () { if (!S.run && RR.lessons && RR.lessons.idleWarm) RR.lessons.idleWarm(S.readers); }, 2500); }
+  app.idleWarm = idleWarm;
   app.showHome = function () {
     stopMicCheck();
+    idleWarm();
     screen = "home"; S.reader = null; gateAt = 0;
     document.body.dataset.age = "older";
     app.setScene("meadow");
@@ -252,6 +257,7 @@
 
   app.showReader = function (r) {
     stopMicCheck();
+    idleWarm();
     screen = "reader"; S.reader = r;
     document.body.dataset.age = (r.age || 7) <= 7 ? "young" : "older";
     app.setScene(C.scenes[r.sessionCount % C.scenes.length]);
@@ -927,39 +933,6 @@
       } })]),
     ]);
   }
-  /* Pip's mood: Heart's voice with a little of a brighter voice mixed in. */
-  function moodCard() {
-    const cur = function () { return Voice.mood(); };
-    const note = el("p", { class: "pacenote", role: "status", "aria-live": "polite" });
-    const val = el("span", { class: "paceval" });
-    const show = function (v) { val.textContent = v <= 0 ? "Heart's own voice" : v < 0.2 ? "a touch brighter" : v < 0.4 ? "brighter" : "very bright"; };
-    const input = el("input", { type: "range", min: "0", max: "0.6", step: "0.05", value: String(cur()), id: "pace-mood", "aria-label": "Pip's mood" });
-    show(cur());
-    let tok = 0, heard = false, again = 0;
-    input.addEventListener("input", function () { const v = parseFloat(input.value); show(v); S.settings.mood = v; P.saveSettings(); });
-    input.addEventListener("change", function () { if (heard) { clearTimeout(again); again = setTimeout(hear, 200); } });
-    async function hear() {
-      if (S.settings.mute) { note.textContent = "Pip is muted. Turn sound on in Settings first."; return; }
-      if (!Voice.can()) { note.textContent = "Pip's voice is not set up on this computer yet."; return; }
-      heard = true;
-      const my = ++tok, lines = ["Great job! You read that whole page all by yourself.", "Let's see what happens next!"];
-      Voice.stop();
-      note.textContent = "Getting it ready…";
-      await Voice.primeAll(lines, {});
-      if (my !== tok || !document.body.contains(note)) return;
-      note.textContent = "Playing…";
-      await Voice.say(lines, { quiet: true });
-      if (my === tok) note.textContent = "";
-    }
-    return el("section", { class: "card pace" }, [
-      el("h2", { text: "Pip's mood" }),
-      el("p", { text: "Pip's voice is Heart, the warm voice. Slide right and Pip's voice gets a little higher and brighter, so Pip sounds happier. The pace stays the same. Tap Hear Pip, then move the slider: Pip says it again in the new tone." }),
-      el("div", { class: "paceslider" }, [el("label", { for: "pace-mood" }, [el("strong", { text: "Mood:" }), " ", val]), input, el("div", { class: "paceends" }, [el("span", { text: "calm" }), el("span", { text: "cheerful" })])]),
-      el("div", { class: "row" }, [el("button", { class: "btn quiet small", type: "button", text: "▶ Hear Pip", onclick: hear }), el("button", { class: "ghost small", type: "button", text: "■ Stop", onclick: function () { tok++; heard = false; Voice.stop(); note.textContent = ""; } })]),
-      note,
-      el("p", { class: "muted small", text: "After a change, Pip makes each line in the new tone the first time it is said, so there can be short waits in lessons for a while." }),
-    ]);
-  }
   /* Microphone check: see whether Pip hears a reader's voice, and what Pip makes of it. */
   let micCheck = null;
   function stopMicCheck() { if (micCheck) { const m = micCheck; micCheck = null; m.stop(); } }
@@ -1124,7 +1097,7 @@
     let body;
     if (tab === "settings") body = [checksCard()];
     else if (tab === "sounds") body = [soundsCard()];
-    else if (tab === "pace") body = [paceCard(), moodCard(), micCard()];
+    else if (tab === "pace") body = [paceCard(), micCard()];
     else if (tab === "progress") body = progressCards();
     else if (tab === "about") body = [aboutCard()];
     else body = (S.readers.length ? S.readers.map(readerCard) : [el("section", { class: "card" }, [el("p", { text: "No readers yet." })])])

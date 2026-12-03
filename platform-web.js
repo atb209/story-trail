@@ -37,7 +37,7 @@
     capsReady: false,
     flags: { ttsOff: false, micOff: false, sampleOff: false, ttsCool: 0, sampleCool: 0 },
     readers: [], deleted: [],
-    settings: { voice: "af_heart", mood: 0.2, fresh: true, gaps: true, strict: "standard", young: true, sayAs: {}, apiKey: "", checks: {}, setup: false },
+    settings: { voice: "af_heart", mood: 0, fresh: true, gaps: true, strict: "standard", young: true, sayAs: {}, apiKey: "", checks: {}, setup: false },
     models: { voice: "idle", ears: "idle", voiceP: 0, earsP: 0, voiceErr: "", earsErr: "", rtf: null, device: "" },
     reader: null, run: null, save: "local",
     onChange: null,
@@ -62,6 +62,9 @@
     /* One voice: Heart, the warm one. Other voices from older versions are not used. No story key. */
     S.settings.voice = "af_heart";
     if (S.settings.apiKey) { S.settings.apiKey = ""; S.settings.freshOk = false; }
+    /* Version 17: Pip's pace is set per age by the app again. Settings tuned before this version
+       were tuned while waits for speech still added to every stop, so they are cleared once. */
+    if (!S.settings.pace17) { delete S.settings.pace; S.settings.mood = 0; S.settings.pace17 = true; }
     P.takeHandover();
   };
   /* Two tabs of Story Trail can be open at once. Before saving, anything another tab has saved
@@ -158,6 +161,8 @@
     },
     again: function (on) { const b = $("coachAgain"); if (b) b.hidden = !on; },
     talk: function (on) { const c = $("coach"); if (c) c.classList.toggle("talk", !!on); },
+    /* Pip is getting ready to talk (the speech is being made): three dots, mouth closed. */
+    think: function (on) { const c = $("coach"); if (c) c.classList.toggle("think", !!on); },
     cheer: function () { const c = $("coach"); if (!c) return; c.classList.remove("cheer"); void c.offsetWidth; c.classList.add("cheer"); },
   });
   const CONFETTI = ["#ff7a1a", "#ffd23f", "#2fb36a", "#3aa7ff", "#ff5c8a"];
@@ -283,6 +288,24 @@
      stop is 170 to 240 ms of silence starting 0.7 to 0.8 s in; it is found in the sound itself.
      Returns the sound after the stop, or null when no such stop is there. */
   const LEAD_TEXT = "Now listen. ", LEAD_IPA = "nˈaʊ lˈɪsən. ";
+  /* How long speech takes to make, and to say, on this computer: learned as Pip talks. Used to
+     start a line only when the rest of it will be ready in time, so the stops between sentences
+     are the stops that were set and not the time spent making the next sentence. Starting
+     values were measured on a laptop with Intel Iris Xe graphics (making takes about 0.7 s plus
+     50 ms a letter; saying, about 62 ms a letter). */
+  const Est = (P.SpeechEst = {
+    mk: 1, sayL: 62, sayS: 85,
+    chars: function (p) { return (p.short ? 12 : 0) + String(p.ipa || p.text || "").length; },
+    make: function (p) { return (700 + 50 * this.chars(p)) * this.mk; },
+    say: function (p) { const n = String(p.ipa || p.text || "").length; return (p.short ? this.sayS : this.sayL) * n * (0.97 / (p.speed || 1)); },
+    noteMake: function (p, ms) { if (!(ms > 0)) return; const k = ms / (700 + 50 * this.chars(p)); if (k > 0.2 && k < 8) this.mk = this.mk * 0.8 + k * 0.2; },
+    noteSay: function (p, clip) {
+      const n = String(p.ipa || p.text || "").length;
+      if (!clip || n < 3) return;
+      const per = clip.audio.length / clip.rate * 1000 / n * ((p.speed || 1) / 0.97);
+      if (per > 20 && per < 300) { if (p.short) this.sayS = this.sayS * 0.8 + per * 0.2; else this.sayL = this.sayL * 0.8 + per * 0.2; }
+    },
+  });
   function cutLead(audio, rate, speed) {
     const hop = Math.max(1, Math.round(rate / 100)), F = Math.floor(audio.length / hop);
     if (F < 60) return null;
@@ -332,7 +355,7 @@
      computer that makes speech only about as fast as it is spoken, that is the difference between
      Pip answering at once and Pip making the child wait. */
   const Kept = (P.Kept = {
-    db: null, opening: null, puts: 0, MAX: 1800,
+    db: null, opening: null, puts: 0, MAX: 4000,
     open: function () {
       if (this.opening) return this.opening;
       this.opening = new Promise(function (res) {
@@ -357,7 +380,9 @@
               if (!v || !v.pcm) return res(null);
               const pcm = new Int16Array(v.pcm), audio = new Float32Array(pcm.length);
               for (let i = 0; i < pcm.length; i++) audio[i] = pcm[i] / 32767;
-              res({ audio: audio, rate: v.rate, kept: true, k: v.lift || 1 });
+              res({ audio: audio, rate: v.rate, kept: true });
+              /* used again: it is kept longer (the oldest-used go first when the store is full) */
+              if (Date.now() - (v.t || 0) > 3600000) { try { v.t = Date.now(); db.transaction("clips", "readwrite").objectStore("clips").put(v); } catch (e) { /* only a convenience */ } }
             };
             rq.onerror = function () { res(null); };
           } catch (e) { res(null); }
@@ -371,7 +396,7 @@
         try {
           const pcm = new Int16Array(clip.audio.length);
           for (let i = 0; i < pcm.length; i++) pcm[i] = Math.max(-32767, Math.min(32767, Math.round(clip.audio[i] * 32767)));
-          db.transaction("clips", "readwrite").objectStore("clips").put({ k: k, t: Date.now(), rate: clip.rate, pcm: pcm.buffer, lift: clip.k || 1 });
+          db.transaction("clips", "readwrite").objectStore("clips").put({ k: k, t: Date.now(), rate: clip.rate, pcm: pcm.buffer });
           if (++self.puts % 60 === 0) self.prune();
         } catch (e) { /* the store is a convenience; speech still works without it */ }
       });
@@ -644,8 +669,9 @@
           const g = want[k], src = LS.SOURCES[g];
           if (!src) continue;
           /* made as speech for later: it waits while Pip is talking */
-          if (!words[src[0]]) words[src[0]] = await Voice.make({ ipa: src[0], speed: LS.SPEED, short: true }, Voice.seq, true, 0);
-          const word = words[src[0]];
+          const sp = LS.speedOf ? LS.speedOf(g) : LS.SPEED, wk = src[0] + "@" + sp;
+          if (!words[wk]) words[wk] = await Voice.make({ ipa: src[0], speed: sp, short: true }, Voice.seq, true, 1);
+          const word = words[wk];
           const made = word ? LS.extract(g, word.audio, word.rate) : null;
           if (made) await Sounds.keepOwn(g, made);
           this.done++;
@@ -740,7 +766,7 @@
       this.worker.onmessage = function (e) {
         const m = e.data || {};
         if (m.type === "progress") { S.models.voiceP = m.total ? m.loaded / m.total : 0; modelsMoved(); }
-        else if (m.type === "ready") { S.models.voice = "ready"; S.models.voiceP = 1; S.models.device = m.device; S.caps.tts = true; modelsMoved(true); setTimeout(function () { LetterSounds.build(); }, 4000); }
+        else if (m.type === "ready") { S.models.voice = "ready"; S.models.voiceP = 1; S.models.device = m.device; S.caps.tts = true; modelsMoved(true); setTimeout(function () { LetterSounds.build(); }, 4000); if (RR.app && RR.app.idleWarm) RR.app.idleWarm(); }
         else if (m.type === "error") { S.models.voice = "failed"; S.models.voiceErr = m.message; changed(); }
         else if (m.type === "audio") { const p = pendingAudio[m.id]; if (p) { delete pendingAudio[m.id]; p.fn(m); } }
       };
@@ -781,18 +807,16 @@
       this.sources = [];
       dropPending();
       try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
-      Coach.talk(false);
+      Coach.talk(false); Coach.think(false);
     },
     /* One piece of speech: from memory, from what has been kept, or made now by the voice model.
        keep: it is being made ahead of time, and is finished and kept even if Pip is interrupted.
        pri: among speech made ahead of time, 1 is wanted soon and 0 is for later. */
     /* Pip's mood (Grown-ups > Tune Pip): 0 is Heart's own voice; a little more is brighter. */
-    mood: function () { const m = Number(S.settings.mood); return isFinite(m) ? Math.max(0, Math.min(0.7, Math.round(m * 100) / 100)) : 0.2; },
-    /* A happier voice is also a little higher. The speech is made a little slower and played a
-       little faster, so the pace stays the same and only the pitch goes up: at the top of the
-       mood slider (0.6), about two semitones. */
-    lift: function () { return 1 + 0.2 * this.mood(); },
-    keyOf: function (piece) { const m = this.mood(); return (piece.short ? "4s|" : "4|") + S.settings.voice + (m ? "~" + m : "") + "|" + piece.speed + "|" + (piece.ipa ? "ipa:" + piece.ipa : piece.text); },
+    /* Pip speaks in Heart's own voice. (A brighter mood was tried in versions 15 and 16 and set
+       aside: the blend was too subtle and the pitch lift sounded distorted.) */
+    mood: function () { return 0; },
+    keyOf: function (piece) { const m = this.mood(); return (piece.short ? "3s|" : "2|") + S.settings.voice + (m ? "~" + m : "") + "|" + piece.speed + "|" + (piece.ipa ? "ipa:" + piece.ipa : piece.text); },
     make: function (piece, my, keep, pri) {
       if (piece.clip) return Promise.resolve(piece.clip);
       const lead = !!piece.short;
@@ -805,7 +829,7 @@
         if (!keep) { going.now = true; if (going.id && this.worker) this.worker.postMessage({ type: "bump", id: going.id }); }
         return going.p;
       }
-      const entry = { id: 0, p: null }, lift = this.lift(), speed = piece.speed / lift;
+      const entry = { id: 0, p: null }, speed = piece.speed;
       entry.p = Kept.get(key).then(function (old) {
         if (old) { cachePut(key, old); return old; }
         if (!keep && my !== self.seq) return null;                     /* cut off while looking */
@@ -823,14 +847,15 @@
                 return;
               }
             }
-            const t = trimClip(sound, m.rate), out = { audio: t.audio, rate: m.rate, lead: t.lead, tail: t.tail, took: Math.round(performance.now() - t0), work: m.ms || 0, k: lift };
+            const t = trimClip(sound, m.rate), out = { audio: t.audio, rate: m.rate, lead: t.lead, tail: t.tail, took: Math.round(performance.now() - t0), work: m.ms || 0 };
+            Est.noteMake(piece, m.ms); Est.noteSay(piece, out);
             /* How fast this computer makes speech: time spent making it over how long it lasts. */
             if (m.ms && m.audio.length > m.rate * 0.4) { const x = m.ms / (m.audio.length / m.rate * 1000); self.rtf = self.rtf ? self.rtf * 0.7 + x * 0.3 : x; }
             cachePut(key, out);
             if (!t.silent) Kept.put(key, out);
             res(out);
           } };
-          self.worker.postMessage({ type: "say", id: id, seq: my, keep: !!keep, pri: pri ? 1 : 0, now: !!entry.now, ipa: piece.ipa ? (lead ? LEAD_IPA : "") + piece.ipa + (/[.!?]$/.test(piece.ipa) ? "" : ".") : null, text: piece.ipa ? null : (lead ? LEAD_TEXT : "") + piece.text, voice: S.settings.voice, mood: self.mood(), speed: speed, gpu: true });
+          self.worker.postMessage({ type: "say", id: id, seq: my, keep: !!keep, pri: pri || 0, now: !!entry.now, ipa: piece.ipa ? (lead ? LEAD_IPA : "") + piece.ipa + (/[.!?]$/.test(piece.ipa) ? "" : ".") : null, text: piece.ipa ? null : (lead ? LEAD_TEXT : "") + piece.text, voice: S.settings.voice, mood: self.mood(), speed: speed, gpu: true });
         });
       });
       if (keep) { inflight[key] = entry; entry.p.then(function () { if (inflight[key] === entry) delete inflight[key]; }); }
@@ -844,16 +869,16 @@
         try {
           const buf = ctx.createBuffer(1, clip.audio.length, clip.rate);
           buf.copyToChannel ? buf.copyToChannel(clip.audio, 0) : buf.getChannelData(0).set(clip.audio);
-          const src = ctx.createBufferSource(), k = clip.k || 1;
+          const src = ctx.createBufferSource();
           src.buffer = buf; src.connect(ctx.destination);
-          if (k !== 1) src.playbackRate.value = k;
-          const over = function () { self.sources = self.sources.filter(function (s) { return s !== src; }); self.hushOff(); res(); };
+          const over = function () { self.sources = self.sources.filter(function (s) { return s !== src; }); if (!self.sources.length) Coach.talk(false); self.hushOff(); res(); };
           src.onended = over;
           src._done = over;
           self.sources.push(src);
           self.hushOn();
+          Coach.talk(true);
           src.start();
-          setTimeout(res, buf.duration / k * 1000 + 1500);
+          setTimeout(res, buf.duration * 1000 + 1500);
         } catch (e) { res(); }
       });
     },
@@ -919,16 +944,21 @@
       if (!this.worker || S.models.voice === "failed" || S.settings.mute || S.flags.ttsOff) return;
       const lines = (Array.isArray(what) ? what : [what]).map(function (x) { return typeof x === "string" ? { text: x } : x; })
         .filter(function (x) { return x && ((x.text && String(x.text).trim()) || x.ipa); });
-      this.pieces(lines, opt).slice(0, opt.max || (opt.later ? 80 : 8)).forEach(function (p) { Voice.make(p, 0, true, opt.later ? 0 : 1); });
+      /* pri: how soon it is wanted. 3: the reply to the answer being given; 2: the next question
+         (the default); 1: a reply that may not be needed; 0 (later): when nothing else waits. */
+      const pri = opt.later ? 0 : opt.pri || 2;
+      this.pieces(lines, opt).slice(0, opt.max || (opt.later ? 200 : 8)).forEach(function (p) { Voice.make(p, 0, true, pri); });
     },
     /* Make every line now and resolve once all of it is ready, so saying the same lines next plays
        straight through with exactly the stops asked for (used by the grown-ups' pace and mood samples). */
+    /* Set aside speech that was being made for later (a lesson is starting). */
+    dropLater: function () { if (this.worker) this.worker.postMessage({ type: "dropLater" }); },
     primeAll: function (what, opt) {
       opt = opt || {};
       if (!this.worker || S.models.voice === "failed" || S.settings.mute || S.flags.ttsOff) return Promise.resolve(false);
       const lines = (Array.isArray(what) ? what : [what]).map(function (x) { return typeof x === "string" ? { text: x } : x; })
         .filter(function (x) { return x && ((x.text && String(x.text).trim()) || x.ipa); });
-      return Promise.all(this.pieces(lines, opt).map(function (p) { return Voice.make(p, 0, true, 1); })).then(function () { return true; }, function () { return false; });
+      return Promise.all(this.pieces(lines, opt).map(function (p) { return Voice.make(p, 0, true, 3); })).then(function () { return true; }, function () { return false; });
     },
     speak: async function (lines, opt, my) {
       const pieces = this.pieces(lines, opt);
@@ -940,10 +970,22 @@
         }
         if (!this.ready()) { await browserSay(pieces, my); return; }
       }
-      Coach.talk(true);
       try {
         /* Ask for every piece at once; the model works through them while the first one plays. */
         const clips = pieces.map(function (p) { return Voice.make(p, my); });
+        const got = new Array(pieces.length), doneAt = new Array(pieces.length);
+        clips.forEach(function (c, i) { c.then(function (v) { got[i] = v || false; doneAt[i] = performance.now(); }); });
+        /* Start once playing straight through will not have to wait for a piece: then every stop
+           is exactly as long as it should be. Pip thinks (…) while the speech is being made. */
+        const t0 = performance.now();
+        let thinking = false;
+        for (;;) {
+          if (my !== this.seq) break;
+          if (got[0] !== undefined && this.startWait(pieces, got, doneAt, t0) <= 0) break;
+          if (!thinking && performance.now() - t0 > 250) { thinking = true; Coach.think(true); }
+          await P.pause(60);
+        }
+        if (thinking) Coach.think(false);
         let endedAt = 0;
         for (let i = 0; i < pieces.length; i++) {
           const clip = await clips[i];
@@ -958,14 +1000,34 @@
           await this.play(clip, my);
           endedAt = performance.now();
         }
-      } finally { if (my === this.seq) Coach.talk(false); }
+      } finally { if (my === this.seq) { Coach.talk(false); Coach.think(false); } }
+    },
+    /* How much longer to wait before starting, so that no piece arrives after its turn. Pieces
+       still being made are made one after another, in order. */
+    startWait: function (pieces, got, doneAt, t0) {
+      const now = performance.now();
+      let readyAt = now, need = -1, off = 0, prev = t0, first = true;
+      for (let i = 0; i < pieces.length; i++) {
+        const p = pieces[i];
+        if (i > 0) off += p.gap || 0;
+        let r = now;
+        if (got[i] === undefined) {
+          let mk = Est.make(p) * 1.1;
+          /* the first one still being made may be partly done */
+          if (first) { mk = Math.max(mk * 0.25, mk - (now - prev)); first = false; }
+          readyAt += mk; r = readyAt;
+        } else if (doneAt[i]) prev = Math.max(prev, doneAt[i]);
+        need = Math.max(need, r - off - now);
+        off += got[i] ? got[i].audio.length / got[i].rate * 1000 : got[i] === false ? 0 : Est.say(p);
+      }
+      return need;
     },
     /* Reading with a finger under the words: while a sentence plays, its words are pointed to one
        after another. The voice model does not say when each word starts, so the time is shared
        out by how many sounds each word has (a comma takes a little extra). line.follow(n) is
        called with the word's place in the line. */
     pointAlong: function (piece, clip, my) {
-      const self = this, dur = clip.audio.length / clip.rate * 1000 / (clip.k || 1);
+      const self = this, dur = clip.audio.length / clip.rate * 1000;
       /* Recorded sounds blended into a word: the exact moment each sound starts is known. */
       if (piece.starts) {
         piece.starts.forEach(function (at, i) { setTimeout(function () { if (my === self.seq) { try { piece.follow(piece.base + i); } catch (e) { /* display hook */ } } }, at); });
