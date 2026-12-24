@@ -55,7 +55,13 @@
   }
 
   /* ---------- Saved progress: this browser, plus a backup file ---------- */
-  const LS = "storytrail.web.v1";
+  /* A copy of the site in a folder named "preview" keeps its own copy of everyone's progress, so a
+     new version can be tried there without touching what the children really use. The first visit
+     copies the real progress in. */
+  const PREVIEW = typeof location !== "undefined" && /\/preview\//.test(location.pathname);
+  const LS = PREVIEW ? "storytrail.web.v1.preview" : "storytrail.web.v1";
+  if (PREVIEW) { try { if (!localStorage.getItem(LS)) { const live = localStorage.getItem("storytrail.web.v1"); if (live) localStorage.setItem(LS, live); } } catch (e) { /* starts empty */ } }
+  P.preview = PREVIEW;
   P.loadLocal = function () {
     let moved = false;
     try {
@@ -155,7 +161,7 @@
       else if ((r.updatedAt || 0) >= (S.readers[i].updatedAt || 0)) { S.readers[i] = r; updated++; }
     });
     S.deleted = S.deleted.filter(function (id) { return !j.readers.some(function (r) { return r && r.id === id; }); });
-    if (j.settings) ["voice", "gaps", "strict", "young", "sayAs"].forEach(function (k) { if (j.settings[k] !== undefined) S.settings[k] = j.settings[k]; });
+    if (j.settings) ["voice", "gaps", "strict", "young", "sayAs", "subjectsOff", "bible"].forEach(function (k) { if (j.settings[k] !== undefined) S.settings[k] = j.settings[k]; });
     S.readers.sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
     saveLocal(); changed();
     return { added: added, updated: updated };

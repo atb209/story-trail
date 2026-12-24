@@ -129,7 +129,11 @@
       grid.appendChild(el("button", { class: "reader add", type: "button", text: "+ Add a reader", onclick: function () { app.showReaderForm(null); } }));
       wrap.appendChild(grid);
     }
-    const due = P.backupDue ? P.backupDue() : null;
+    if (P.preview) wrap.insertBefore(el("section", { class: "card backupnote" }, [
+      el("span", { text: "🧪" }),
+      el("span", { class: "small", style: "flex:1;min-width:200px", text: "This is a preview of version " + P.version + ". It works on a copy of the readers' progress. Nothing done here changes the real Story Trail, and nothing done here is kept when the preview is taken down." }),
+    ]), wrap.firstChild);
+    const due = P.backupDue && !P.preview ? P.backupDue() : null;
     if (due) wrap.appendChild(el("section", { class: "card backupnote" }, [
       el("span", { text: "💾" }),
       el("span", { class: "muted small", style: "flex:1;min-width:200px", text: "Grown-ups: " + (due.days == null ? "there is no backup of the readers' progress yet." : "the last backup of the readers' progress was " + due.days + " days ago.") + " Progress lives in this browser; a backup file keeps it safe." }),
@@ -274,6 +278,18 @@
     app.setScene(C.scenes[r.sessionCount % C.scenes.length]);
     P.Coach.hide(); P.Coach.again(false);
     setBar([el("button", { class: "btn quiet", type: "button", text: "Switch reader", onclick: app.showHome })]);
+    /* The row of subjects at the top. Reading is this page; the others have their own (subjects.js). */
+    const SUBJ = RR.subjects, curSub = SUBJ ? SUBJ.current(r, S.settings) : "reading";
+    const subBar = SUBJ ? SUBJ.bar(r, function (id) { SUBJ.choose(r, id); app.showReader(r); }) : null;
+    if (curSub !== "reading") {
+      const days = E.streak(r);
+      mount(el("div", { class: "wrap" }, [
+        el("div", { class: "row" }, [el("span", { style: "font-size:3.4rem;line-height:1", text: r.avatar }), el("h1", { text: r.name + "'s trail" }), el("span", { class: "stars", text: "⭐ " + r.stars }),
+          days >= 2 ? el("span", { class: "chip streak", text: "🔥 " + days + " days in a row" }) : null]),
+        subBar,
+      ].concat(SUBJ.home(r, curSub))));
+      return;
+    }
     const lvl = C.levels[r.level], mins = E.minutes(r), tricky = Object.keys(r.words).length, t = E.trailOf(r.level);
     const actions = el("div", { class: "row" });
     const needsEval = E.needsEval(r);
@@ -305,6 +321,7 @@
     mount(el("div", { class: "wrap" }, [
       el("div", { class: "row" }, [el("span", { style: "font-size:3.4rem;line-height:1", text: r.avatar }), el("h1", { text: r.name + "'s trail" }), el("span", { class: "stars", text: "⭐ " + r.stars }),
         streak >= 2 ? el("span", { class: "chip streak", text: "🔥 " + streak + " days in a row" }) : null]),
+      subBar,
       el("section", { class: "card", style: "display:grid;gap:14px" }, [
         el("div", {}, [el("p", { class: "muted", text: t.name }), el("h2", { text: lvl.name }), el("p", { text: lvl.sub })]),
         memory.length ? el("p", { text: memory.join(" ") }) : null,
@@ -1099,7 +1116,7 @@
     P.Coach.hide(); P.Coach.again(false);
     setBar([el("button", { class: "btn quiet", type: "button", text: "Done", onclick: app.showHome })]);
     stopMicCheck();
-    const tabs = [["readers", "Readers"], ["progress", "Progress"], ["pace", "Tune Pip"], ["sounds", "Letter sounds"], ["settings", "Settings"], ["about", "About"]];
+    const tabs = [["readers", "Readers"], ["progress", "Progress"], ["subjects", "Subjects"], ["pace", "Tune Pip"], ["sounds", "Letter sounds"], ["settings", "Settings"], ["about", "About"]];
     const bar = el("div", { class: "tabs", role: "tablist" }, tabs.map(function (t) {
       return el("button", { class: "tab" + (t[0] === tab ? " on" : ""), type: "button", role: "tab", "aria-selected": t[0] === tab ? "true" : "false", text: t[1], onclick: function () { app.showGrown(t[0]); } });
     }));
@@ -1108,6 +1125,7 @@
     else if (tab === "sounds") body = [soundsCard()];
     else if (tab === "pace") body = [paceCard(), micCard()];
     else if (tab === "progress") body = progressCards();
+    else if (tab === "subjects") body = RR.subjects ? RR.subjects.grownCards(function () { app.showGrown("subjects"); }) : [];
     else if (tab === "about") body = [aboutCard()];
     else body = (S.readers.length ? S.readers.map(readerCard) : [el("section", { class: "card" }, [el("p", { text: "No readers yet." })])])
       .concat([el("div", { class: "row" }, [el("button", { class: "btn", type: "button", text: "Add a reader", onclick: function () { app.showReaderForm(null); } })])]);
@@ -1119,6 +1137,7 @@
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && !$("overlay").hidden) { e.preventDefault(); app.closeModal(); return; }
     if (e.code !== "Space" || e.repeat) return;
+    if (S.run && S.run.typing) return;   /* a subject step is taking typed answers: Space must not press Check */
     const t = document.activeElement, tag = t && t.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || tag === "BUTTON" || tag === "A") return;
     if (!$("overlay").hidden) return;

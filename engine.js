@@ -1304,6 +1304,8 @@
     const key = function (d) { return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); };
     const days = {};
     r.sessions.forEach(function (s) { days[key(new Date(s.d))] = 1; });
+    /* A lesson in any subject keeps the days-in-a-row count going. */
+    Object.keys(r.subj || {}).forEach(function (k) { ((r.subj[k] && r.subj[k].log) || []).forEach(function (x) { days[key(new Date(x.d))] = 1; }); });
     const t = new Date(now || Date.now());
     if (!days[key(t)]) t.setDate(t.getDate() - 1);
     let n = 0;

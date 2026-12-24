@@ -2889,6 +2889,7 @@
   L.askStop = function () {
     const run = S.run;
     if (!run) return;
+    if (run.askStop) return run.askStop();
     RR.app.modal([
       el("h2", { text: "Go home?" }), el("p", { text: "Your place is saved. You can pick up where you left off." }),
       el("div", { class: "row" }, [
@@ -3422,4 +3423,6 @@
     RR.app.showReader(reader);
   };
   L.placement = L.evaluate;
+  /* The pieces the other subjects build their lessons from (subjects.js). */
+  L.kit = { act: act, until: until, click: click, star: star, gate: gate, ask: ask, ahead: ahead, makeRun: makeRun, mount: mount, CANCEL: CANCEL };
 })();

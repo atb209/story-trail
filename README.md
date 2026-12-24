@@ -48,6 +48,19 @@ A static site with no server code.
 
 Speech recognizers learn from grown-ups' voices and do poorly on 3- and 4-year-olds, whose speech is still developing. So for readers 4 and under, Pip does not judge words sound by sound: a quarter second of voice counts as a try, Pip praises it and says the word back, and the word is neither marked right nor wrong. Stories are echo-read: Pip reads each sentence while pointing to the words, the child says it back, and nothing is scored. From age 5, Pip listens word by word again (with a second listen at a lowered pitch for young voices).
 
+## What changed in version 19: more subjects
+
+Each child's page now has a row of subjects at the top: Reading, Spelling, Math, Science, History, Bible and STEM. Reading is unchanged. The others share one lesson runner (`subjects.js`) and follow the same rules as reading: teach first, ask second, give the reason with every answer, and bring questions back later, further apart each time (1, 3, 7, 16, 35 days).
+
+- **Math** (`sub-math.js`): 110 skills from counting to algebra. A new skill starts with three problems and no teaching; a child who gets all three moves straight to the next skill (up to three in a lesson). Otherwise Pip shows the idea and a worked example, then gives practice. A skill is mastered after two good lessons in a row, and mastered skills come back as a warm-up. Every problem is made fresh, with pictures (ten frames, blocks, clocks, coins, fraction bars, graphs, grids).
+- **Spelling** (`sub-spelling.js`): 60 lists, from the first sound of a word to Greek and Latin roots. Early lists use sound boxes and letter tiles; from grade 3 each list teaches one rule and every word is heard in a sentence. A missed word is studied: look, say, cover, write, check.
+- **Science, History, Bible, STEM** (`sub-science.js`, `sub-history.js`, `sub-bible.js`, `sub-stem.js`): short cards and questions in two age bands (ages 3 to 6, where Pip reads everything aloud, and ages 7 and up). Many lessons end with putting things in order, sorting, or something to try at home with a grown-up. STEM lessons include a robot puzzle: plan the arrows, press Go, fix the plan if it bumps.
+- **Bible verses** (`sub-bible-verses.js`) are written by a script (`tests/genverses.js`) from the public-domain text of the Berean Standard Bible and the King James Version, never typed from memory, and the tests compare every verse with the text again. Grown-ups choose the translation.
+- **Grown-ups, Subjects tab**: turn subjects on or off, choose the Bible translation, and see each child's level and last lesson in every subject. Each subject's page has a grown-up link to change that child's level.
+- Stars from every subject add to the same total. Reading sessions and their records are untouched, and a child's subject progress is kept in the same backup file.
+- A copy of the site in a folder named `preview` keeps its own copy of the progress, so a new version can be tried without touching the real one.
+- Tests: `node tests/subjects.test.js` (about 1.2 million checks: every math skill's answers and wrong choices, every word list, every lesson, the robot puzzles, the verses, and months of lessons for pupils of different ages and abilities) and `node tests/subjects.browser.js` (whole lessons in Chrome for each subject at ages 3, 5 and 9, with some answers wrong on purpose).
+
 ## What changed in version 18
 
 Version 18 came out of three weeks of real use by three children (3, 5 and 9).
