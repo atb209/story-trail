@@ -1,0 +1,3432 @@
+[
+ {
+  "word": "child",
+  "codes": "CYld",
+  "ipa": "tʃˈaɪld",
+  "wrong": [
+   {
+    "as": "chilled",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "CIld",
+    "ipa": "tʃˈɪld"
+   },
+   {
+    "as": "tiled",
+    "kind": "cons",
+    "soft": false,
+    "codes": "tYld",
+    "ipa": "tˈaɪld"
+   }
+  ]
+ },
+ {
+  "word": "lids",
+  "codes": "lIdz",
+  "ipa": "lˈɪdz",
+  "wrong": [
+   {
+    "as": "lloyds",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "lOdz",
+    "ipa": "lˈɔɪdz"
+   },
+   {
+    "as": "kids",
+    "kind": "cons",
+    "soft": false,
+    "codes": "kIdz",
+    "ipa": "kˈɪdz"
+   }
+  ]
+ },
+ {
+  "word": "liz",
+  "codes": "lIz",
+  "ipa": "lˈɪz",
+  "wrong": [
+   {
+    "as": "lies",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "lYz",
+    "ipa": "lˈaɪz"
+   },
+   {
+    "as": "lib",
+    "kind": "cons",
+    "soft": false,
+    "codes": "lIb",
+    "ipa": "lˈɪb"
+   }
+  ]
+ },
+ {
+  "word": "carbon",
+  "codes": "kArbxn",
+  "ipa": "kˈɑːɹbən",
+  "wrong": [
+   {
+    "as": "carbine",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "kArbYn",
+    "ipa": "kˈɑːɹbaɪn"
+   },
+   {
+    "as": "carmen",
+    "kind": "cons",
+    "soft": false,
+    "codes": "kArmxn",
+    "ipa": "kˈɑːɹmən"
+   }
+  ]
+ },
+ {
+  "word": "music",
+  "codes": "myuzIk",
+  "ipa": "mjˈuːzɪk",
+  "wrong": [
+   {
+    "as": "munich",
+    "kind": "cons",
+    "soft": false,
+    "codes": "myunIk",
+    "ipa": "mjˈuːnɪk"
+   }
+  ]
+ },
+ {
+  "word": "fed",
+  "codes": "fEd",
+  "ipa": "fˈɛd",
+  "wrong": [
+   {
+    "as": "fide",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "fYd",
+    "ipa": "fˈaɪd"
+   },
+   {
+    "as": "fell",
+    "kind": "cons",
+    "soft": false,
+    "codes": "fEl",
+    "ipa": "fˈɛl"
+   }
+  ]
+ },
+ {
+  "word": "rule",
+  "codes": "rul",
+  "ipa": "ɹˈuːl",
+  "wrong": [
+   {
+    "as": "real",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "ril",
+    "ipa": "ɹˈiːl"
+   },
+   {
+    "as": "ruse",
+    "kind": "cons",
+    "soft": false,
+    "codes": "ruz",
+    "ipa": "ɹˈuːz"
+   }
+  ]
+ },
+ {
+  "word": "float",
+  "codes": "flot",
+  "ipa": "flˈoʊt",
+  "wrong": [
+   {
+    "as": "flute",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "flut",
+    "ipa": "flˈuːt"
+   },
+   {
+    "as": "flows",
+    "kind": "cons",
+    "soft": false,
+    "codes": "floz",
+    "ipa": "flˈoʊz"
+   }
+  ]
+ },
+ {
+  "word": "cores",
+  "codes": "kArz",
+  "ipa": "kˈɔːɹz",
+  "wrong": [
+   {
+    "as": "coors",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "kurz",
+    "ipa": "kˈuːɹz"
+   },
+   {
+    "as": "wars",
+    "kind": "cons",
+    "soft": false,
+    "codes": "wArz",
+    "ipa": "wˈɔːɹz"
+   }
+  ]
+ },
+ {
+  "word": "string",
+  "codes": "strIG",
+  "ipa": "stɹˈɪŋ",
+  "wrong": [
+   {
+    "as": "strung",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "strxG",
+    "ipa": "stɹˈʌŋ"
+   },
+   {
+    "as": "soaring",
+    "kind": "cons",
+    "soft": false,
+    "codes": "sArIG",
+    "ipa": "sˈɔːɹɪŋ"
+   }
+  ]
+ },
+ {
+  "word": "circus",
+  "codes": "sRkxs",
+  "ipa": "sˈɜːkəs",
+  "wrong": [
+   {
+    "as": "surface",
+    "kind": "cons",
+    "soft": false,
+    "codes": "sRfxs",
+    "ipa": "sˈɜːfəs"
+   },
+   {
+    "as": "circa",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "sRkx",
+    "ipa": "sˈɜːkə"
+   }
+  ]
+ },
+ {
+  "word": "noticed",
+  "codes": "notxst",
+  "ipa": "nˈoʊtəst",
+  "wrong": [
+   {
+    "as": "notice",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "notxs",
+    "ipa": "nˈoʊtəs"
+   }
+  ]
+ },
+ {
+  "word": "aware",
+  "codes": "xwEr",
+  "ipa": "əwˈɛɹ",
+  "wrong": [
+   {
+    "as": "swear",
+    "kind": "cons",
+    "soft": false,
+    "codes": "swEr",
+    "ipa": "swˈɛɹ"
+   },
+   {
+    "as": "ware",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "wEr",
+    "ipa": "wˈɛɹ"
+   }
+  ]
+ },
+ {
+  "word": "june",
+  "codes": "Jun",
+  "ipa": "dʒˈuːn",
+  "wrong": [
+   {
+    "as": "jean",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "Jin",
+    "ipa": "dʒˈiːn"
+   },
+   {
+    "as": "tune",
+    "kind": "cons",
+    "soft": false,
+    "codes": "tun",
+    "ipa": "tˈuːn"
+   }
+  ]
+ },
+ {
+  "word": "luck",
+  "codes": "lxk",
+  "ipa": "lˈʌk",
+  "wrong": [
+   {
+    "as": "luc",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "luk",
+    "ipa": "lˈuːk"
+   },
+   {
+    "as": "yuck",
+    "kind": "cons",
+    "soft": false,
+    "codes": "yxk",
+    "ipa": "jˈʌk"
+   }
+  ]
+ },
+ {
+  "word": "sudden",
+  "codes": "sxdxn",
+  "ipa": "sˈʌdən",
+  "wrong": [
+   {
+    "as": "sedan",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "sxd@n",
+    "ipa": "sədˈæn"
+   },
+   {
+    "as": "summon",
+    "kind": "cons",
+    "soft": false,
+    "codes": "sxmxn",
+    "ipa": "sˈʌmən"
+   }
+  ]
+ },
+ {
+  "word": "agreement",
+  "codes": "xgrimxnt",
+  "ipa": "əɡɹˈiːmənt",
+  "wrong": [
+   {
+    "as": "agreements",
+    "kind": "added",
+    "soft": false,
+    "codes": "xgrimxnts",
+    "ipa": "əɡɹˈiːmənts"
+   }
+  ]
+ },
+ {
+  "word": "being",
+  "codes": "biIG",
+  "ipa": "bˈiːɪŋ",
+  "wrong": [
+   {
+    "as": "boeing",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "boIG",
+    "ipa": "bˈoʊɪŋ"
+   },
+   {
+    "as": "peeing",
+    "kind": "cons",
+    "soft": false,
+    "codes": "piIG",
+    "ipa": "pˈiːɪŋ"
+   }
+  ]
+ },
+ {
+  "word": "deep",
+  "codes": "dip",
+  "ipa": "dˈiːp",
+  "wrong": [
+   {
+    "as": "dip",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "dIp",
+    "ipa": "dˈɪp"
+   },
+   {
+    "as": "heap",
+    "kind": "cons",
+    "soft": false,
+    "codes": "hip",
+    "ipa": "hˈiːp"
+   }
+  ]
+ },
+ {
+  "word": "hope",
+  "codes": "hop",
+  "ipa": "hˈoʊp",
+  "wrong": [
+   {
+    "as": "hep",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "hEp",
+    "ipa": "hˈɛp"
+   },
+   {
+    "as": "rope",
+    "kind": "cons",
+    "soft": false,
+    "codes": "rop",
+    "ipa": "ɹˈoʊp"
+   }
+  ]
+ },
+ {
+  "word": "brain",
+  "codes": "bren",
+  "ipa": "bɹˈeɪn",
+  "wrong": [
+   {
+    "as": "breen",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "brin",
+    "ipa": "bɹˈiːn"
+   },
+   {
+    "as": "crane",
+    "kind": "cons",
+    "soft": false,
+    "codes": "kren",
+    "ipa": "kɹˈeɪn"
+   }
+  ]
+ },
+ {
+  "word": "cry",
+  "codes": "krY",
+  "ipa": "kɹˈaɪ",
+  "wrong": [
+   {
+    "as": "crew",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "kru",
+    "ipa": "kɹˈuː"
+   },
+   {
+    "as": "pry",
+    "kind": "cons",
+    "soft": false,
+    "codes": "prY",
+    "ipa": "pɹˈaɪ"
+   }
+  ]
+ },
+ {
+  "word": "captured",
+  "codes": "k@pCRd",
+  "ipa": "kˈæptʃɚd",
+  "wrong": [
+   {
+    "as": "captures",
+    "kind": "cons",
+    "soft": false,
+    "codes": "k@pCRz",
+    "ipa": "kˈæptʃɚz"
+   },
+   {
+    "as": "capture",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "k@pCR",
+    "ipa": "kˈæptʃɚ"
+   }
+  ]
+ },
+ {
+  "word": "resented",
+  "codes": "rizEntId",
+  "ipa": "ɹizˈɛntɪd",
+  "wrong": [
+   {
+    "as": "presented",
+    "kind": "added",
+    "soft": false,
+    "codes": "prizEntId",
+    "ipa": "pɹizˈɛntɪd"
+   }
+  ]
+ },
+ {
+  "word": "stories",
+  "codes": "stAriz",
+  "ipa": "stˈɔːɹiz",
+  "wrong": [
+   {
+    "as": "storms",
+    "kind": "cons",
+    "soft": false,
+    "codes": "stArmz",
+    "ipa": "stˈɔːɹmz"
+   },
+   {
+    "as": "story",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "stAri",
+    "ipa": "stˈɔːɹi"
+   }
+  ]
+ },
+ {
+  "word": "replay",
+  "codes": "riple",
+  "ipa": "ɹiplˈeɪ",
+  "wrong": [
+   {
+    "as": "repay",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "ripe",
+    "ipa": "ɹipˈeɪ"
+   },
+   {
+    "as": "replace",
+    "kind": "added",
+    "soft": false,
+    "codes": "riples",
+    "ipa": "ɹiplˈeɪs"
+   }
+  ]
+ },
+ {
+  "word": "only",
+  "codes": "onli",
+  "ipa": "ˈoʊnli",
+  "wrong": [
+   {
+    "as": "oakley",
+    "kind": "cons",
+    "soft": false,
+    "codes": "okli",
+    "ipa": "ˈoʊkli"
+   },
+   {
+    "as": "lonely",
+    "kind": "added",
+    "soft": false,
+    "codes": "lonli",
+    "ipa": "lˈoʊnli"
+   }
+  ]
+ },
+ {
+  "word": "prize",
+  "codes": "prYz",
+  "ipa": "pɹˈaɪz",
+  "wrong": [
+   {
+    "as": "pros",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "proz",
+    "ipa": "pɹˈoʊz"
+   },
+   {
+    "as": "fries",
+    "kind": "cons",
+    "soft": false,
+    "codes": "frYz",
+    "ipa": "fɹˈaɪz"
+   }
+  ]
+ },
+ {
+  "word": "quiz",
+  "codes": "kwIz",
+  "ipa": "kwˈɪz",
+  "wrong": [
+   {
+    "as": "queer",
+    "kind": "cons",
+    "soft": false,
+    "codes": "kwIr",
+    "ipa": "kwˈɪɹ"
+   },
+   {
+    "as": "wiz",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "wIz",
+    "ipa": "wˈɪz"
+   }
+  ]
+ },
+ {
+  "word": "grandfather",
+  "codes": "gr@ndfADR",
+  "ipa": "ɡɹˈændfɑːðɚ",
+  "wrong": [
+   {
+    "as": "grandfathers",
+    "kind": "added",
+    "soft": false,
+    "codes": "gr@ndfADRz",
+    "ipa": "ɡɹˈændfɑːðɚz"
+   }
+  ]
+ },
+ {
+  "word": "each",
+  "codes": "iC",
+  "ipa": "ˈiːtʃ",
+  "wrong": [
+   {
+    "as": "ich",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "IC",
+    "ipa": "ˈɪtʃ"
+   },
+   {
+    "as": "eve",
+    "kind": "cons",
+    "soft": false,
+    "codes": "iv",
+    "ipa": "ˈiːv"
+   }
+  ]
+ },
+ {
+  "word": "adventure",
+  "codes": "@dvEnCR",
+  "ipa": "ædvˈɛntʃɚ",
+  "wrong": [
+   {
+    "as": "adventurer",
+    "kind": "added",
+    "soft": false,
+    "codes": "@dvEnCRR",
+    "ipa": "ædvˈɛntʃɚɚ"
+   }
+  ]
+ },
+ {
+  "word": "yet",
+  "codes": "yEt",
+  "ipa": "jˈɛt",
+  "wrong": [
+   {
+    "as": "yacht",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "yAt",
+    "ipa": "jˈɑːt"
+   },
+   {
+    "as": "pet",
+    "kind": "cons",
+    "soft": false,
+    "codes": "pEt",
+    "ipa": "pˈɛt"
+   }
+  ]
+ },
+ {
+  "word": "bun",
+  "codes": "bxn",
+  "ipa": "bˈʌn",
+  "wrong": [
+   {
+    "as": "bin",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "bIn",
+    "ipa": "bˈɪn"
+   },
+   {
+    "as": "run",
+    "kind": "cons",
+    "soft": false,
+    "codes": "rxn",
+    "ipa": "ɹˈʌn"
+   }
+  ]
+ },
+ {
+  "word": "liquid",
+  "codes": "lIkwxd",
+  "ipa": "lˈɪkwəd",
+  "wrong": [
+   {
+    "as": "liquids",
+    "kind": "added",
+    "soft": false,
+    "codes": "lIkwxdz",
+    "ipa": "lˈɪkwədz"
+   }
+  ]
+ },
+ {
+  "word": "afterward",
+  "codes": "@ftRwRd",
+  "ipa": "ˈæftɚwɚd",
+  "wrong": [
+   {
+    "as": "afterwards",
+    "kind": "added",
+    "soft": false,
+    "codes": "@ftRwRdz",
+    "ipa": "ˈæftɚwɚdz"
+   }
+  ]
+ },
+ {
+  "word": "well",
+  "codes": "wEl",
+  "ipa": "wˈɛl",
+  "wrong": [
+   {
+    "as": "wal",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "wAl",
+    "ipa": "wˈɑːl"
+   },
+   {
+    "as": "tell",
+    "kind": "cons",
+    "soft": false,
+    "codes": "tEl",
+    "ipa": "tˈɛl"
+   }
+  ]
+ },
+ {
+  "word": "swing",
+  "codes": "swIG",
+  "ipa": "swˈɪŋ",
+  "wrong": [
+   {
+    "as": "swung",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "swxG",
+    "ipa": "swˈʌŋ"
+   },
+   {
+    "as": "seeing",
+    "kind": "cons",
+    "soft": false,
+    "codes": "siIG",
+    "ipa": "sˈiːɪŋ"
+   }
+  ]
+ },
+ {
+  "word": "tom",
+  "codes": "tAm",
+  "ipa": "tˈɑːm",
+  "wrong": [
+   {
+    "as": "tim",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "tIm",
+    "ipa": "tˈɪm"
+   },
+   {
+    "as": "talk",
+    "kind": "cons",
+    "soft": false,
+    "codes": "tAk",
+    "ipa": "tˈɔːk"
+   }
+  ]
+ },
+ {
+  "word": "meat",
+  "codes": "mit",
+  "ipa": "mˈiːt",
+  "wrong": [
+   {
+    "as": "matte",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "m@t",
+    "ipa": "mˈæt"
+   },
+   {
+    "as": "mein",
+    "kind": "cons",
+    "soft": false,
+    "codes": "min",
+    "ipa": "mˈiːn"
+   }
+  ]
+ },
+ {
+  "word": "caught",
+  "codes": "kAt",
+  "ipa": "kˈɔːt",
+  "wrong": [
+   {
+    "as": "cut",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "kxt",
+    "ipa": "kˈʌt"
+   },
+   {
+    "as": "wrought",
+    "kind": "cons",
+    "soft": false,
+    "codes": "rAt",
+    "ipa": "ɹˈɔːt"
+   }
+  ]
+ },
+ {
+  "word": "song",
+  "codes": "sAG",
+  "ipa": "sˈɑːŋ",
+  "wrong": [
+   {
+    "as": "sang",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "s@G",
+    "ipa": "sˈæŋ"
+   },
+   {
+    "as": "chong",
+    "kind": "cons",
+    "soft": false,
+    "codes": "CAG",
+    "ipa": "tʃˈɑːŋ"
+   }
+  ]
+ },
+ {
+  "word": "fat",
+  "codes": "f@t",
+  "ipa": "fˈæt",
+  "wrong": [
+   {
+    "as": "foote",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "fUt",
+    "ipa": "fˈʊt"
+   },
+   {
+    "as": "chat",
+    "kind": "cons",
+    "soft": false,
+    "codes": "C@t",
+    "ipa": "tʃˈæt"
+   }
+  ]
+ },
+ {
+  "word": "close",
+  "codes": "klos",
+  "ipa": "klˈoʊs",
+  "wrong": [
+   {
+    "as": "klaus",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "klWs",
+    "ipa": "klˈaʊs"
+   },
+   {
+    "as": "cloak",
+    "kind": "cons",
+    "soft": false,
+    "codes": "klok",
+    "ipa": "klˈoʊk"
+   }
+  ]
+ },
+ {
+  "word": "ever",
+  "codes": "EvR",
+  "ipa": "ˈɛvɚ",
+  "wrong": [
+   {
+    "as": "over",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "ovR",
+    "ipa": "ˈoʊvɚ"
+   },
+   {
+    "as": "error",
+    "kind": "cons",
+    "soft": false,
+    "codes": "ErR",
+    "ipa": "ˈɛɹɚ"
+   }
+  ]
+ },
+ {
+  "word": "cut",
+  "codes": "kxt",
+  "ipa": "kˈʌt",
+  "wrong": [
+   {
+    "as": "cot",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "kAt",
+    "ipa": "kˈɑːt"
+   },
+   {
+    "as": "gut",
+    "kind": "cons",
+    "soft": false,
+    "codes": "gxt",
+    "ipa": "ɡˈʌt"
+   }
+  ]
+ },
+ {
+  "word": "low",
+  "codes": "lo",
+  "ipa": "lˈoʊ",
+  "wrong": [
+   {
+    "as": "la",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "lA",
+    "ipa": "lˈɑː"
+   },
+   {
+    "as": "bo",
+    "kind": "cons",
+    "soft": false,
+    "codes": "bo",
+    "ipa": "bˈoʊ"
+   }
+  ]
+ },
+ {
+  "word": "mistake",
+  "codes": "mIstek",
+  "ipa": "mɪstˈeɪk",
+  "wrong": [
+   {
+    "as": "mystic",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "mIstIk",
+    "ipa": "mˈɪstɪk"
+   },
+   {
+    "as": "mistakes",
+    "kind": "added",
+    "soft": false,
+    "codes": "mIsteks",
+    "ipa": "mɪstˈeɪks"
+   }
+  ]
+ },
+ {
+  "word": "tap",
+  "codes": "t@p",
+  "ipa": "tˈæp",
+  "wrong": [
+   {
+    "as": "tip",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "tIp",
+    "ipa": "tˈɪp"
+   },
+   {
+    "as": "sap",
+    "kind": "cons",
+    "soft": false,
+    "codes": "s@p",
+    "ipa": "sˈæp"
+   }
+  ]
+ },
+ {
+  "word": "seeing",
+  "codes": "siIG",
+  "ipa": "sˈiːɪŋ",
+  "wrong": [
+   {
+    "as": "suing",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "suIG",
+    "ipa": "sˈuːɪŋ"
+   },
+   {
+    "as": "being",
+    "kind": "cons",
+    "soft": false,
+    "codes": "biIG",
+    "ipa": "bˈiːɪŋ"
+   }
+  ]
+ },
+ {
+  "word": "josh",
+  "codes": "JAS",
+  "ipa": "dʒˈɑːʃ",
+  "wrong": [
+   {
+    "as": "jog",
+    "kind": "cons",
+    "soft": false,
+    "codes": "JAg",
+    "ipa": "dʒˈɑːɡ"
+   },
+   {
+    "as": "jaw",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "JA",
+    "ipa": "dʒˈɔː"
+   }
+  ]
+ },
+ {
+  "word": "dish",
+  "codes": "dIS",
+  "ipa": "dˈɪʃ",
+  "wrong": [
+   {
+    "as": "dash",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "d@S",
+    "ipa": "dˈæʃ"
+   },
+   {
+    "as": "wish",
+    "kind": "cons",
+    "soft": false,
+    "codes": "wIS",
+    "ipa": "wˈɪʃ"
+   }
+  ]
+ },
+ {
+  "word": "zoo",
+  "codes": "zu",
+  "ipa": "zˈuː",
+  "wrong": [
+   {
+    "as": "ze",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "zi",
+    "ipa": "zˈiː"
+   },
+   {
+    "as": "shu",
+    "kind": "cons",
+    "soft": false,
+    "codes": "Su",
+    "ipa": "ʃˈuː"
+   }
+  ]
+ },
+ {
+  "word": "kids",
+  "codes": "kIdz",
+  "ipa": "kˈɪdz",
+  "wrong": [
+   {
+    "as": "kurds",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "kRdz",
+    "ipa": "kˈɜːdz"
+   },
+   {
+    "as": "kiddie",
+    "kind": "cons",
+    "soft": false,
+    "codes": "kIdi",
+    "ipa": "kˈɪdi"
+   }
+  ]
+ },
+ {
+  "word": "wink",
+  "codes": "wIGk",
+  "ipa": "wˈɪŋk",
+  "wrong": [
+   {
+    "as": "wank",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "wAGk",
+    "ipa": "wˈɑːŋk"
+   },
+   {
+    "as": "link",
+    "kind": "cons",
+    "soft": true,
+    "codes": "lIGk",
+    "ipa": "lˈɪŋk"
+   }
+  ]
+ },
+ {
+  "word": "fin",
+  "codes": "fIn",
+  "ipa": "fˈɪn",
+  "wrong": [
+   {
+    "as": "fawn",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "fAn",
+    "ipa": "fˈɔːn"
+   },
+   {
+    "as": "fish",
+    "kind": "cons",
+    "soft": false,
+    "codes": "fIS",
+    "ipa": "fˈɪʃ"
+   }
+  ]
+ },
+ {
+  "word": "outside",
+  "codes": "WtsYd",
+  "ipa": "ˈaʊtsˈaɪd",
+  "wrong": [
+   {
+    "as": "outsider",
+    "kind": "added",
+    "soft": false,
+    "codes": "WtsYdR",
+    "ipa": "aʊtsˈaɪdɚ"
+   }
+  ]
+ },
+ {
+  "word": "whiz",
+  "codes": "wIz",
+  "ipa": "wˈɪz",
+  "wrong": [
+   {
+    "as": "woes",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "woz",
+    "ipa": "wˈoʊz"
+   },
+   {
+    "as": "wick",
+    "kind": "cons",
+    "soft": false,
+    "codes": "wIk",
+    "ipa": "wˈɪk"
+   }
+  ]
+ },
+ {
+  "word": "feeling",
+  "codes": "filIG",
+  "ipa": "fˈiːlɪŋ",
+  "wrong": [
+   {
+    "as": "fooling",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "fulIG",
+    "ipa": "fˈuːlɪŋ"
+   },
+   {
+    "as": "reeling",
+    "kind": "cons",
+    "soft": false,
+    "codes": "rilIG",
+    "ipa": "ɹˈiːlɪŋ"
+   }
+  ]
+ },
+ {
+  "word": "thousands",
+  "codes": "TWzxndz",
+  "ipa": "θˈaʊzəndz",
+  "wrong": [
+   {
+    "as": "thousand",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "TWzxnd",
+    "ipa": "θˈaʊzənd"
+   }
+  ]
+ },
+ {
+  "word": "eruptions",
+  "codes": "irxpSxnz",
+  "ipa": "iɹˈʌpʃənz",
+  "wrong": [
+   {
+    "as": "eruption",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "irxpSxn",
+    "ipa": "iɹˈʌpʃən"
+   }
+  ]
+ },
+ {
+  "word": "friend",
+  "codes": "frEnd",
+  "ipa": "fɹˈɛnd",
+  "wrong": [
+   {
+    "as": "frowned",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "frWnd",
+    "ipa": "fɹˈaʊnd"
+   },
+   {
+    "as": "trend",
+    "kind": "cons",
+    "soft": false,
+    "codes": "trEnd",
+    "ipa": "tɹˈɛnd"
+   }
+  ]
+ },
+ {
+  "word": "draw",
+  "codes": "drA",
+  "ipa": "dɹˈɔː",
+  "wrong": [
+   {
+    "as": "drew",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "dru",
+    "ipa": "dɹˈuː"
+   },
+   {
+    "as": "bra",
+    "kind": "cons",
+    "soft": false,
+    "codes": "brA",
+    "ipa": "bɹˈɑː"
+   }
+  ]
+ },
+ {
+  "word": "gem",
+  "codes": "JEm",
+  "ipa": "dʒˈɛm",
+  "wrong": [
+   {
+    "as": "jam",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "J@m",
+    "ipa": "dʒˈæm"
+   },
+   {
+    "as": "jeb",
+    "kind": "cons",
+    "soft": false,
+    "codes": "JEb",
+    "ipa": "dʒˈɛb"
+   }
+  ]
+ },
+ {
+  "word": "fetch",
+  "codes": "fEC",
+  "ipa": "fˈɛtʃ",
+  "wrong": [
+   {
+    "as": "fitch",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "fIC",
+    "ipa": "fˈɪtʃ"
+   },
+   {
+    "as": "femme",
+    "kind": "cons",
+    "soft": false,
+    "codes": "fEm",
+    "ipa": "fˈɛm"
+   }
+  ]
+ },
+ {
+  "word": "shakes",
+  "codes": "Seks",
+  "ipa": "ʃˈeɪks",
+  "wrong": [
+   {
+    "as": "shocks",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "SAks",
+    "ipa": "ʃˈɑːks"
+   },
+   {
+    "as": "lakes",
+    "kind": "cons",
+    "soft": false,
+    "codes": "leks",
+    "ipa": "lˈeɪks"
+   }
+  ]
+ },
+ {
+  "word": "letter",
+  "codes": "lEtR",
+  "ipa": "lˈɛtɚ",
+  "wrong": [
+   {
+    "as": "latter",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "l@tR",
+    "ipa": "lˈætɚ"
+   },
+   {
+    "as": "ledger",
+    "kind": "cons",
+    "soft": false,
+    "codes": "lEJR",
+    "ipa": "lˈɛdʒɚ"
+   }
+  ]
+ },
+ {
+  "word": "desk",
+  "codes": "dEsk",
+  "ipa": "dˈɛsk",
+  "wrong": [
+   {
+    "as": "dusk",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "dxsk",
+    "ipa": "dˈʌsk"
+   },
+   {
+    "as": "esque",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "Esk",
+    "ipa": "ˈɛsk"
+   }
+  ]
+ },
+ {
+  "word": "tax",
+  "codes": "t@ks",
+  "ipa": "tˈæks",
+  "wrong": [
+   {
+    "as": "techs",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "tEks",
+    "ipa": "tˈɛks"
+   },
+   {
+    "as": "lacks",
+    "kind": "cons",
+    "soft": false,
+    "codes": "l@ks",
+    "ipa": "lˈæks"
+   }
+  ]
+ },
+ {
+  "word": "team",
+  "codes": "tim",
+  "ipa": "tˈiːm",
+  "wrong": [
+   {
+    "as": "tam",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "t@m",
+    "ipa": "tˈæm"
+   },
+   {
+    "as": "tees",
+    "kind": "cons",
+    "soft": false,
+    "codes": "tiz",
+    "ipa": "tˈiːz"
+   }
+  ]
+ },
+ {
+  "word": "months",
+  "codes": "mxnTs",
+  "ipa": "mˈʌnθs",
+  "wrong": [
+   {
+    "as": "month",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "mxnT",
+    "ipa": "mˈʌnθ"
+   }
+  ]
+ },
+ {
+  "word": "shirt",
+  "codes": "SRt",
+  "ipa": "ʃˈɜːt",
+  "wrong": [
+   {
+    "as": "shot",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "SAt",
+    "ipa": "ʃˈɑːt"
+   },
+   {
+    "as": "kurt",
+    "kind": "cons",
+    "soft": false,
+    "codes": "kRt",
+    "ipa": "kˈɜːt"
+   }
+  ]
+ },
+ {
+  "word": "something",
+  "codes": "sxmTIG",
+  "ipa": "sˈʌmθɪŋ",
+  "wrong": [
+   {
+    "as": "summing",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "sxmIG",
+    "ipa": "sˈʌmɪŋ"
+   },
+   {
+    "as": "somethings",
+    "kind": "added",
+    "soft": false,
+    "codes": "sxmTIGz",
+    "ipa": "sˈʌmθɪŋz"
+   }
+  ]
+ },
+ {
+  "word": "let",
+  "codes": "lEt",
+  "ipa": "lˈɛt",
+  "wrong": [
+   {
+    "as": "loot",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "lut",
+    "ipa": "lˈuːt"
+   },
+   {
+    "as": "lair",
+    "kind": "cons",
+    "soft": false,
+    "codes": "lEr",
+    "ipa": "lˈɛɹ"
+   }
+  ]
+ },
+ {
+  "word": "vat",
+  "codes": "v@t",
+  "ipa": "vˈæt",
+  "wrong": [
+   {
+    "as": "vert",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "vRt",
+    "ipa": "vˈɜːt"
+   },
+   {
+    "as": "sat",
+    "kind": "cons",
+    "soft": false,
+    "codes": "s@t",
+    "ipa": "sˈæt"
+   }
+  ]
+ },
+ {
+  "word": "old",
+  "codes": "old",
+  "ipa": "ˈoʊld",
+  "wrong": [
+   {
+    "as": "oiled",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "Old",
+    "ipa": "ˈɔɪld"
+   },
+   {
+    "as": "ola",
+    "kind": "cons",
+    "soft": false,
+    "codes": "olx",
+    "ipa": "ˈoʊlə"
+   }
+  ]
+ },
+ {
+  "word": "roof",
+  "codes": "ruf",
+  "ipa": "ɹˈuːf",
+  "wrong": [
+   {
+    "as": "rife",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "rYf",
+    "ipa": "ɹˈaɪf"
+   },
+   {
+    "as": "ruse",
+    "kind": "cons",
+    "soft": false,
+    "codes": "ruz",
+    "ipa": "ɹˈuːz"
+   }
+  ]
+ },
+ {
+  "word": "peach",
+  "codes": "piC",
+  "ipa": "pˈiːtʃ",
+  "wrong": [
+   {
+    "as": "pouch",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "pWC",
+    "ipa": "pˈaʊtʃ"
+   },
+   {
+    "as": "peep",
+    "kind": "cons",
+    "soft": false,
+    "codes": "pip",
+    "ipa": "pˈiːp"
+   }
+  ]
+ },
+ {
+  "word": "climbed",
+  "codes": "klYmd",
+  "ipa": "klˈaɪmd",
+  "wrong": [
+   {
+    "as": "claimed",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "klemd",
+    "ipa": "klˈeɪmd"
+   },
+   {
+    "as": "climbs",
+    "kind": "cons",
+    "soft": false,
+    "codes": "klYmz",
+    "ipa": "klˈaɪmz"
+   }
+  ]
+ },
+ {
+  "word": "much",
+  "codes": "mxC",
+  "ipa": "mˈʌtʃ",
+  "wrong": [
+   {
+    "as": "match",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "m@C",
+    "ipa": "mˈætʃ"
+   },
+   {
+    "as": "touch",
+    "kind": "cons",
+    "soft": false,
+    "codes": "txC",
+    "ipa": "tˈʌtʃ"
+   }
+  ]
+ },
+ {
+  "word": "beach",
+  "codes": "biC",
+  "ipa": "bˈiːtʃ",
+  "wrong": [
+   {
+    "as": "burch",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "bRC",
+    "ipa": "bˈɜːtʃ"
+   },
+   {
+    "as": "beale",
+    "kind": "cons",
+    "soft": false,
+    "codes": "bil",
+    "ipa": "bˈiːl"
+   }
+  ]
+ },
+ {
+  "word": "seed",
+  "codes": "sid",
+  "ipa": "sˈiːd",
+  "wrong": [
+   {
+    "as": "sighed",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "sYd",
+    "ipa": "sˈaɪd"
+   },
+   {
+    "as": "sikh",
+    "kind": "cons",
+    "soft": false,
+    "codes": "sik",
+    "ipa": "sˈiːk"
+   }
+  ]
+ },
+ {
+  "word": "texture",
+  "codes": "tEksCR",
+  "ipa": "tˈɛkstʃɚ",
+  "wrong": [
+   {
+    "as": "textured",
+    "kind": "added",
+    "soft": false,
+    "codes": "tEksCRd",
+    "ipa": "tˈɛkstʃɚd"
+   }
+  ]
+ },
+ {
+  "word": "feel",
+  "codes": "fil",
+  "ipa": "fˈiːl",
+  "wrong": [
+   {
+    "as": "phil",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "fIl",
+    "ipa": "fˈɪl"
+   },
+   {
+    "as": "heel",
+    "kind": "cons",
+    "soft": false,
+    "codes": "hil",
+    "ipa": "hˈiːl"
+   }
+  ]
+ },
+ {
+  "word": "making",
+  "codes": "mekIG",
+  "ipa": "mˈeɪkɪŋ",
+  "wrong": [
+   {
+    "as": "mekong",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "mekAG",
+    "ipa": "mˈeɪkɑːŋ"
+   },
+   {
+    "as": "baking",
+    "kind": "cons",
+    "soft": false,
+    "codes": "bekIG",
+    "ipa": "bˈeɪkɪŋ"
+   }
+  ]
+ },
+ {
+  "word": "special",
+  "codes": "spESxl",
+  "ipa": "spˈɛʃəl",
+  "wrong": [
+   {
+    "as": "spatial",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "speSxl",
+    "ipa": "spˈeɪʃəl"
+   },
+   {
+    "as": "specials",
+    "kind": "added",
+    "soft": false,
+    "codes": "spESxlz",
+    "ipa": "spˈɛʃəlz"
+   }
+  ]
+ },
+ {
+  "word": "brown",
+  "codes": "brWn",
+  "ipa": "bɹˈaʊn",
+  "wrong": [
+   {
+    "as": "bryn",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "brIn",
+    "ipa": "bɹˈɪn"
+   },
+   {
+    "as": "browse",
+    "kind": "cons",
+    "soft": false,
+    "codes": "brWz",
+    "ipa": "bɹˈaʊz"
+   }
+  ]
+ },
+ {
+  "word": "get",
+  "codes": "gEt",
+  "ipa": "ɡˈɛt",
+  "wrong": [
+   {
+    "as": "got",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "gAt",
+    "ipa": "ɡˈɑːt"
+   },
+   {
+    "as": "met",
+    "kind": "cons",
+    "soft": false,
+    "codes": "mEt",
+    "ipa": "mˈɛt"
+   }
+  ]
+ },
+ {
+  "word": "hand",
+  "codes": "h@nd",
+  "ipa": "hˈænd",
+  "wrong": [
+   {
+    "as": "hound",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "hWnd",
+    "ipa": "hˈaʊnd"
+   },
+   {
+    "as": "panned",
+    "kind": "cons",
+    "soft": false,
+    "codes": "p@nd",
+    "ipa": "pˈænd"
+   }
+  ]
+ },
+ {
+  "word": "added",
+  "codes": "@dxd",
+  "ipa": "ˈædəd",
+  "wrong": [
+   {
+    "as": "aided",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "edxd",
+    "ipa": "ˈeɪdəd"
+   },
+   {
+    "as": "acid",
+    "kind": "cons",
+    "soft": false,
+    "codes": "@sxd",
+    "ipa": "ˈæsəd"
+   }
+  ]
+ },
+ {
+  "word": "fishing",
+  "codes": "fISIG",
+  "ipa": "fˈɪʃɪŋ",
+  "wrong": [
+   {
+    "as": "fearing",
+    "kind": "cons",
+    "soft": false,
+    "codes": "fIrIG",
+    "ipa": "fˈɪɹɪŋ"
+   }
+  ]
+ },
+ {
+  "word": "below",
+  "codes": "bIlo",
+  "ipa": "bɪlˈoʊ",
+  "wrong": [
+   {
+    "as": "billie",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "bIli",
+    "ipa": "bˈɪli"
+   },
+   {
+    "as": "billed",
+    "kind": "cons",
+    "soft": false,
+    "codes": "bIld",
+    "ipa": "bˈɪld"
+   }
+  ]
+ },
+ {
+  "word": "val",
+  "codes": "v@l",
+  "ipa": "vˈæl",
+  "wrong": [
+   {
+    "as": "veil",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "vel",
+    "ipa": "vˈeɪl"
+   },
+   {
+    "as": "mal",
+    "kind": "cons",
+    "soft": false,
+    "codes": "m@l",
+    "ipa": "mˈæl"
+   }
+  ]
+ },
+ {
+  "word": "switch",
+  "codes": "swIC",
+  "ipa": "swˈɪtʃ",
+  "wrong": [
+   {
+    "as": "swatch",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "swAC",
+    "ipa": "swˈɑːtʃ"
+   },
+   {
+    "as": "suisse",
+    "kind": "cons",
+    "soft": false,
+    "codes": "swIs",
+    "ipa": "swˈɪs"
+   }
+  ]
+ },
+ {
+  "word": "gift",
+  "codes": "gIft",
+  "ipa": "ɡˈɪft",
+  "wrong": [
+   {
+    "as": "lift",
+    "kind": "cons",
+    "soft": false,
+    "codes": "lIft",
+    "ipa": "lˈɪft"
+   },
+   {
+    "as": "git",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "gIt",
+    "ipa": "ɡˈɪt"
+   }
+  ]
+ },
+ {
+  "word": "sail",
+  "codes": "sel",
+  "ipa": "sˈeɪl",
+  "wrong": [
+   {
+    "as": "soul",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "sol",
+    "ipa": "sˈoʊl"
+   },
+   {
+    "as": "yale",
+    "kind": "cons",
+    "soft": false,
+    "codes": "yel",
+    "ipa": "jˈeɪl"
+   }
+  ]
+ },
+ {
+  "word": "grinned",
+  "codes": "grInd",
+  "ipa": "ɡɹˈɪnd",
+  "wrong": [
+   {
+    "as": "grained",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "grend",
+    "ipa": "ɡɹˈeɪnd"
+   },
+   {
+    "as": "grins",
+    "kind": "cons",
+    "soft": false,
+    "codes": "grInz",
+    "ipa": "ɡɹˈɪnz"
+   }
+  ]
+ },
+ {
+  "word": "broom",
+  "codes": "brum",
+  "ipa": "bɹˈuːm",
+  "wrong": [
+   {
+    "as": "brom",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "brAm",
+    "ipa": "bɹˈɑːm"
+   },
+   {
+    "as": "brews",
+    "kind": "cons",
+    "soft": false,
+    "codes": "bruz",
+    "ipa": "bɹˈuːz"
+   }
+  ]
+ },
+ {
+  "word": "these",
+  "codes": "Diz",
+  "ipa": "ðˈiːz",
+  "wrong": [
+   {
+    "as": "those",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "Doz",
+    "ipa": "ðˈoʊz"
+   },
+   {
+    "as": "bees",
+    "kind": "cons",
+    "soft": false,
+    "codes": "biz",
+    "ipa": "bˈiːz"
+   }
+  ]
+ },
+ {
+  "word": "taking",
+  "codes": "tekIG",
+  "ipa": "tˈeɪkɪŋ",
+  "wrong": [
+   {
+    "as": "talking",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "tAkIG",
+    "ipa": "tˈɔːkɪŋ"
+   },
+   {
+    "as": "raking",
+    "kind": "cons",
+    "soft": false,
+    "codes": "rekIG",
+    "ipa": "ɹˈeɪkɪŋ"
+   }
+  ]
+ },
+ {
+  "word": "door",
+  "codes": "dAr",
+  "ipa": "dˈɔːɹ",
+  "wrong": [
+   {
+    "as": "dare",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "dEr",
+    "ipa": "dˈɛɹ"
+   },
+   {
+    "as": "dom",
+    "kind": "cons",
+    "soft": false,
+    "codes": "dAm",
+    "ipa": "dˈɑːm"
+   }
+  ]
+ },
+ {
+  "word": "rain",
+  "codes": "ren",
+  "ipa": "ɹˈeɪn",
+  "wrong": [
+   {
+    "as": "ren",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "rEn",
+    "ipa": "ɹˈɛn"
+   },
+   {
+    "as": "main",
+    "kind": "cons",
+    "soft": false,
+    "codes": "men",
+    "ipa": "mˈeɪn"
+   }
+  ]
+ },
+ {
+  "word": "carried",
+  "codes": "k@rid",
+  "ipa": "kˈæɹid",
+  "wrong": [
+   {
+    "as": "carries",
+    "kind": "cons",
+    "soft": false,
+    "codes": "k@riz",
+    "ipa": "kˈæɹiz"
+   },
+   {
+    "as": "carry",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "k@ri",
+    "ipa": "kˈæɹi"
+   }
+  ]
+ },
+ {
+  "word": "six",
+  "codes": "sIks",
+  "ipa": "sˈɪks",
+  "wrong": [
+   {
+    "as": "sox",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "sAks",
+    "ipa": "sˈɑːks"
+   },
+   {
+    "as": "picks",
+    "kind": "cons",
+    "soft": false,
+    "codes": "pIks",
+    "ipa": "pˈɪks"
+   }
+  ]
+ },
+ {
+  "word": "noise",
+  "codes": "nOz",
+  "ipa": "nˈɔɪz",
+  "wrong": [
+   {
+    "as": "knows",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "noz",
+    "ipa": "nˈoʊz"
+   },
+   {
+    "as": "moyes",
+    "kind": "cons",
+    "soft": false,
+    "codes": "mOz",
+    "ipa": "mˈɔɪz"
+   }
+  ]
+ },
+ {
+  "word": "hook",
+  "codes": "hUk",
+  "ipa": "hˈʊk",
+  "wrong": [
+   {
+    "as": "heck",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "hEk",
+    "ipa": "hˈɛk"
+   },
+   {
+    "as": "shook",
+    "kind": "cons",
+    "soft": false,
+    "codes": "SUk",
+    "ipa": "ʃˈʊk"
+   }
+  ]
+ },
+ {
+  "word": "web",
+  "codes": "wEb",
+  "ipa": "wˈɛb",
+  "wrong": [
+   {
+    "as": "wed",
+    "kind": "cons",
+    "soft": false,
+    "codes": "wEd",
+    "ipa": "wˈɛd"
+   },
+   {
+    "as": "eb",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "Eb",
+    "ipa": "ˈɛb"
+   }
+  ]
+ },
+ {
+  "word": "brad",
+  "codes": "br@d",
+  "ipa": "bɹˈæd",
+  "wrong": [
+   {
+    "as": "brood",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "brud",
+    "ipa": "bɹˈuːd"
+   },
+   {
+    "as": "bras",
+    "kind": "cons",
+    "soft": false,
+    "codes": "br@s",
+    "ipa": "bɹˈæs"
+   }
+  ]
+ },
+ {
+  "word": "see",
+  "codes": "si",
+  "ipa": "sˈiː",
+  "wrong": [
+   {
+    "as": "sur",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "sR",
+    "ipa": "sˈɜː"
+   },
+   {
+    "as": "ji",
+    "kind": "cons",
+    "soft": false,
+    "codes": "Ji",
+    "ipa": "dʒˈiː"
+   }
+  ]
+ },
+ {
+  "word": "pit",
+  "codes": "pIt",
+  "ipa": "pˈɪt",
+  "wrong": [
+   {
+    "as": "put",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "pUt",
+    "ipa": "pˈʊt"
+   },
+   {
+    "as": "wit",
+    "kind": "cons",
+    "soft": false,
+    "codes": "wIt",
+    "ipa": "wˈɪt"
+   }
+  ]
+ },
+ {
+  "word": "edge",
+  "codes": "EJ",
+  "ipa": "ˈɛdʒ",
+  "wrong": [
+   {
+    "as": "urge",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "RJ",
+    "ipa": "ˈɜːdʒ"
+   },
+   {
+    "as": "ek",
+    "kind": "cons",
+    "soft": false,
+    "codes": "Ek",
+    "ipa": "ˈɛk"
+   }
+  ]
+ },
+ {
+  "word": "fit",
+  "codes": "fIt",
+  "ipa": "fˈɪt",
+  "wrong": [
+   {
+    "as": "fat",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "f@t",
+    "ipa": "fˈæt"
+   },
+   {
+    "as": "tit",
+    "kind": "cons",
+    "soft": false,
+    "codes": "tIt",
+    "ipa": "tˈɪt"
+   }
+  ]
+ },
+ {
+  "word": "smiled",
+  "codes": "smYld",
+  "ipa": "smˈaɪld",
+  "wrong": [
+   {
+    "as": "smelled",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "smEld",
+    "ipa": "smˈɛld"
+   },
+   {
+    "as": "smiles",
+    "kind": "cons",
+    "soft": false,
+    "codes": "smYlz",
+    "ipa": "smˈaɪlz"
+   }
+  ]
+ },
+ {
+  "word": "those",
+  "codes": "Doz",
+  "ipa": "ðˈoʊz",
+  "wrong": [
+   {
+    "as": "these",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "Diz",
+    "ipa": "ðˈiːz"
+   },
+   {
+    "as": "pose",
+    "kind": "cons",
+    "soft": false,
+    "codes": "poz",
+    "ipa": "pˈoʊz"
+   }
+  ]
+ },
+ {
+  "word": "wing",
+  "codes": "wIG",
+  "ipa": "wˈɪŋ",
+  "wrong": [
+   {
+    "as": "wang",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "w@G",
+    "ipa": "wˈæŋ"
+   },
+   {
+    "as": "qing",
+    "kind": "cons",
+    "soft": false,
+    "codes": "kIG",
+    "ipa": "kˈɪŋ"
+   }
+  ]
+ },
+ {
+  "word": "wet",
+  "codes": "wEt",
+  "ipa": "wˈɛt",
+  "wrong": [
+   {
+    "as": "witt",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "wIt",
+    "ipa": "wˈɪt"
+   },
+   {
+    "as": "set",
+    "kind": "cons",
+    "soft": false,
+    "codes": "sEt",
+    "ipa": "sˈɛt"
+   }
+  ]
+ },
+ {
+  "word": "chad",
+  "codes": "C@d",
+  "ipa": "tʃˈæd",
+  "wrong": [
+   {
+    "as": "chewed",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "Cud",
+    "ipa": "tʃˈuːd"
+   },
+   {
+    "as": "had",
+    "kind": "cons",
+    "soft": false,
+    "codes": "h@d",
+    "ipa": "hˈæd"
+   }
+  ]
+ },
+ {
+  "word": "high",
+  "codes": "hY",
+  "ipa": "hˈaɪ",
+  "wrong": [
+   {
+    "as": "hee",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "hi",
+    "ipa": "hˈiː"
+   },
+   {
+    "as": "buy",
+    "kind": "cons",
+    "soft": false,
+    "codes": "bY",
+    "ipa": "bˈaɪ"
+   }
+  ]
+ },
+ {
+  "word": "sharply",
+  "codes": "SArpli",
+  "ipa": "ʃˈɑːɹpli",
+  "wrong": [
+   {
+    "as": "shortly",
+    "kind": "cons",
+    "soft": false,
+    "codes": "SArtli",
+    "ipa": "ʃˈɔːɹtli"
+   }
+  ]
+ },
+ {
+  "word": "kind",
+  "codes": "kYnd",
+  "ipa": "kˈaɪnd",
+  "wrong": [
+   {
+    "as": "conned",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "kAnd",
+    "ipa": "kˈɑːnd"
+   },
+   {
+    "as": "dined",
+    "kind": "cons",
+    "soft": false,
+    "codes": "dYnd",
+    "ipa": "dˈaɪnd"
+   }
+  ]
+ },
+ {
+  "word": "moved",
+  "codes": "muvd",
+  "ipa": "mˈuːvd",
+  "wrong": [
+   {
+    "as": "movie",
+    "kind": "cons",
+    "soft": false,
+    "codes": "muvi",
+    "ipa": "mˈuːvi"
+   },
+   {
+    "as": "move",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "muv",
+    "ipa": "mˈuːv"
+   }
+  ]
+ },
+ {
+  "word": "global",
+  "codes": "globxl",
+  "ipa": "ɡlˈoʊbəl",
+  "wrong": [
+   {
+    "as": "globally",
+    "kind": "added",
+    "soft": false,
+    "codes": "globxli",
+    "ipa": "ɡlˈoʊbəli"
+   }
+  ]
+ },
+ {
+  "word": "owl",
+  "codes": "Wl",
+  "ipa": "ˈaʊl",
+  "wrong": [
+   {
+    "as": "ill",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "Il",
+    "ipa": "ˈɪl"
+   },
+   {
+    "as": "hour",
+    "kind": "cons",
+    "soft": false,
+    "codes": "WR",
+    "ipa": "ˈaʊɚ"
+   }
+  ]
+ },
+ {
+  "word": "park",
+  "codes": "pArk",
+  "ipa": "pˈɑːɹk",
+  "wrong": [
+   {
+    "as": "cork",
+    "kind": "cons",
+    "soft": false,
+    "codes": "kArk",
+    "ipa": "kˈɔːɹk"
+   },
+   {
+    "as": "parr",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "pAr",
+    "ipa": "pˈɑːɹ"
+   }
+  ]
+ },
+ {
+  "word": "kim",
+  "codes": "kIm",
+  "ipa": "kˈɪm",
+  "wrong": [
+   {
+    "as": "come",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "kxm",
+    "ipa": "kˈʌm"
+   },
+   {
+    "as": "sim",
+    "kind": "cons",
+    "soft": false,
+    "codes": "sIm",
+    "ipa": "sˈɪm"
+   }
+  ]
+ },
+ {
+  "word": "wind",
+  "codes": "wYnd",
+  "ipa": "wˈaɪnd",
+  "wrong": [
+   {
+    "as": "waned",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "wend",
+    "ipa": "wˈeɪnd"
+   },
+   {
+    "as": "hind",
+    "kind": "cons",
+    "soft": false,
+    "codes": "hYnd",
+    "ipa": "hˈaɪnd"
+   }
+  ]
+ },
+ {
+  "word": "thin",
+  "codes": "TIn",
+  "ipa": "θˈɪn",
+  "wrong": [
+   {
+    "as": "thane",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "Ten",
+    "ipa": "θˈeɪn"
+   },
+   {
+    "as": "chin",
+    "kind": "cons",
+    "soft": false,
+    "codes": "CIn",
+    "ipa": "tʃˈɪn"
+   }
+  ]
+ },
+ {
+  "word": "knock",
+  "codes": "nAk",
+  "ipa": "nˈɑːk",
+  "wrong": [
+   {
+    "as": "neck",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "nEk",
+    "ipa": "nˈɛk"
+   },
+   {
+    "as": "notch",
+    "kind": "cons",
+    "soft": false,
+    "codes": "nAC",
+    "ipa": "nˈɑːtʃ"
+   }
+  ]
+ },
+ {
+  "word": "meg",
+  "codes": "mEg",
+  "ipa": "mˈɛɡ",
+  "wrong": [
+   {
+    "as": "mig",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "mIg",
+    "ipa": "mˈɪɡ"
+   },
+   {
+    "as": "mare",
+    "kind": "cons",
+    "soft": false,
+    "codes": "mEr",
+    "ipa": "mˈɛɹ"
+   }
+  ]
+ },
+ {
+  "word": "silence",
+  "codes": "sYlxns",
+  "ipa": "sˈaɪləns",
+  "wrong": [
+   {
+    "as": "silent",
+    "kind": "cons",
+    "soft": false,
+    "codes": "sYlxnt",
+    "ipa": "sˈaɪlənt"
+   },
+   {
+    "as": "silas",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "sYlxs",
+    "ipa": "sˈaɪləs"
+   }
+  ]
+ },
+ {
+  "word": "space",
+  "codes": "spes",
+  "ipa": "spˈeɪs",
+  "wrong": [
+   {
+    "as": "spouse",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "spWs",
+    "ipa": "spˈaʊs"
+   },
+   {
+    "as": "spade",
+    "kind": "cons",
+    "soft": false,
+    "codes": "sped",
+    "ipa": "spˈeɪd"
+   }
+  ]
+ },
+ {
+  "word": "fast",
+  "codes": "f@st",
+  "ipa": "fˈæst",
+  "wrong": [
+   {
+    "as": "faced",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "fest",
+    "ipa": "fˈeɪst"
+   },
+   {
+    "as": "gassed",
+    "kind": "cons",
+    "soft": false,
+    "codes": "g@st",
+    "ipa": "ɡˈæst"
+   }
+  ]
+ },
+ {
+  "word": "cash",
+  "codes": "k@S",
+  "ipa": "kˈæʃ",
+  "wrong": [
+   {
+    "as": "kush",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "kUS",
+    "ipa": "kˈʊʃ"
+   },
+   {
+    "as": "kam",
+    "kind": "cons",
+    "soft": false,
+    "codes": "k@m",
+    "ipa": "kˈæm"
+   }
+  ]
+ },
+ {
+  "word": "timing",
+  "codes": "tYmIG",
+  "ipa": "tˈaɪmɪŋ",
+  "wrong": [
+   {
+    "as": "taming",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "temIG",
+    "ipa": "tˈeɪmɪŋ"
+   },
+   {
+    "as": "typing",
+    "kind": "cons",
+    "soft": false,
+    "codes": "tYpIG",
+    "ipa": "tˈaɪpɪŋ"
+   }
+  ]
+ },
+ {
+  "word": "hive",
+  "codes": "hYv",
+  "ipa": "hˈaɪv",
+  "wrong": [
+   {
+    "as": "have",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "h@v",
+    "ipa": "hˈæv"
+   },
+   {
+    "as": "highs",
+    "kind": "cons",
+    "soft": false,
+    "codes": "hYz",
+    "ipa": "hˈaɪz"
+   }
+  ]
+ },
+ {
+  "word": "pretend",
+  "codes": "pritEnd",
+  "ipa": "pɹitˈɛnd",
+  "wrong": [
+   {
+    "as": "pretense",
+    "kind": "cons",
+    "soft": false,
+    "codes": "pritEns",
+    "ipa": "pɹitˈɛns"
+   },
+   {
+    "as": "pretends",
+    "kind": "added",
+    "soft": false,
+    "codes": "pritEndz",
+    "ipa": "pɹitˈɛndz"
+   }
+  ]
+ },
+ {
+  "word": "floor",
+  "codes": "flAr",
+  "ipa": "flˈɔːɹ",
+  "wrong": [
+   {
+    "as": "flare",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "flEr",
+    "ipa": "flˈɛɹ"
+   },
+   {
+    "as": "floss",
+    "kind": "cons",
+    "soft": false,
+    "codes": "flAs",
+    "ipa": "flˈɑːs"
+   }
+  ]
+ },
+ {
+  "word": "fiction",
+  "codes": "fIkSxn",
+  "ipa": "fˈɪkʃən",
+  "wrong": [
+   {
+    "as": "faction",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "f@kSxn",
+    "ipa": "fˈækʃən"
+   },
+   {
+    "as": "fission",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "fISxn",
+    "ipa": "fˈɪʃən"
+   }
+  ]
+ },
+ {
+  "word": "coat",
+  "codes": "kot",
+  "ipa": "kˈoʊt",
+  "wrong": [
+   {
+    "as": "cut",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "kxt",
+    "ipa": "kˈʌt"
+   },
+   {
+    "as": "coke",
+    "kind": "cons",
+    "soft": false,
+    "codes": "kok",
+    "ipa": "kˈoʊk"
+   }
+  ]
+ },
+ {
+  "word": "farther",
+  "codes": "fArDR",
+  "ipa": "fˈɑːɹðɚ",
+  "wrong": [
+   {
+    "as": "farmer",
+    "kind": "cons",
+    "soft": false,
+    "codes": "fArmR",
+    "ipa": "fˈɑːɹmɚ"
+   },
+   {
+    "as": "father",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "fADR",
+    "ipa": "fˈɑːðɚ"
+   }
+  ]
+ },
+ {
+  "word": "helps",
+  "codes": "hElps",
+  "ipa": "hˈɛlps",
+  "wrong": [
+   {
+    "as": "phelps",
+    "kind": "cons",
+    "soft": false,
+    "codes": "fElps",
+    "ipa": "fˈɛlps"
+   },
+   {
+    "as": "help",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "hElp",
+    "ipa": "hˈɛlp"
+   }
+  ]
+ },
+ {
+  "word": "nurse",
+  "codes": "nRs",
+  "ipa": "nˈɜːs",
+  "wrong": [
+   {
+    "as": "noose",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "nus",
+    "ipa": "nˈuːs"
+   },
+   {
+    "as": "purse",
+    "kind": "cons",
+    "soft": false,
+    "codes": "pRs",
+    "ipa": "pˈɜːs"
+   }
+  ]
+ },
+ {
+  "word": "biggest",
+  "codes": "bIgxst",
+  "ipa": "bˈɪɡəst",
+  "wrong": [
+   {
+    "as": "bigot",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "bIgxt",
+    "ipa": "bˈɪɡət"
+   }
+  ]
+ },
+ {
+  "word": "orbit",
+  "codes": "Arbxt",
+  "ipa": "ˈɔːɹbət",
+  "wrong": [
+   {
+    "as": "orbiter",
+    "kind": "added",
+    "soft": false,
+    "codes": "ArbxtR",
+    "ipa": "ˈɔːɹbətɚ"
+   }
+  ]
+ },
+ {
+  "word": "power",
+  "codes": "pWR",
+  "ipa": "pˈaʊɚ",
+  "wrong": [
+   {
+    "as": "payer",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "peR",
+    "ipa": "pˈeɪɚ"
+   },
+   {
+    "as": "pout",
+    "kind": "cons",
+    "soft": false,
+    "codes": "pWt",
+    "ipa": "pˈaʊt"
+   }
+  ]
+ },
+ {
+  "word": "drops",
+  "codes": "drAps",
+  "ipa": "dɹˈɑːps",
+  "wrong": [
+   {
+    "as": "drapes",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "dreps",
+    "ipa": "dɹˈeɪps"
+   },
+   {
+    "as": "dropped",
+    "kind": "cons",
+    "soft": false,
+    "codes": "drApt",
+    "ipa": "dɹˈɑːpt"
+   }
+  ]
+ },
+ {
+  "word": "bang",
+  "codes": "b@G",
+  "ipa": "bˈæŋ",
+  "wrong": [
+   {
+    "as": "bing",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "bIG",
+    "ipa": "bˈɪŋ"
+   },
+   {
+    "as": "jang",
+    "kind": "cons",
+    "soft": false,
+    "codes": "J@G",
+    "ipa": "dʒˈæŋ"
+   }
+  ]
+ },
+ {
+  "word": "gate",
+  "codes": "get",
+  "ipa": "ɡˈeɪt",
+  "wrong": [
+   {
+    "as": "git",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "gIt",
+    "ipa": "ɡˈɪt"
+   },
+   {
+    "as": "waite",
+    "kind": "cons",
+    "soft": false,
+    "codes": "wet",
+    "ipa": "wˈeɪt"
+   }
+  ]
+ },
+ {
+  "word": "drink",
+  "codes": "drIGk",
+  "ipa": "dɹˈɪŋk",
+  "wrong": [
+   {
+    "as": "drunk",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "drxGk",
+    "ipa": "dɹˈʌŋk"
+   },
+   {
+    "as": "brink",
+    "kind": "cons",
+    "soft": false,
+    "codes": "brIGk",
+    "ipa": "bɹˈɪŋk"
+   }
+  ]
+ },
+ {
+  "word": "enjoy",
+  "codes": "EnJO",
+  "ipa": "ɛndʒˈɔɪ",
+  "wrong": [
+   {
+    "as": "envoy",
+    "kind": "cons",
+    "soft": false,
+    "codes": "EnvO",
+    "ipa": "ˈɛnvɔɪ"
+   },
+   {
+    "as": "enjoys",
+    "kind": "added",
+    "soft": false,
+    "codes": "EnJOz",
+    "ipa": "ɛndʒˈɔɪz"
+   }
+  ]
+ },
+ {
+  "word": "mine",
+  "codes": "mYn",
+  "ipa": "mˈaɪn",
+  "wrong": [
+   {
+    "as": "mann",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "m@n",
+    "ipa": "mˈæn"
+   },
+   {
+    "as": "meyer",
+    "kind": "cons",
+    "soft": false,
+    "codes": "mYR",
+    "ipa": "mˈaɪɚ"
+   }
+  ]
+ },
+ {
+  "word": "house",
+  "codes": "hWs",
+  "ipa": "hˈaʊs",
+  "wrong": [
+   {
+    "as": "hesse",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "hEs",
+    "ipa": "hˈɛs"
+   },
+   {
+    "as": "howl",
+    "kind": "cons",
+    "soft": false,
+    "codes": "hWl",
+    "ipa": "hˈaʊl"
+   }
+  ]
+ },
+ {
+  "word": "repeating",
+  "codes": "rIpitIG",
+  "ipa": "ɹɪpˈiːtɪŋ",
+  "wrong": [
+   {
+    "as": "repeated",
+    "kind": "cons",
+    "soft": false,
+    "codes": "rIpitId",
+    "ipa": "ɹɪpˈiːtɪd"
+   }
+  ]
+ },
+ {
+  "word": "jog",
+  "codes": "JAg",
+  "ipa": "dʒˈɑːɡ",
+  "wrong": [
+   {
+    "as": "jig",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "JIg",
+    "ipa": "dʒˈɪɡ"
+   },
+   {
+    "as": "bog",
+    "kind": "cons",
+    "soft": false,
+    "codes": "bAg",
+    "ipa": "bˈɑːɡ"
+   }
+  ]
+ },
+ {
+  "word": "pain",
+  "codes": "pen",
+  "ipa": "pˈeɪn",
+  "wrong": [
+   {
+    "as": "pan",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "p@n",
+    "ipa": "pˈæn"
+   },
+   {
+    "as": "caine",
+    "kind": "cons",
+    "soft": false,
+    "codes": "ken",
+    "ipa": "kˈeɪn"
+   }
+  ]
+ },
+ {
+  "word": "replayed",
+  "codes": "ripled",
+  "ipa": "ɹiplˈeɪd",
+  "wrong": [
+   {
+    "as": "replays",
+    "kind": "cons",
+    "soft": false,
+    "codes": "riplez",
+    "ipa": "ɹiplˈeɪz"
+   },
+   {
+    "as": "replay",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "riple",
+    "ipa": "ɹiplˈeɪ"
+   }
+  ]
+ },
+ {
+  "word": "purpose",
+  "codes": "pRpxs",
+  "ipa": "pˈɜːpəs",
+  "wrong": [
+   {
+    "as": "purchase",
+    "kind": "cons",
+    "soft": false,
+    "codes": "pRCxs",
+    "ipa": "pˈɜːtʃəs"
+   }
+  ]
+ },
+ {
+  "word": "bumped",
+  "codes": "bxmpt",
+  "ipa": "bˈʌmpt",
+  "wrong": [
+   {
+    "as": "bumper",
+    "kind": "cons",
+    "soft": false,
+    "codes": "bxmpR",
+    "ipa": "bˈʌmpɚ"
+   },
+   {
+    "as": "bump",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "bxmp",
+    "ipa": "bˈʌmp"
+   }
+  ]
+ },
+ {
+  "word": "step",
+  "codes": "stEp",
+  "ipa": "stˈɛp",
+  "wrong": [
+   {
+    "as": "steep",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "stip",
+    "ipa": "stˈiːp"
+   },
+   {
+    "as": "stair",
+    "kind": "cons",
+    "soft": false,
+    "codes": "stEr",
+    "ipa": "stˈɛɹ"
+   }
+  ]
+ },
+ {
+  "word": "lawn",
+  "codes": "lAn",
+  "ipa": "lˈɔːn",
+  "wrong": [
+   {
+    "as": "loan",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "lon",
+    "ipa": "lˈoʊn"
+   },
+   {
+    "as": "locke",
+    "kind": "cons",
+    "soft": false,
+    "codes": "lAk",
+    "ipa": "lˈɑːk"
+   }
+  ]
+ },
+ {
+  "word": "gaps",
+  "codes": "g@ps",
+  "ipa": "ɡˈæps",
+  "wrong": [
+   {
+    "as": "maps",
+    "kind": "cons",
+    "soft": false,
+    "codes": "m@ps",
+    "ipa": "mˈæps"
+   },
+   {
+    "as": "gas",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "g@s",
+    "ipa": "ɡˈæs"
+   }
+  ]
+ },
+ {
+  "word": "toy",
+  "codes": "tO",
+  "ipa": "tˈɔɪ",
+  "wrong": [
+   {
+    "as": "tao",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "tW",
+    "ipa": "tˈaʊ"
+   },
+   {
+    "as": "soy",
+    "kind": "cons",
+    "soft": false,
+    "codes": "sO",
+    "ipa": "sˈɔɪ"
+   }
+  ]
+ },
+ {
+  "word": "rained",
+  "codes": "rend",
+  "ipa": "ɹˈeɪnd",
+  "wrong": [
+   {
+    "as": "rand",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "r@nd",
+    "ipa": "ɹˈænd"
+   },
+   {
+    "as": "rainy",
+    "kind": "cons",
+    "soft": false,
+    "codes": "reni",
+    "ipa": "ɹˈeɪni"
+   }
+  ]
+ },
+ {
+  "word": "dot",
+  "codes": "dAt",
+  "ipa": "dˈɑːt",
+  "wrong": [
+   {
+    "as": "dirt",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "dRt",
+    "ipa": "dˈɜːt"
+   },
+   {
+    "as": "pot",
+    "kind": "cons",
+    "soft": false,
+    "codes": "pAt",
+    "ipa": "pˈɑːt"
+   }
+  ]
+ },
+ {
+  "word": "watched",
+  "codes": "wACt",
+  "ipa": "wˈɑːtʃt",
+  "wrong": [
+   {
+    "as": "walt",
+    "kind": "cons",
+    "soft": false,
+    "codes": "wAlt",
+    "ipa": "wˈɔːlt"
+   },
+   {
+    "as": "watch",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "wAC",
+    "ipa": "wˈɑːtʃ"
+   }
+  ]
+ },
+ {
+  "word": "porch",
+  "codes": "pArC",
+  "ipa": "pˈɔːɹtʃ",
+  "wrong": [
+   {
+    "as": "poured",
+    "kind": "cons",
+    "soft": false,
+    "codes": "pArd",
+    "ipa": "pˈɔːɹd"
+   },
+   {
+    "as": "pour",
+    "kind": "dropped",
+    "soft": false,
+    "codes": "pAr",
+    "ipa": "pˈɔːɹ"
+   }
+  ]
+ },
+ {
+  "word": "sing",
+  "codes": "sIG",
+  "ipa": "sˈɪŋ",
+  "wrong": [
+   {
+    "as": "sang",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "s@G",
+    "ipa": "sˈæŋ"
+   },
+   {
+    "as": "sick",
+    "kind": "cons",
+    "soft": false,
+    "codes": "sIk",
+    "ipa": "sˈɪk"
+   }
+  ]
+ },
+ {
+  "word": "pencil",
+  "codes": "pEnsxl",
+  "ipa": "pˈɛnsəl",
+  "wrong": [
+   {
+    "as": "tensile",
+    "kind": "cons",
+    "soft": false,
+    "codes": "tEnsxl",
+    "ipa": "tˈɛnsəl"
+   },
+   {
+    "as": "pencils",
+    "kind": "added",
+    "soft": false,
+    "codes": "pEnsxlz",
+    "ipa": "pˈɛnsəlz"
+   }
+  ]
+ },
+ {
+  "word": "leg",
+  "codes": "lEg",
+  "ipa": "lˈɛɡ",
+  "wrong": [
+   {
+    "as": "log",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "lAg",
+    "ipa": "lˈɑːɡ"
+   },
+   {
+    "as": "meg",
+    "kind": "cons",
+    "soft": false,
+    "codes": "mEg",
+    "ipa": "mˈɛɡ"
+   }
+  ]
+ },
+ {
+  "word": "strong",
+  "codes": "strAG",
+  "ipa": "stɹˈɑːŋ",
+  "wrong": [
+   {
+    "as": "string",
+    "kind": "vowel",
+    "soft": false,
+    "codes": "strIG",
+    "ipa": "stɹˈɪŋ"
+   },
+   {
+    "as": "straws",
+    "kind": "cons",
+    "soft": false,
+    "codes": "strAz",
+    "ipa": "stɹˈɔːz"
+   }
+  ]
+ }
+]

@@ -1,0 +1,40 @@
+
+old / heart: 170 said right, 320 said as a neighbour; heard nothing 0; exact  56%
+  tau                1.5  2.5  3.5  4.5  5.5    7  8.5   10   12   14
+  right accepted     59%  64%  66%  69%  71%  77%  81%  85%  89%  93%
+  wrong accepted      3%   3%   3%   3%   3%   6%  15%  31%  39%  50%
+
+old / michael: 170 said right, 320 said as a neighbour; heard nothing 0; exact  66%
+  tau                1.5  2.5  3.5  4.5  5.5    7  8.5   10   12   14
+  right accepted     72%  76%  78%  82%  88%  94%  96%  98%  98%  99%
+  wrong accepted      1%   1%   2%   2%   2%   5%  17%  30%  43%  53%
+
+old / small: 170 said right, 320 said as a neighbour; heard nothing 0; exact  18%
+  tau                1.5  2.5  3.5  4.5  5.5    7  8.5   10   12   14
+  right accepted     23%  26%  28%  30%  32%  36%  46%  51%  54%  60%
+  wrong accepted      2%   3%   3%   3%   3%   5%  13%  20%  28%  34%
+
+old / ALL: 510 said right, 960 said as a neighbour; heard nothing 0; exact  47%
+  tau                1.5  2.5  3.5  4.5  5.5    7  8.5   10   12   14
+  right accepted     52%  55%  57%  60%  64%  69%  75%  78%  81%  84%
+  wrong accepted      2%   2%   2%   2%   3%   5%  15%  27%  37%  46%
+
+kid / heart: 170 said right, 320 said as a neighbour; heard nothing 0; exact  74%
+  tau                1.5  2.5  3.5  4.5  5.5    7  8.5   10   12   14
+  right accepted     82%  87%  89%  94%  95%  96%  97%  98%  98%  98%
+  wrong accepted      3%   5%   7%   7%  10%  17%  26%  38%  54%  64%
+
+kid / michael: 170 said right, 320 said as a neighbour; heard nothing 0; exact  77%
+  tau                1.5  2.5  3.5  4.5  5.5    7  8.5   10   12   14
+  right accepted     85%  88%  91%  93%  93%  95%  95%  96%  99%  99%
+  wrong accepted      3%   6%   7%   8%  10%  16%  23%  34%  48%  62%
+
+kid / small: 170 said right, 320 said as a neighbour; heard nothing 0; exact  74%
+  tau                1.5  2.5  3.5  4.5  5.5    7  8.5   10   12   14
+  right accepted     84%  88%  91%  92%  94%  95%  98%  98%  98%  98%
+  wrong accepted      4%   6%   9%  14%  16%  22%  30%  40%  59%  69%
+
+kid / ALL: 510 said right, 960 said as a neighbour; heard nothing 0; exact  75%
+  tau                1.5  2.5  3.5  4.5  5.5    7  8.5   10   12   14
+  right accepted     84%  88%  90%  93%  94%  95%  96%  97%  98%  98%
+  wrong accepted      4%   6%   8%   9%  12%  18%  27%  37%  54%  65%
