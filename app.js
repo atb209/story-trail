@@ -508,8 +508,24 @@
     });
     const micBox = el("input", { type: "checkbox", id: "g-mic-" + r.id, checked: !r.noMic });
     micBox.addEventListener("change", function () { r.noMic = !micBox.checked; P.saveReader(r); });
+    /* How Pip treats what this reader says (E.earMode). */
+    const ear = r.ear || {}, earNow = E.earMode(r), wee = (r.age || 7) <= 4;
+    const earAuto = "Let Pip decide (now: " + (earNow === "try" ? "cheers every try" : "marks words right or wrong") + ")";
+    const earSel = el("select", { id: "g-ear-" + r.id }, wee ? [option("", "Cheers every try (always, at 4 and under)", true)]
+      : [option("", earAuto, !ear.mode), option("try", "Cheer every try; check by tapping", ear.mode === "try"), option("judge", "Mark spoken words right or wrong", ear.mode === "judge")]);
+    earSel.disabled = wee;
+    earSel.addEventListener("change", function () { r.ear = r.ear || {}; if (earSel.value) r.ear.mode = earSel.value; else delete r.ear.mode; P.saveReader(r); app.showGrown(app.grownTab); });
+    const earNote = ear.n >= 4 ? "When Pip said a word and " + r.name + " said it back, Pip's listening made it out " + Math.round(100 * ear.ok / ear.n) + "% of the time." : "";
+    /* What Pip's listening made of the last things this reader said: words and numbers only, no sound. */
+    const hearLog = (r.hear || []).slice(-24).reverse();
+    const hearRows = hearLog.map(function (h) {
+      const kind = h.m === "r" ? "reading" : h.m === "t" ? "a try" : h.m === "s" ? "sounding out" : "a word";
+      const verdict = h.m === "r" ? (h.w ? h.w + " words made out" : "") : h.ok === 1 ? "✓ matched" : h.ok === 0 ? "✗ not matched" : "";
+      return el("tr", {}, [el("td", { text: h.t ? new Date(h.t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "" }), el("td", { text: kind }), el("td", { text: h.m === "r" ? "(the text)" : h.w || "" }), el("td", { text: h.h || (h.y || "") }), el("td", { text: verdict }),
+        el("td", { text: h.d != null ? (h.d / 1000).toFixed(1) + " s" : "" }), el("td", { text: h.x != null ? (h.x / 1000).toFixed(1) + " s" : "" })]);
+    });
     const rows = r.sessions.slice(0, 8).map(function (s) {
-      return el("tr", { class: s.valid === false ? "void" : "" }, [el("td", { text: day(s.d) + (s.valid === false ? " *" : "") }), el("td", { text: String(s.min) }), el("td", { text: String(s.lvl + 1) }), el("td", { text: pct(s.w) }), el("td", { text: pct(s.r) }), el("td", { text: s.wcpm == null ? "–" : String(s.wcpm) }), el("td", { text: pct(s.q) }), el("td", { text: s.missed && s.missed.length ? s.missed.join(", ") : "–" })]);
+      return el("tr", { class: s.valid === false ? "void" : "" }, [el("td", { text: day(s.d) + (s.valid === false ? " *" : "") }), el("td", { text: String(s.min) }), el("td", { text: String(s.lvl + 1) }), el("td", { text: pct(s.w) }), el("td", { text: s.r == null && s.pc ? "not marked" : pct(s.r) }), el("td", { text: s.tp == null ? "–" : s.tp + "%" }), el("td", { text: s.wcpm == null ? "–" : String(s.wcpm) }), el("td", { text: pct(s.q) }), el("td", { text: s.hr == null ? "–" : s.hr + "%" }), el("td", { text: s.missed && s.missed.length ? s.missed.join(", ") : "–" })]);
     });
     const words = Object.keys(r.words).sort(function (a, b) { return r.words[b].miss - r.words[a].miss; }).slice(0, 30);
     const pats = Object.keys(r.patterns).filter(function (p) { return r.patterns[p][0] >= 4; }).sort(function (a, b) { return E.patternUnit[a] - E.patternUnit[b]; });
@@ -522,11 +538,17 @@
         el("div", { class: "field" }, [el("label", { for: "g-min-" + r.id, text: "Session length" }), minSel]),
         el("div", { class: "field" }, [el("label", { for: "g-rate-" + r.id, text: "Voice speed" }), rateSel]),
         el("div", { class: "field" }, [el("span", { class: "label", text: "Listening" }), el("label", { class: "radio", for: "g-mic-" + r.id }, [micBox, el("span", { text: "Use the microphone for this reader" })])]),
+        el("div", { class: "field" }, [el("label", { for: "g-ear-" + r.id, text: "What Pip does with spoken words" }), earSel, earNote ? el("span", { class: "muted small", text: earNote }) : null]),
       ]),
+      el("p", { class: "muted small", text: "Pip's listening learned from grown-ups' voices. With a young child it often cannot tell which word was said, so marking words wrong would only teach the child that Pip does not listen. In \"cheer every try\" Pip answers every spoken try warmly, says the word back, and checks what the child knows by having them tap the right letter or word. Pip switches by itself when it finds it can, or cannot, make out a child's words." }),
       rows.length ? el("div", { class: "tablebox" }, [el("table", {}, [
-        el("thead", {}, [el("tr", {}, ["Date", "Minutes", "Stop", "Word cards", "Read aloud", "Pace (wcpm)", "Questions", "Missed words"].map(function (h) { return el("th", { text: h, scope: "col" }); }))]),
+        el("thead", {}, [el("tr", {}, ["Date", "Minutes", "Stop", "Word cards", "Read aloud", "Taps", "Pace (wcpm)", "Questions", "Pip heard", "Missed words"].map(function (h) { return el("th", { text: h, scope: "col" }); }))]),
         el("tbody", {}, rows),
-      ]), r.sessions.slice(0, 8).some(function (x) { return x.valid === false; }) ? el("p", { class: "muted small", text: "* The story was not read through, so this session does not count toward finishing the trail." }) : null]) : null,
+      ]), r.sessions.slice(0, 8).some(function (x) { return x.valid === false; }) ? el("p", { class: "muted small", text: "* The story was not read through, so this session does not count toward finishing the trail." }) : null,
+        el("p", { class: "muted small", text: "Taps: letters and words found by tapping when Pip says them. Pip heard: how much of a reading done at the reader's own pace Pip's listening made out, of the part it got to. A low number is the listening, not the reader. \"Not marked\" means it made out too little to mark the words; pace and questions carried that session." })]) : null,
+      hearRows.length ? el("details", { class: "hearlog" }, [el("summary", { text: "What Pip heard (the last " + hearRows.length + " things " + r.name + " said)" }),
+        el("p", { class: "muted small", text: "No sound is kept: only the word Pip was waiting for, the sounds its listening thought it heard, how long the voice lasted, and how long the listening took." }),
+        el("div", { class: "tablebox" }, [el("table", {}, [el("thead", {}, [el("tr", {}, ["When", "What", "Waiting for", "Heard (sounds)", "Result", "Voice", "Took"].map(function (h) { return el("th", { text: h, scope: "col" }); }))]), el("tbody", {}, hearRows)])])]) : null,
       words.length ? el("div", {}, [el("h3", { text: "Practice list" }), el("div", { class: "status", style: "margin-top:8px" }, words.map(function (w) { return el("span", { class: "chip miss", text: w, title: "Missed " + r.words[w].miss + " time(s)" }); }))]) : null,
       pats.length ? el("div", {}, [el("h3", { text: "Accuracy by spelling pattern" }), el("div", { class: "bars", style: "margin-top:8px" }, pats.map(function (p) {
         const s = r.patterns[p], v = Math.round(100 * s[1] / s[0]);
@@ -992,10 +1014,15 @@
     const go = el("button", { class: "btn small", type: "button", text: "🎤 Start the check" });
     const stop = el("button", { class: "ghost small", type: "button", text: "■ Stop", hidden: true });
     const filter = el("input", { type: "checkbox", id: "mic-filter" });
-    filter.checked = S.settings.micFilter !== false;
+    filter.checked = S.settings.micFilter === true;
     filter.addEventListener("change", function () { S.settings.micFilter = filter.checked; P.saveSettings(); if (micCheck) { stopMicCheck(); state.textContent = "Changed. Start the check again."; } });
     const littleNote = el("p", { class: "muted small", text: "" });
-    const showLittle = function () { littleNote.textContent = who && (who.age || 7) <= 4 ? who.name + " is 4 or under. Listening programs learn from grown-ups' voices and can't make out what a child this young says, so Pip doesn't judge " + who.name + "'s words sound by sound. Pip listens for a voice, counts it as a try, and says the word back. Here you'll see ✓ each time Pip hears " + who.name + "." : ""; littleNote.hidden = !littleNote.textContent; };
+    const showLittle = function () {
+      const try_ = who && E.earMode(who) === "try";
+      littleNote.textContent = !try_ ? "" : ((who.age || 7) <= 4 ? who.name + " is 4 or under. " : "Pip counts what " + who.name + " says as tries. ")
+        + "Listening programs learn from grown-ups' voices and often can't make out what a young child says, so Pip doesn't judge " + who.name + "'s words sound by sound. Pip listens for a voice, counts it as a try, and says the word back. Here you'll see ✓ each time Pip hears " + who.name + "'s voice, and Pip also notes (under Readers, \"What Pip heard\") what its listening made of it.";
+      littleNote.hidden = !littleNote.textContent;
+    };
     const pick = el("div", { class: "row pacebands" }, S.readers.map(function (r) {
       return el("button", { class: "tab" + (r === who ? " on" : ""), type: "button", text: r.name, onclick: function () { who = r; showLittle(); if (micCheck) begin(); Array.prototype.forEach.call(pick.children, function (b) { b.classList.toggle("on", b.textContent === r.name); }); } });
     }));
@@ -1007,7 +1034,7 @@
       heardList.textContent = "";
       Mic.expect([word], "word");
       let timer = null, off = null, segs0 = P.VAD.segs, heard0 = P.VAD.heardSegs;
-      micCheck = { stop: function () { clearInterval(timer); if (off) off(); Mic.stop(); S.reader = was; go.hidden = false; stop.hidden = true; } };
+      micCheck = { stop: function () { clearInterval(timer); if (off) off(); Mic.stop({ drop: true }); if (who) P.saveReader(who); S.reader = was; go.hidden = false; stop.hidden = true; } };
       go.hidden = true; stop.hidden = false;
       state.textContent = "Starting the microphone…";
       Mic.start().then(function (ok) {
@@ -1019,11 +1046,10 @@
           const li = el("li", { text: e.info.effort ? "✓ Heard " + (who ? who.name : "your child") + "'s voice. That counts as a try." : (e.info.ok ? "✓ Heard \"" + word + "\"" : "✗ Heard something else") + (e.info.heard ? " (sounds: " + e.info.heard + ")" : "") });
           heardList.insertBefore(li, heardList.firstChild);
           while (heardList.children.length > 6) heardList.removeChild(heardList.lastChild);
-          Mic.expect([word], "word");
         });
         timer = setInterval(function () {
           const V = P.VAD, pct = function (db) { return Math.max(0, Math.min(100, (db + 80) / 60 * 100)); };
-          const kid = !who || (who.age || 9) <= 8, need = Math.max(V.noise + (kid ? 8 : 11), kid ? -62 : -55);
+          const kid = !who || (who.age || 9) <= 12, need = Math.max(V.noise + (kid ? 8 : 11), kid ? -62 : -55);
           bar.style.width = pct(V.level) + "%"; mark.style.left = pct(need) + "%";
           const missed = (V.segs - segs0) - (V.heardSegs - heard0);
           state.textContent = V.on ? "🟢 Hearing a voice…" : (V.segs > segs0 && missed > 0 && V.heardSegs === heard0 ? "Pip heard a voice but could not make out the sounds yet. Try once more, a little closer." : "Listening. Have " + (who ? who.name : "your child") + " say \"" + word + "\".");
@@ -1042,7 +1068,8 @@
       el("p", { class: "muted small", text: "The bar is how loud the microphone hears the room. The line is how loud a voice must be for Pip to listen. When your child talks, the bar should go past the line." }),
       el("div", { class: "row" }, [go, stop]),
       state, heardList,
-      el("label", { class: "check", for: "mic-filter" }, [filter, " Filter out background noise (try turning this off if Pip misses your child's voice)"]),
+      el("label", { class: "check", for: "mic-filter" }, [filter, " Use the browser's noise filter (leave this off unless the room is very noisy)"]),
+      el("p", { class: "muted small", text: "Since version 21 Pip listens to the microphone as it is. Measured on this family's laptop, the browser's noise filter and automatic loudness blurred words together and made clear words harder to make out, so they are off unless you turn them on here." }),
     ]);
   }
   function soundsCard() {
@@ -1170,6 +1197,24 @@
     else if (S.run) L.askStop();
     else app.showHome();
   });
+  /* The browser's own Back button (also Alt+Left, a mouse's back button, a tablet's back swipe)
+     used to do nothing, or to leave Story Trail altogether. Now it goes back inside the app: out of
+     a dialog, out of Grown-ups or a reader's page to the home screen, and in the middle of a lesson
+     it asks first, the same as Home. On the home screen it leaves, as it should. */
+  app.back = function () {
+    if (!$("overlay").hidden) { app.closeModal(); return true; }
+    if (S.run) { $("homeBtn").click(); return true; }
+    if (screen !== "home") { stopMicCheck(); app.showHome(); return true; }
+    return false;
+  };
+  try {
+    history.replaceState({ st: "base" }, "");
+    history.pushState({ st: "app" }, "");
+    window.addEventListener("popstate", function () {
+      if (app.back()) { try { history.pushState({ st: "app" }, ""); } catch (e) { /* not allowed here */ } }
+      else { try { history.back(); } catch (e) { /* nowhere to go */ } }
+    });
+  } catch (e) { /* history is not available (an embedded page): the buttons on the page still work */ }
   $("coachAgain").addEventListener("click", function () { Sfx.wake(); if (Voice.last) Voice.say(Voice.last, { quiet: Voice.lastQuiet }); });
   S.onChange = function () { if (screen === "home" && !S.run) app.showHome(); };
   P.loadLocal();

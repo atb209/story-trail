@@ -40,7 +40,16 @@ function installAuto() {
   const click = function (n) { n.click(); A.steps++; A.last = Date.now(); };
   const talking = function () { return Mic.hush || (V.sources && V.sources.length > 0); };
   function feedMic() {
-    if (Mic.state !== "listening" || !Mic.words.length) return false;
+    if (Mic.state !== "listening") return false;
+    /* Version 21, a reader whose words are tries: only a voice is listened for. One short burst of
+       voice every few seconds, with quiet after it, is a child reading a sentence. */
+    if (Mic.mode === "voice") {
+      if (talking()) { A.quietSince = 0; A.fedAt = Date.now(); return true; }
+      if (A.mute) return true;
+      if (Date.now() - A.fedAt > 1500) { A.fedAt = Date.now(); Mic.voiceAt = Date.now(); Mic.emit("voice"); A.voiced = (A.voiced || 0) + 1; }
+      return true;
+    }
+    if (!Mic.words.length) return false;
     if (talking()) { A.quietSince = 0; return true; }
     if (!A.quietSince) { A.quietSince = Date.now(); return true; }
     if (Date.now() - A.quietSince < 120) return true;
@@ -63,7 +72,32 @@ function installAuto() {
     /* reading: a few words each step, in order, about 110 words a minute on the speech clock */
     if (little) { if (Date.now() - A.fedAt > 400) { A.fedAt = Date.now(); Mic.voiceAt = Date.now() - 400; Mic.emit("voice"); } return true; }
     const key = Mic.words;
-    if (A.readFor !== key) { A.readFor = key; A.readK = 0; A.t0 = performance.now(); A.missedRead = {}; }
+    if (A.readFor !== key) { A.readFor = key; A.readK = 0; A.heardK = 0; A.t0 = performance.now(); A.missedRead = {}; A.pagesTurned = 0; }
+    /* Version 21, a fluent reader at their own pace: the reader says the words at about 110 a
+       minute and turns the pages; the listening (A.lag: how many times slower than the reader it
+       runs; A.deaf: it makes out nothing) follows as well as it can, and nobody waits for it. */
+    const flow = document.querySelector("#stage .book.flow");
+    if (flow) {
+      const V2 = P.VAD, said = Math.min(Mic.words.length, Math.floor((performance.now() - A.t0) / 540) + 1);
+      if (said > A.readK) { V2.voicedMs = (V2.voicedMs || 0) + (said - A.readK) * 400; Mic.voiceAt = Date.now(); A.readK = said; }
+      const can = A.deaf ? 0 : Math.min(A.readK, Math.floor((performance.now() - A.t0) / (540 * (A.lag || 1))) + 1);
+      for (; A.heardK < can; A.heardK++) {
+        const w = Mic.words[A.heardK].text, clean = w.toLowerCase().replace(/[^a-z']/g, ""), at = A.t0 + A.heardK * 540;
+        Mic.heardAt = Date.now();
+        /* A.slipEvery: the listening mis-hears every so-many-th longer word, though it was read right */
+        const slip = A.slips.indexOf(clean) >= 0 || (A.slipEvery && clean.length >= 4 && A.heardK % A.slipEvery === 2);
+        if (slip) { A.slipped = (A.slipped || 0) + 1; Mic.put("zub", { word: clean, ok: false, heard: "zub", diffs: [], index: A.heardK, at: at }); }
+        else Mic.put(w, { word: clean, ok: true, heard: clean, index: A.heardK, at: at });
+      }
+      /* the last word on this page has been said: turn the page, or finish */
+      let lastVis = -1;
+      Array.prototype.forEach.call(flow.querySelectorAll(".w"), function (sp, i) { if (!sp.hidden) lastVis = i; });
+      if (A.readK > lastVis && !A.noTurn) {
+        const b = Array.prototype.filter.call(document.querySelectorAll("#stage .act [data-primary]"), function (x) { return vis(x) && !x.disabled; })[0];
+        if (b && Date.now() - (A.turnedAt || 0) > 600) { A.turnedAt = Date.now(); if (/Next page/.test(b.textContent)) A.pagesTurned++; A.sawPaced = (A.sawPaced || 0) + 1; click(b); }
+      }
+      return true;
+    }
     /* each word is "said" 540 ms after the one before (about 110 words a minute) */
     for (; A.readK < Mic.words.length && A.t0 + A.readK * 540 <= performance.now(); A.readK++) {
       const w = Mic.words[A.readK].text, clean = w.toLowerCase().replace(/[^a-z']/g, "");
@@ -133,7 +167,7 @@ function installAuto() {
           if (dn) click(dn);
           return;
         }
-        else if (first.classList.contains("wordpick")) {
+        else if (first.classList.contains("wordpick") && first.hasAttribute("data-w")) {
           const said = (V.last || []).map(function (l) { return l.text || ""; }).join(" "), m = /The word is (\w+)\./.exec(said);
           const b = m ? btns.filter(function (x) { return x.getAttribute("data-w") === m[1]; })[0] : null;
           click(b || first); return;
@@ -142,6 +176,11 @@ function installAuto() {
         else if (S.run && S.run.answerIdx != null) {
           const all = box.querySelectorAll("button.choice"), right = all[S.run.answerIdx];
           if (right && !right.classList.contains("right")) {
+            if (first.classList.contains("wordpick")) {
+              A.wordTaps = (A.wordTaps || 0) + 1;
+              const t = right.textContent;
+              if ((A.cannotFind || []).indexOf(t) >= 0 && !A.wrongOnce["find:" + t]) { A.wrongOnce["find:" + t] = 1; const w = all[(S.run.answerIdx + 1) % all.length]; if (!w.disabled) { click(w); return; } }
+            }
             /* now and then, a wrong pick first */
             if (A.wrongPicks > 0 && all.length > 2 && right.closest(".choices.col")) { A.wrongPicks--; const w = all[(S.run.answerIdx + 1) % all.length]; if (!w.disabled) { click(w); return; } }
             click(right); return;
@@ -160,6 +199,17 @@ function installAuto() {
     if (prim) { if (prim.classList.contains("mic")) A.round = (A.round || 0) + 1; click(prim); return; }
   }
   A.timer = setInterval(step, 240);
+  /* Version 21: nothing in a lesson may need scrolling. The screen is measured the whole time. */
+  A.scrolls = [];
+  A.watch = setInterval(function () {
+    if (!S.run) return;
+    const st = document.getElementById("stage"), over = st.scrollHeight - st.clientHeight;
+    A.measured = (A.measured || 0) + 1;
+    if (over > 2) {
+      const a = S.run.acts && S.run.acts[S.run.i] ? S.run.acts[S.run.i].type : "?", key = a + ":" + (st.textContent || "").slice(0, 40);
+      if (A.scrolls.length < 12 && A.scrolls.every(function (x) { return x.key !== key; })) A.scrolls.push({ key: key, over: over, h: st.clientHeight });
+    }
+  }, 40);
 }
 
 async function main() {
@@ -177,7 +227,9 @@ async function main() {
     args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required", "--no-sandbox"] });
 
   async function open(seed) {
-    const ctx = await browser.newContext({ viewport: { width: 1366, height: 700 }, permissions: ["microphone"] });
+    /* VIEW=1280x600 runs everything in a smaller window (the fit of every reading screen is watched the whole time). */
+    const vw = (process.env.VIEW || "1366x700").split("x");
+    const ctx = await browser.newContext({ viewport: { width: +vw[0], height: +vw[1] }, permissions: ["microphone"] });
     const page = await ctx.newPage(), errors = [];
     page.on("pageerror", function (e) { errors.push("pageerror: " + e.message); });
     page.on("console", function (m) { if (m.type() === "error" && !/fonts\.g|ERR_|Failed to load resource|coi-serviceworker|COOP/.test(m.text())) errors.push("console: " + m.text()); });
@@ -219,8 +271,9 @@ async function main() {
   }
   const press = function (page, text) { return page.evaluate(function (t) { const b = Array.prototype.filter.call(document.querySelectorAll("button"), function (x) { return x.textContent === t && x.getClientRects().length; })[0]; if (b) b.click(); return !!b; }, text); };
 
+  const ONLY = process.env.ONLY || "";
   /* ---------- A. A brand-new family: set-up, a five-year-old, the first check, two sessions ---------- */
-  {
+  if (!ONLY || ONLY === "A") {
     const t = await open(), page = t.page;
     ok(await page.locator("text=One-time setup").count() === 1, "A: a new computer sees the one-time setup");
     await press(page, "Set up Pip's voice and listening");
@@ -248,12 +301,13 @@ async function main() {
     }
     ok(r.stickers.length === 2 && r.stars > 5, "A: stickers and stars earned (" + r.stars + " stars)");
     if (lvl0 === 1) ok(r.unit.intro.length >= 2 || r.level > 1, "A: letters were taught as Letter Friends (" + r.unit.intro.join("") + ")");
+    { const sc = await page.evaluate(function () { const a = window.__auto || {}; return { n: a.measured || 0, s: a.scrolls || [] }; }); ok(sc.n > 200 && sc.s.length === 0, "A: no lesson screen needed scrolling (measured " + sc.n + " times) " + JSON.stringify(sc.s.slice(0, 4))); }
     ok(t.errors.length === 0, "A: no errors on the page " + t.errors.slice(0, 3).join(" | "));
     await t.ctx.close();
   }
 
   /* ---------- B. Three readers saved by version 17: the update, then a session each ---------- */
-  {
+  if (!ONLY || ONLY === "B") {
     const E = (function () { globalThis.window = globalThis; ["curriculum.js", "passages.js", "engine.js"].forEach(function (f) { require(path.join(ROOT, f)); }); return globalThis.RR.engine; })();
     const mk = function (name, age, level, o) { const r = E.newReader({ name: name, age: age }); E.setLevel(r, level); r.placed = true; r.v = 2; delete r.ageAt; r.eval = { at: 1, letters: 6, asked: 8 }; return Object.assign(r, o); };
     const big = mk("Ava", 9, 19, { sessionCount: 8, stars: 135, stickers: ["🦋", "🐢"], words: { the: { box: 2, due: 9, miss: 1, last: 7 }, pitcher: { box: 1, due: 9, miss: 2, last: 7 }, it: { box: 2, due: 9, miss: 1, last: 7 } }, pm: { cvc: 5.08, multi: 6.27 }, pmw: { cvc: ["but", "its", "get", "it"] }, mis: { ending: 4.06 }, rules: { cvc: 8 },
@@ -268,15 +322,15 @@ async function main() {
     const t = await open(seed), page = t.page;
     await page.waitForFunction(function () { const m = window.RR.platform.S.models; return m.voice === "ready" && m.ears === "ready"; });
     let st = await state(page);
-    ok(st.readers.length === 3 && st.readers.every(function (r) { return r.v === 3; }), "B: three saved readers are brought up to date");
+    ok(st.readers.length === 3 && st.readers.every(function (r) { return r.v === 4; }), "B: three saved readers are brought up to date");
     ok(!!(await page.evaluate(function () { return localStorage.getItem("storytrail.web.v1.before18"); })), "B: the copy from before the update is set aside");
     ok(st.settings.pin === "2468" && st.settings.apiKey === undefined, "B: the PIN is kept; old unused settings are dropped");
     ok(await page.locator(".reader .name").count() === 3, "B: the home screen shows all three");
     const A9 = st.readers[0], J5 = st.readers[1], H3 = st.readers[2];
     ok(A9.stars === 135 && A9.level === 19 && Object.keys(A9.words).length === 0 && A9.next === null, "B: the older reader keeps stars and stop; mis-heard lists are cleared");
-    ok(J5.unit.intro.length === 0 && J5.words.sat && H3.unit.intro.length === 0, "B: the letter stops start again; a beginner's practice words stay");
+    ok(J5.unit.intro.length === 0 && !J5.words.sat && H3.unit.intro.length === 0, "B: the letter stops start again; a five-year-old's mis-heard practice words go (version 21)");
 
-    /* the nine-year-old: a new passage, three slips in the reading (two fixed on a second try) */
+    /* the nine-year-old: a new passage at her own pace; two words the listening gets wrong, which she then finds by tapping */
     await page.evaluate(function () { window.RR.app.showReader(window.RR.platform.S.readers[0]); });
     ok(await page.locator("text=Old story").count() === 0, "B: no leftover story from the old story writer");
     ok(await press(page, "Start today's reading"), "B: the older reader starts");
@@ -286,9 +340,9 @@ async function main() {
     st = await state(page);
     let r = st.readers[0], s0 = r.sessions[0];
     ok(r.sessionCount === 9 && s0.valid !== false && s0.title === "The Bake Sale Mix-Up", "B: read the next new passage (" + s0.title + ")");
-    ok(s0.r === 100, "B: words slipped once and read right on the second try count as read (" + s0.r + "%)");
+    ok(s0.r === 100 && s0.pc === 1, "B: words the listening got wrong, found by tapping, count as read (" + s0.r + "%)");
     ok(Object.keys(r.words).length === 0, "B: nothing lands on the practice list from slips (" + Object.keys(r.words).join(",") + ")");
-    ok(s0.wcpm >= 95 && s0.wcpm <= 125, "B: pace is measured from when the words were said (" + s0.wcpm + " words a minute)");
+    ok(s0.wcpm >= 95 && s0.wcpm <= 125, "B: pace is measured by the clock while she reads (" + s0.wcpm + " words a minute)");
     ok(s0.q != null && s0.q >= 75, "B: questions answered (" + s0.q + "%)");
     ok(r.unit.passes >= 1, "B: a strong reading counts toward the next trail");
     ok((r.books || []).length >= 0 && r.seen.passages.indexOf("g3e") >= 0, "B: the passage is marked as read");
@@ -310,7 +364,7 @@ async function main() {
     }
     st = await state(page); r = st.readers[1];
     ok(r.unit.intro.length === 6 || r.level > 1, "B: after four sessions all six letters are taught (" + r.unit.intro.join("") + ")");
-    ok(r.sessions.slice(0, 3).some(function (x) { return x.w != null; }) && r.sessions.slice(0, 3).some(function (x) { return x.r != null; }), "B: words and a book were read once the letters allowed");
+    ok(r.sessions.slice(0, 4).some(function (x) { return x.tp != null; }) && r.sessions.slice(0, 4).every(function (x) { return x.r == null; }), "B: the five-year-old's words were checked by tapping, and nothing spoken was marked (" + r.sessions.slice(0, 4).map(function (x) { return x.tp; }).join(", ") + ")");
     ok((r.books || []).length >= 1, "B: a little book is on the bookshelf (" + (r.books || []).map(function (b) { return b.title; }).join(", ") + ")");
 
     /* the three-year-old: tries and taps, nothing judged by ear */
@@ -334,7 +388,176 @@ async function main() {
       await page.evaluate(function (name) { Array.prototype.filter.call(document.querySelectorAll("#stage .tabs .tab"), function (b) { return b.textContent === name; })[0].click(); }, tab);
       ok((await page.locator("#stage .card").count()) >= 1, "B: Grown-ups, " + tab + " opens");
     }
+    { const sc = await page.evaluate(function () { const a = window.__auto || {}; return { n: a.measured || 0, s: a.scrolls || [] }; }); ok(sc.n > 200 && sc.s.length === 0, "B: no lesson screen needed scrolling (measured " + sc.n + " times) " + JSON.stringify(sc.s.slice(0, 4))); }
     ok(t.errors.length === 0, "B: no errors on the page " + t.errors.slice(0, 3).join(" | "));
+    await t.ctx.close();
+  }
+
+  /* ---------- C. Version 21: a five-year-old Pip cannot hear, a fluent nine-year-old, and the fixes ---------- */
+  if (!ONLY || ONLY === "C") {
+    const E = (function () { globalThis.window = globalThis; ["curriculum.js", "passages.js", "engine.js"].forEach(function (f) { require(path.join(ROOT, f)); }); return globalThis.RR.engine; })();
+    const mk = function (name, age, level, o) { const r = E.newReader({ name: name, age: age }); E.setLevel(r, level); r.placed = true; r.v = 3; r.eval = { at: 1, letters: 6, asked: 8 }; return Object.assign(r, o); };
+    /* As saved by version 20: a five-year-old with a practice list the listening made up, and a
+       nine-year-old one low reading away from being moved back. */
+    const jem = mk("Jem", 5, 1, { sessionCount: 3, stars: 20, stickers: ["🦋"], unit: { ptrW: 1, ptrS: 0, passes: 0, low: 1, n: 1, intro: ["s", "a"] },
+      words: { at: { box: 1, due: 3, miss: 3, last: 2 }, pin: { box: 1, due: 3, miss: 2, last: 2 }, sat: { box: 1, due: 3, miss: 2, last: 2 } }, pm: { cvc: 7.3 }, rules: {} });
+    "sa".split("").forEach(function (l) { jem.letters[l] = [3, 3]; });
+    ["blend", "first", "rhyme", "syll"].forEach(function (k) { jem.pa[k] = [4, 4, 1]; });
+    const abby = mk("Abby", 9, 19, { sessionCount: 6, stars: 90, stickers: ["🦋"], unit: { ptrW: 0, ptrS: 0, passes: 1, low: 1, n: 3, intro: [] },
+      words: { bowl: { box: 1, due: 6, miss: 2, last: 5 }, added: { box: 1, due: 6, miss: 2, last: 5 } }, mis: { ending: 3 }, pm: { vteam: 4 }, pause: { n: 6, p: 1, low: true, flag: true } });
+    const seed = JSON.stringify({ readers: [jem, abby], deleted: [], settings: { voice: "af_heart", gaps: true, strict: "standard", young: true, sayAs: {}, setup: true, pin: "2468", pace: {}, micFilter: true } });
+    const t = await open(seed), page = t.page;
+    await page.waitForFunction(function () { const m = window.RR.platform.S.models; return m.voice === "ready" && m.ears === "ready"; });
+    let st = await state(page), J = st.readers[0], A9 = st.readers[1];
+    ok(J.v === 4 && A9.v === 4, "C: saved readers are brought up to version 21's shape");
+    ok(!!(await page.evaluate(function () { return localStorage.getItem("storytrail.web.v1.before21"); })), "C: the copy from before the update is set aside");
+    ok(Object.keys(J.words).length === 0 && !J.pm.cvc && J.unit.low === 0, "C: the five-year-old's made-up practice list is gone");
+    ok(Object.keys(A9.words).length === 0 && A9.unit.low === 0 && A9.unit.passes === 1 && !A9.pause, "C: the fluent reader's mis-heard lists are gone, the pass earned is kept, nobody is on the way back");
+    ok(st.settings.micFilter === undefined, "C: the browser's sound clean-up is off unless a grown-up turns it on");
+    const modes = await page.evaluate(function () { const E2 = window.RR.engine, R = window.RR.platform.S.readers; return [E2.earMode(R[0]), E2.earMode(R[1])]; });
+    ok(modes[0] === "try" && modes[1] === "judge", "C: a five-year-old's words are tries; a nine-year-old's are judged (" + modes.join(", ") + ")");
+    const asked = await page.evaluate(async function () {
+      let got = null;
+      const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = function (c) { got = c; return gum(c); };
+      const Mic = window.RR.platform.Mic;
+      await Mic.start(); await Mic.stop({ drop: true });
+      navigator.mediaDevices.getUserMedia = gum;
+      return got && got.audio;
+    });
+    ok(asked && asked.echoCancellation === false && asked.noiseSuppression === false && asked.autoGainControl === false, "C: the microphone is opened bare (" + JSON.stringify(asked) + ")");
+
+    /* ---- the five-year-old ---- */
+    await page.evaluate(function () { window.RR.app.showReader(window.RR.platform.S.readers[0]); });
+    const planJ = await page.evaluate(function () { return window.RR.engine.plan(window.RR.platform.S.readers[0], {}).acts.map(function (a) { return a.type; }); });
+    ok(planJ.indexOf("wordtap") >= 0 || planJ.indexOf("rule") >= 0, "C: the five-year-old's plan checks words by tapping: " + planJ.join(", "));
+    await auto(page, {});
+    let why = "";
+    for (let n = 0; n < 4; n++) {
+      ok(await press(page, "Start today's reading"), "C: the five-year-old starts session " + (n + 1));
+      why = await untilReaderPage(page, 330000);
+      ok(!why, "C: the five-year-old's session " + (n + 1) + " runs to the end " + why);
+      st = await state(page); J = st.readers[0];
+      ok(J.sessions[0].valid !== false, "C: session " + (n + 1) + " counts");
+    }
+    ok(Object.keys(J.words).length === 0, "C: no spoken word of the five-year-old's was ever marked wrong (" + Object.keys(J.words).join(",") + ")");
+    ok(J.sessions.some(function (x) { return x.tp != null; }), "C: taps were counted (" + J.sessions.slice(0, 4).map(function (x) { return x.tp; }).join(", ") + ")");
+    ok(J.unit.passes >= 1 || J.level > 1, "C: the five-year-old moves along by taps (passes " + J.unit.passes + ", stop " + (J.level + 1) + ")");
+    let au = await page.evaluate(function () { const a = window.__auto; return { scrolls: a.scrolls, voiced: a.voiced || 0, taps: a.wordTaps || 0 }; });
+    ok(au.voiced >= 3, "C: sentences were read by voice alone, child first (" + au.voiced + " turns)");
+    ok(au.taps >= 3, "C: words were found by tapping (" + au.taps + ")");
+    ok(au.scrolls.length === 0, "C: nothing in the five-year-old's lessons needed scrolling " + JSON.stringify(au.scrolls));
+
+    /* ---- the nine-year-old, reading at her own pace ---- */
+    await page.evaluate(function () { const a = window.__auto; a.on = false; a.scrolls = []; a.wordTaps = 0; a.sawPaced = 0; window.RR.app.showReader(window.RR.platform.S.readers[1]); });
+    /* 1. the listening keeps up and hears every word */
+    await page.evaluate(function () { Object.assign(window.__auto, { on: true, slips: [], lag: 1, deaf: false, cannotFind: [] }); });
+    ok(await press(page, "Start today's reading"), "C: the nine-year-old starts");
+    why = await untilReaderPage(page, 420000);
+    ok(!why, "C: her session runs to the end " + why);
+    st = await state(page); A9 = st.readers[1];
+    let s0 = A9.sessions[0];
+    ok(s0.pc === 1 && s0.valid !== false, "C: the passage was read at her own pace and counts");
+    ok(s0.r === 100 && s0.wcpm >= 95 && s0.wcpm <= 125, "C: every word read, pace from the clock (" + s0.r + "%, " + s0.wcpm + " words a minute)");
+    au = await page.evaluate(function () { const a = window.__auto; return { scrolls: a.scrolls, paced: a.sawPaced || 0, taps: a.wordTaps || 0 }; });
+    ok(au.paced >= 1, "C: she finished the reading herself, without waiting for the listening (" + au.paced + " presses)");
+    /* 2. the listening runs three times slower than she reads, and mis-hears a dozen words she read right */
+    await page.evaluate(function () { Object.assign(window.__auto, { slips: [], slipEvery: 5, lag: 3, deaf: false, cannotFind: [], wordTaps: 0 }); });
+    const t1 = Date.now();
+    ok(await press(page, "Start today's reading"), "C: second session starts");
+    why = await untilReaderPage(page, 420000);
+    ok(!why, "C: the session with a slow, mistaken listening runs to the end " + why);
+    st = await state(page); A9 = st.readers[1]; s0 = A9.sessions[0];
+    au = await page.evaluate(function () { const a = window.__auto; return { taps: a.wordTaps || 0 }; });
+    ok(au.taps >= 1 && au.taps <= 6, "C: she was asked to find the words Pip was unsure of, six at most (" + au.taps + ")");
+    ok(s0.r === 100 && Object.keys(A9.words).length === 0, "C: words she found by tapping count as read; nothing lands on the practice list (" + s0.r + "%, " + Object.keys(A9.words).join(",") + ")");
+    ok(s0.wcpm >= 95 && s0.wcpm <= 125, "C: her pace does not depend on how fast the listening is (" + s0.wcpm + ")");
+    ok(s0.hr != null && s0.hr < 100, "C: how much the listening made out is on record for the grown-ups (" + s0.hr + "%)");
+    /* 3. the listening makes out nothing at all */
+    await page.evaluate(function () { Object.assign(window.__auto, { slips: [], slipEvery: 0, lag: 1, deaf: true, wordTaps: 0 }); });
+    const before = A9.unit.passes;
+    ok(await press(page, "Start today's reading"), "C: third session starts");
+    why = await untilReaderPage(page, 420000);
+    ok(!why, "C: the session with a listening that hears nothing runs to the end " + why);
+    st = await state(page); A9 = st.readers[1]; s0 = A9.sessions[0];
+    ok(s0.valid !== false && s0.r == null && s0.wcpm >= 95 && s0.wcpm <= 125, "C: unmarked, not failed: the pace still comes from the clock (" + s0.r + ", " + s0.wcpm + ")");
+    ok(A9.unit.passes === before + 1 || A9.level > 19, "C: pace and questions carry the session when the words cannot be marked (passes " + before + " to " + A9.unit.passes + ")");
+    /* 4. two words she really cannot read */
+    const hard = await page.evaluate(function () {
+      const E2 = window.RR.engine, C2 = window.RR.CURR, r = window.RR.platform.S.readers[1];
+      const p = E2.plan(r, {}).acts.filter(function (a) { return a.type === "read"; })[0], ps = C2.passages.filter(function (x) { return x.id === p.passage; })[0];
+      const words = ps.text.join(" ").split(/\s+/).map(function (w) { return w.toLowerCase().replace(/[^a-z]/g, ""); }).filter(function (w, i, all) { return w.length >= 6 && all.indexOf(w) === i; });
+      return words.filter(function (w) { return E2.lookAlikes(w, 2).length === 2; }).sort(function (a, b) { return b.length - a.length; }).slice(0, 2);
+    });
+    await page.evaluate(function (x) { Object.assign(window.__auto, { slips: x, lag: 1, deaf: false, cannotFind: x, wordTaps: 0, wrongOnce: {} }); }, hard);
+    ok(await press(page, "Start today's reading"), "C: fourth session starts");
+    why = await untilReaderPage(page, 420000);
+    ok(!why, "C: the session with two real misses runs to the end " + why);
+    st = await state(page); A9 = st.readers[1]; s0 = A9.sessions[0];
+    ok(hard.length === 2 && s0.r != null && s0.r < 100 && hard.every(function (w) { return (s0.missed || []).indexOf(w) >= 0; }), "C: a word she cannot find is a miss, and is practiced (" + hard.join(", ") + ": " + s0.r + "%, missed " + (s0.missed || []).join(",") + ")");
+    au = await page.evaluate(function () { return window.__auto.scrolls; });
+    ok(au.length === 0, "C: nothing in the nine-year-old's lessons needed scrolling " + JSON.stringify(au));
+
+    /* ---- one voice at a time ---- */
+    await page.evaluate(function () { window.__auto.on = false; });
+    const layers = await page.evaluate(async function () {
+      const V = window.RR.platform.Voice, wait = function (ms) { return new Promise(function (r) { requestAnimationFrame(function () { setTimeout(r, ms * 8); }); }); };
+      const line = "This is a long sentence for Pip to say out loud, slowly and clearly.";
+      /* Each sound that starts is checked: is anything from an earlier request still playing? */
+      let stale = 0, plays = 0;
+      const play0 = V.play.bind(V);
+      V.play = function (clip, my) {
+        stale = Math.max(stale, V.sources.filter(function (s) { return s._my !== my; }).length);
+        const before = V.sources.slice(), p = play0(clip, my);
+        V.sources.forEach(function (s) { if (before.indexOf(s) < 0) { s._my = my; plays++; } });
+        return p;
+      };
+      V.say(line + " One.", { quiet: true });
+      for (let k = 0; k < 40 && !V.sources.length; k++) await wait(20);
+      const started = V.sources.length;
+      for (let k = 0; k < 6; k++) { V.say(line + " Again " + k + ".", { quiet: true }); await wait(70); }
+      await wait(300);
+      V.stop(); V.play = play0;
+      return { started: started, stale: stale, plays: plays, left: V.sources.length };
+    });
+    ok(layers.started === 1 && layers.plays >= 5 && layers.stale === 0 && layers.left === 0, "C: asking Pip to speak again and again never stacks voices (" + layers.plays + " starts, " + layers.stale + " on top of another)");
+
+    /* ---- Back answers at once, even when the listening is far behind ---- */
+    await page.evaluate(function () { window.RR.app.showReader(window.RR.platform.S.readers[1]); });
+    await press(page, "Start today's reading");
+    await page.evaluate(function () { Object.assign(window.__auto, { on: true, slips: [], lag: 50, deaf: false, cannotFind: [], noTurn: true }); });
+    await page.waitForFunction(function () { return !!document.querySelector("#stage .book.flow") && window.RR.platform.Mic.state === "listening"; }, null, { timeout: 120000 });
+    const backed = await page.evaluate(async function () {
+      const P = window.RR.platform, Ears = P.Ears;
+      window.__auto.on = false;
+      /* the listening is stuck on a long stretch, with more waiting */
+      Ears.running = true; Ears.queue.push({ audio: new Float32Array(16000), mode: "read", gen: P.Mic.gen, at: Date.now(), t0: 0 });
+      const b = document.querySelector("#barMid .back"), t0 = performance.now();
+      b.click();
+      await new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(r); }); });
+      const out = { ms: (performance.now() - t0) / 8, mic: P.Mic.state, flow: !!document.querySelector("#stage .book.flow"), text: document.getElementById("stage").textContent.slice(0, 60) };
+      Ears.running = false; Ears.queue = [];
+      return out;
+    });
+    ok(backed.mic === "idle" && !backed.flow && backed.ms < 400, "C: Back leaves the reading at once (" + Math.round(backed.ms) + " ms, microphone " + backed.mic + "): " + backed.text);
+
+    /* ---- the browser's own Back button ---- */
+    await page.goBack();
+    await page.waitForFunction(function () { return !document.getElementById("overlay").hidden; }, null, { timeout: 5000 }).catch(function () {});
+    ok(await page.evaluate(function () { return !document.getElementById("overlay").hidden && /Go home/.test(document.getElementById("overlay").textContent) && !!window.RR.platform.S.run; }), "C: the browser's Back button in a lesson asks before stopping");
+    await page.goBack();
+    ok(await page.evaluate(function () { return document.getElementById("overlay").hidden && !!window.RR.platform.S.run; }), "C: Back again closes the question and the lesson carries on");
+    await page.evaluate(function () { window.RR.lessons.stop(); });
+    await page.waitForFunction(function () { return !window.RR.platform.S.run; });
+    await page.evaluate(function () { window.RR.app.showHome(); });
+    await press(page, "Grown-ups");
+    await page.fill("#gate-answer", "2468");
+    await page.waitForFunction(function () { return /Grown-ups/.test(document.querySelector("#stage h1") ? document.querySelector("#stage h1").textContent : ""); });
+    ok(await page.locator("#stage details.hearlog").count() >= 0 && await page.locator("#stage select[id^=g-ear-]").count() === 2, "C: Grown-ups shows how Pip listens to each reader");
+    await page.goBack();
+    await page.waitForFunction(function () { return !/Grown-ups/.test(document.querySelector("#stage h1") ? document.querySelector("#stage h1").textContent : ""); }, null, { timeout: 5000 }).catch(function () {});
+    ok(await page.locator(".reader .name").count() === 2 && /127\.0\.0\.1/.test(page.url()), "C: the browser's Back button in Grown-ups goes to the home screen, and stays in Story Trail");
+    ok(t.errors.length === 0, "C: no errors on the page " + t.errors.slice(0, 3).join(" | "));
     await t.ctx.close();
   }
 

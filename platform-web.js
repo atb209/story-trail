@@ -71,6 +71,11 @@
            (once), so nothing is ever lost to an update. */
         const old = (j.readers || []).some(function (r) { return r && (r.v || 1) < 3; });
         if (old) { try { if (!localStorage.getItem(LS + ".before18")) localStorage.setItem(LS + ".before18", raw); } catch (e) { /* no room: carry on */ } moved = true; }
+        const old21 = (j.readers || []).some(function (r) { return r && (r.v || 1) < 4; });
+        if (old21) { try { if (!localStorage.getItem(LS + ".before21")) localStorage.setItem(LS + ".before21", raw); } catch (e) { /* no room: carry on */ } moved = true; }
+        /* Version 21: the browser's sound clean-up is off unless a grown-up turns it on. (It was on by
+           default before, and an old "on" was never a choice anyone made.) */
+        if (old21 && j.settings) delete j.settings.micFilter;
         S.readers = (j.readers || []).map(E.migrate); S.deleted = j.deleted || []; Object.assign(S.settings, j.settings || {});
       }
     } catch (e) { /* storage can be missing; the app still works */ }
@@ -209,6 +214,17 @@
     }
   };
 
+  /* The microphone is used as it is, so it hears the computer's own speaker. Listening is hushed
+     while anything of the app's plays: Pip's voice (Voice.hushOn and hushOff), and every chime,
+     clap and tune (here), plus a moment for the sound to die away in the room. */
+  function hushFor(ms) {
+    const until = Date.now() + ms + 250;
+    if (until > (Voice.soundUntil || 0)) Voice.soundUntil = until;
+    Voice.hushOn();
+    setTimeout(function () { Voice.hushOff(); }, ms + 255);
+  }
+  P.hushFor = hushFor;
+
   /* ---------- Sound effects and the shared audio output ---------- */
   const Sfx = (P.Sfx = {
     ctx: null,
@@ -225,6 +241,7 @@
     tone: function (notes) {
       const ctx = this.ctx;
       if (!ctx || S.settings.mute) return;
+      hushFor(notes.reduce(function (t, n) { return t + n[1] * 0.8; }, 0.1) * 1000);
       try {
         let t = ctx.currentTime;
         notes.forEach(function (n) {
@@ -248,6 +265,7 @@
     clap: function () {
       const ctx = this.wake();
       if (!ctx || S.settings.mute) return;
+      hushFor(350);
       this.loadClap();
       try {
         if (this.clapBuf) {
@@ -517,6 +535,7 @@
             starts.push(t);
             t += n[1] * beat;
           });
+          hushFor((t - ctx.currentTime + 1.2) * 1000); self.hushed = true;
           let tb = t0;
           (song.bass || []).forEach(function (b) { if (b[0]) self.bass(ctx, tb, b[0], b[1] * beat * 0.95, 0.07); tb += b[1] * beat; });
           /* Light each letter from the sound card's own clock, so the picture never runs ahead of
@@ -540,6 +559,8 @@
       this.nodes.forEach(function (o) { try { o.stop(); } catch (e) { /* already stopped */ } }); this.nodes = [];
       if (this.playing && this.done) { const d = this.done; this.done = null; d(false); }
       this.playing = false;
+      /* A tune stopped early no longer needs the listening hushed to its planned end. */
+      if (this.hushed) { this.hushed = false; Voice.soundUntil = Date.now() + 300; Voice.hushOff(); }
     },
   });
 
@@ -830,12 +851,19 @@
     stop: function () {
       this.seq++;
       if (this.worker) this.worker.postMessage({ type: "cancel", seq: this.seq });
-      this.sources.forEach(function (s) { try { s.onended = null; s.stop(); } catch (e) { /* already stopped */ } if (s._done) s._done(); });
-      this.sources = [];
+      this.cut();
       dropPending();
-      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
       Coach.talk(false); Coach.think(false);
     },
+    /* Whatever can be heard of Pip right now stops. */
+    cut: function () {
+      const playing = this.sources;
+      this.sources = [];
+      playing.forEach(function (s) { try { s.onended = null; s.stop(); } catch (e) { /* already stopped */ } if (s._done) s._done(); });
+      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+    },
+    /* True while Pip can be heard, or is about to be (speech asked for and not yet finished). */
+    talking: function () { return this.sources.length > 0 || !!this.sysTalking || this.busySeq === this.seq; },
     /* One piece of speech: from memory, from what has been kept, or made now by the voice model.
        keep: it is being made ahead of time, and is finished and kept even if Pip is interrupted.
        pri: among speech made ahead of time, 1 is wanted soon and 0 is for later. */
@@ -919,14 +947,20 @@
       if (!lines.length) return;
       const my = ++this.seq;
       if (this.worker) this.worker.postMessage({ type: "cancel", seq: my });
+      /* One voice at a time. New speech used to start on top of a sentence that was still playing,
+         so tapping a "read it" button again and again stacked Pip's voice on itself. */
+      this.cut();
       dropPending();
       this.last = lines; this.lastQuiet = !!opt.quiet;
       Coach.again(true);
       const whole = lines.map(function (l) { return l.show != null ? l.show : l.text || ""; }).join(" ").trim();
       if (S.settings.mute || S.flags.ttsOff) { if (!opt.quiet) Coach.show(whole, true); return; }
       if (!opt.quiet) Coach.show(sentencesOf(whole)[0] || whole);
-      await this.speak(lines, opt, my);
+      this.busySeq = my;
+      try { await this.speak(lines, opt, my); }
+      finally { if (this.busySeq === my) this.busySeq = 0; }
       if (!opt.quiet && my === this.seq) Coach.rest();
+      return my === this.seq;                 /* true: said to the end; false: cut off part-way */
     },
     /* Pip's own voice must not be heard as the reader: listening is hushed exactly while Pip can be
        heard (and a moment after, for the echo), not while speech is only being prepared. */
@@ -934,7 +968,12 @@
     hushOff: function () {
       const self = this;
       clearTimeout(this.quietT);
-      this.quietT = setTimeout(function () { if (!self.sources.length && !self.sysTalking) { Mic.hush = false; VAD.reset(); } }, 180);
+      this.quietT = setTimeout(function () {
+        if (self.sources.length || self.sysTalking) return;
+        const wait = (self.soundUntil || 0) - Date.now();
+        if (wait > 0) { self.quietT = setTimeout(function () { self.hushOff(); }, wait + 5); return; }
+        Mic.hush = false; VAD.reset();
+      }, 280);
     },
     /* Lines to the pieces the voice model is asked for: one per sentence (or per set of exact sounds).
        A piece of one to three words with no stop inside it is "short": see cutLead. */
@@ -987,8 +1026,11 @@
         .filter(function (x) { return x && ((x.text && String(x.text).trim()) || x.ipa); });
       return Promise.all(this.pieces(lines, opt).map(function (p) { return Voice.make(p, 0, true, 3); })).then(function () { return true; }, function () { return false; });
     },
+    /* opt.from: start at this sentence (a reading that was paused carries on from where it stopped).
+       opt.onPiece(i): called as sentence i starts. */
     speak: async function (lines, opt, my) {
-      const pieces = this.pieces(lines, opt);
+      const from = opt && opt.from > 0 ? opt.from : 0;
+      const pieces = this.pieces(lines, opt).slice(from);
       /* Only recorded sounds: they need no voice model. */
       const onlyClips = pieces.length > 0 && pieces.every(function (p) { return !!p.clip; });
       if (!this.ready() && !onlyClips) {
@@ -1022,6 +1064,7 @@
           if (i > 0) { const left = pieces[i].gap - (performance.now() - endedAt); if (left > 0) await P.pause(left); }
           if (my !== this.seq) break;
           if (this.lineCb && pieces[i].id) { try { this.lineCb({ line: i, id: pieces[i].id }); } catch (e) { /* display hook */ } }
+          if (opt && opt.onPiece) { try { opt.onPiece(from + i); } catch (e) { /* display hook */ } }
           if (!(opt && opt.quiet)) { const cap = pieces[i].text || pieces[i].show; if (cap) Coach.show(cap); }
           if (pieces[i].follow && clip) this.pointAlong(pieces[i], clip, my);
           await this.play(clip, my);
@@ -1162,6 +1205,13 @@
       this.mode = mode || (words.length === 1 ? "word" : "read");
       this.words = words.map(function (w) { return { text: String(w), prons: K.lookup(w) }; });
       this.ptr = 0; this.carry = null;
+      /* Anything said before this moment was said to an earlier question: it must never be judged
+         against this one (when the listening ran behind, a late answer used to land on the next word). */
+      this.gen = (this.gen || 0) + 1;
+      Ears.forget();
+      /* opt.known: Pip has just said this word and the reader is saying it back, so what the
+         listening makes of it shows how well it can hear this reader (see E.earMode). */
+      this.known = !!(opt && opt.known);
       this.sounding = !!(opt && opt.sounding);
       this.snd = { n: 0, of: 0, sounded: false, codes: "", loose: [], at: 0, tries: 0 };
       const unknown = this.words.filter(function (w) { return !w.prons && K.clean(w.text); }).map(function (w) { return K.clean(w.text); });
@@ -1186,24 +1236,31 @@
         return false;
       });
     },
-    /* Stop, finish judging everything already heard, then report idle. */
-    stop: function () {
+    /* Stop, then report idle. A reading that has just ended is judged to its end first, but only
+       for so long (opt.wait, in milliseconds): on a slow computer the listening can be many seconds
+       behind, and nobody should sit waiting for it. With opt.drop, nothing more is judged at all
+       (the reader pressed Back or Home, or moved on). */
+    stop: function (opt) {
       const self = this;
       if (this.state === "idle") return Promise.resolve();
       this.state = "finishing";
       Capture.close();
-      VAD.flush(true);
-      return Ears.drain().then(function () {
+      if (opt && opt.drop) { VAD.reset(); Ears.forget(); this.gen = (this.gen || 0) + 1; }
+      else VAD.flush(true);
+      const wait = opt && opt.drop ? 0 : opt && opt.wait != null ? opt.wait : this.mode === "word" ? 2500 : 12000;
+      return Promise.race([Ears.drain(), new Promise(function (res) { setTimeout(res, wait); })]).then(function () {
+        if (Ears.running || Ears.queue.length) { Ears.forget(); self.gen = (self.gen || 0) + 1; self.cutShort = true; }
         self.state = "idle"; self.reason = "stopped"; self.emit("state");
       });
     },
     pause: function () { this.paused = true; VAD.flush(false); this.emit("paused"); },
     resume: function () { this.paused = false; VAD.reset(); this.emit("paused"); },
     show: function (token) { return token; },
-    /* Readers 4 and under. Listening models are trained on grown-ups' speech and cannot tell what
+    /* Readers Pip cannot judge by ear (E.earMode: everyone 4 and under, and older readers the
+       listening model has shown it cannot make out). Listening models are trained on grown-ups' speech and cannot tell what
        a 3- or 4-year-old said, so Pip does not judge their words sound by sound: a voice counts as
        a try, and Pip says the word back to them. */
-    little: function () { const r = S.reader; return !!r && (r.age || 7) <= 4; },
+    little: function () { const r = S.reader; return !!r && E.earMode(r) === "try"; },
     /* A word was judged. */
     put: function (token, info) {
       if (!token) return;
@@ -1224,10 +1281,16 @@
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("no microphone");
       const ctx = Sfx.wake();
       if (!ctx) throw new Error("no audio");
-      /* The browser's noise filter can also turn down a child's high voice; a grown-up can switch
-         it off in Grown-ups > Tune Pip > Microphone check. */
-      const filter = S.settings.micFilter !== false;
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: filter, autoGainControl: true } });
+      /* The microphone as it is, with none of the browser's sound clean-up. Measured on the family
+         laptop (Dec 24, 2026) with both kinds recorded at once: through the clean-up (noise filter,
+         automatic loudness, echo removal) a grown-up's clear words were heard right 2 times in 4,
+         from the bare microphone 4 in 4; and the automatic loudness turned the room up between
+         words until everything ran together into 8-second stretches. Pip's own voice is kept out
+         by hushing the listening while anything plays (hushFor, Voice.hushOn). A grown-up can turn
+         the clean-up back on in Grown-ups > Tune Pip > Microphone check. */
+      const clean = S.settings.micFilter === true;
+      try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: clean, noiseSuppression: clean, autoGainControl: clean } }); }
+      catch (e) { if (e && (e.name === "NotAllowedError" || e.name === "SecurityError")) throw e; this.stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
       this.src = ctx.createMediaStreamSource(this.stream);
       const ratio = ctx.sampleRate / RATE;
       let acc = 0, accN = 0, pos = 0;
@@ -1265,51 +1328,47 @@
     },
   };
 
-  /* Finding the stretches of speech. */
+  /* Finding the stretches of speech: the work is done by K.Vad (ears-core.js), which the tests can
+     run without a browser. This wrapper says how keen to be for this reader and hands each stretch
+     to the listening model. */
   const VAD = (P.VAD = {
-    noise: -60, on: false, count: 0, quiet: 0, seg: [], pre: [], level: 0, segs: 0, heardSegs: 0,
-    reset: function () { this.on = false; this.count = 0; this.quiet = 0; this.seg = []; this.pre = []; },
-    endFrames: function () {
+    core: new K.Vad(), segs: 0, heardSegs: 0,
+    get noise() { return this.core.noise; }, get level() { return this.core.level; }, get on() { return this.core.on; },
+    reset: function () { this.core.reset(); },
+    cfg: function () {
       const r = S.reader, lvl = r ? C.levels[r.level] : null;
       const slow = !lvl || lvl.kind === "pre" || (lvl.kind === "unit" && lvl.unit < 8);
-      return Mic.mode === "word" ? 30 : slow ? 33 : 22;        /* 20 ms frames: 600 / 660 / 440 ms of quiet ends a stretch */
+      /* Young children often read quietly, from further away: listen for them a little more keenly. */
+      /* (Up to 12 since version 21: without the browser's automatic loudness a child's voice reaches
+         the app about 15 dB quieter than it used to, and a nine-year-old's softer words were lost.) */
+      const kid = !r || (r.age || 9) <= 12, word = Mic.mode === "word";
+      return {
+        margin: kid ? 8 : 11, floor: kid ? -62 : -55,
+        end: word ? 30 : slow ? 33 : 22,                    /* 20 ms frames: 600 / 660 / 440 ms of quiet ends a stretch */
+        /* One word never takes long, and reading is sent on in pieces short enough for the
+           listening to keep up: nothing is ever held for 8 seconds, as it was before version 21. */
+        max: word ? 175 : 250,                              /* 3.5 s for a word, 5 s while reading */
+      };
     },
     frame: function (f) {
-      let e = 0;
-      for (let i = 0; i < f.length; i++) e += f[i] * f[i];
-      const db = 10 * Math.log10(e / f.length + 1e-12);
-      this.level = db;
-      if (!this.on) {
-        if (db < this.noise + 6) this.noise = this.noise * 0.96 + db * 0.04;
-        this.noise = Math.max(-80, Math.min(-35, this.noise));
-      }
-      /* Young children often read quietly, from further away, in a higher voice: listen for them a
-         little more keenly (the listening model still decides whether it was speech). */
-      const r = S.reader, kid = !r || (r.age || 9) <= 8;
-      const loud = db > Math.max(this.noise + (kid ? 8 : 11), kid ? -62 : -55);
-      if (!this.on) {
-        this.pre.push(f); if (this.pre.length > 12) this.pre.shift();
-        this.count = loud ? this.count + 1 : 0;
-        if (this.count >= 3) { this.on = true; this.seg = this.pre.slice(); this.t0 = performance.now() - this.seg.length * 20; this.pre = []; this.quiet = 0; this.voiced = this.count; }
-        return;
-      }
-      this.seg.push(f);
-      if (loud) { this.quiet = 0; this.voiced++; } else this.quiet++;
-      if (this.quiet >= this.endFrames()) this.close(false);
-      else if (this.seg.length >= 400) this.close(false);            /* 8 seconds without a pause */
+      const wasOn = this.core.on, seg = this.core.frame(f, this.cfg());
+      if (!wasOn && this.core.on) this.t0 = performance.now() - this.core.seg.length * 20;
+      if (seg) this.send(seg, false);
     },
-    close: function (final) {
-      const frames = this.seg.slice(0, Math.max(0, this.seg.length - Math.max(0, this.quiet - 8)));
-      const voiced = this.voiced || 0;
-      this.on = false; this.seg = []; this.quiet = 0; this.count = 0; this.pre = []; this.voiced = 0;
-      if (voiced < 6 || frames.length < 10) { if (final) Ears.push(null, true); return; }      /* a click or a bump, not speech */
+    send: function (seg, final) {
+      const t0 = this.t0 || performance.now();
+      this.t0 = performance.now() - this.core.seg.length * 20;     /* a stretch that was cut carries on from here */
       this.segs++;
-      if (voiced >= 12) { Mic.voiceAt = Date.now(); Mic.emit("voice"); }           /* a quarter second of voice */
-      const audio = new Float32Array(frames.length * FR);
-      frames.forEach(function (fr, i) { audio.set(fr, i * FR); });
-      Ears.push(audio, final, this.t0);
+      if (seg.voiced >= 12) { Mic.voiceAt = Date.now(); Mic.emit("voice"); }           /* a quarter second of voice */
+      this.voicedMs = (this.voicedMs || 0) + seg.voiced * 20;                           /* how long a voice has been heard, all told */
+      const audio = new Float32Array(seg.frames.length * FR);
+      seg.frames.forEach(function (fr, i) { audio.set(fr, i * FR); });
+      Ears.push(audio, final, t0, { ms: seg.frames.length * 20, peak: Math.round(seg.peak), noise: Math.round(seg.noise), cut: !!seg.cut });
     },
-    flush: function (final) { if (this.on) this.close(final); else if (final) Ears.push(null, true); },
+    flush: function (final) {
+      const seg = this.core.close();
+      if (seg) this.send(seg, final); else if (final) Ears.push(null, true);
+    },
   });
 
   /* The listening model and the judging. */
@@ -1341,15 +1400,23 @@
       const id = ++this.id, self = this;
       return new Promise(function (res) { self.waiters[id] = res; self.worker.postMessage({ type: "run", id: id, audio: audio }); });
     },
-    /* The same speech, a little lower and slower: stretched by k (1.16 is about two and a half
-       semitones lower). */
-    lower: function (a, k) {
-      const n = Math.floor(a.length * k), out = new Float32Array(n);
-      for (let i = 0; i < n; i++) { const x = i / k, j = Math.floor(x), f = x - j; out[i] = (a[j] || 0) * (1 - f) + (a[j + 1] || a[j] || 0) * f; }
-      return out;
+    /* Stretches still waiting that no longer matter are dropped, never judged late. */
+    forget: function () {
+      this.queue = this.queue.filter(function (j) { return !j.audio && j.final; });
+      Mic.busy = this.queue.length + (this.running ? 1 : 0);
     },
-    push: function (audio, final, t0) {
-      this.queue.push({ audio: audio, final: final, mode: Mic.mode, t0: t0 || performance.now() });
+    /* meta: { ms, peak, noise, cut } from the voice finder, for the record of what Pip heard. */
+    push: function (audio, final, t0, meta) {
+      /* "voice": only whether someone spoke matters (VAD.send has already said so). Nothing to judge. */
+      if (Mic.mode === "voice") { if (audio) { VAD.heardSegs++; Mic.heardAt = Date.now(); } return; }
+      const job = { audio: audio, final: final, mode: Mic.mode, t0: t0 || performance.now(), at: Date.now(), gen: Mic.gen || 0, meta: meta || null };
+      if (audio && job.mode === "word") {
+        /* One word is wanted, so only the newest try still waiting matters (the last three while
+           the reader is sounding the word out, one sound at a time). */
+        const keep = Mic.sounding && !Mic.little() ? 3 : 0, waiting = this.queue.filter(function (j) { return j.audio && j.mode === "word"; });
+        if (waiting.length > keep) { const drop = waiting.slice(0, waiting.length - keep); this.queue = this.queue.filter(function (j) { return drop.indexOf(j) < 0; }); }
+      }
+      this.queue.push(job);
       Mic.busy = this.queue.length + (this.running ? 1 : 0);
       this.pump();
     },
@@ -1376,6 +1443,8 @@
       return { tau: K.STRICT[S.settings.strict] || K.STRICT.standard, young: S.settings.young !== false && (!r || (r.age || 9) <= 7), noSkip: beginner };
     },
     handle: async function (job) {
+      /* Said to an earlier question, or left waiting too long to still be an answer to this one. */
+      if (job.audio && (job.gen !== (Mic.gen || 0) || (job.mode === "word" && Date.now() - job.at > 6000))) return;
       let audio = job.audio, carryMs = 0, carryT0 = 0;
       if (Mic.carry && Mic.carryAt && Date.now() - Mic.carryAt > 9000) Mic.carry = null;      /* too long ago to be the same word */
       if (Mic.carry && audio) {
@@ -1385,30 +1454,42 @@
         audio = joined; Mic.carry = null;
       } else if (Mic.carry && job.final) { audio = Mic.carry; job.t0 = Mic.carryT0; Mic.carry = null; }
       if (!audio) return;
+      const reader = S.reader, meta = job.meta || {}, waited = Date.now() - job.at;
+      const note = function (e) { P.hearLog(reader, Object.assign({ d: meta.ms || Math.round(audio.length / 16), p: meta.peak, n: meta.noise, q: waited }, e)); };
       if (Mic.mode === "word" && Mic.little() && Mic.words.length) {
-        if (audio.length >= 4000) { const w = K.clean(Mic.words[0].text); VAD.heardSegs++; Mic.heardAt = Date.now(); Mic.put(w, { word: w, ok: true, effort: true, index: 0 }); }
+        /* A reader Pip cannot judge by ear: a quarter second of voice is a try, answered at once. */
+        if (audio.length < 4000) return;
+        const w0 = Mic.words[0], word = K.clean(w0.text), known = Mic.known;
+        VAD.heardSegs++; Mic.heardAt = Date.now();
+        Mic.put(word, { word: word, ok: true, effort: true, index: 0 });
+        /* The answer is given. Now, with nobody waiting, see what the listening model makes of the
+           try: it goes in the record, and when Pip had just said the word (so it was very likely
+           said right) it counts as evidence of how well Pip can hear this reader (E.earMode). */
+        if (this.queue.length || !w0.prons) { note({ m: "t", w: word, h: "", ok: null }); return; }
+        const m0 = await this.run(audio);
+        let match = false, as = "";
+        if (m0 && m0.logits) {
+          const S0 = K.prepare(m0.logits, m0.T, m0.V, MAP), h0 = K.greedy(S0);
+          if (h0.length) { const j0 = K.judge(S0, Math.max(0, h0[0].f0 - 3), Math.min(S0.T - 1, h0[h0.length - 1].f1 + 3), w0.prons, h0, Object.assign({ alone: true }, this.opt())); match = j0.ok; as = K.spell(j0.heard); }
+        }
+        note({ m: "t", w: word, h: as, ok: match ? 1 : 0, x: m0 ? Math.round(m0.ms) : null, k: known ? 1 : 0 });
+        if (known && reader) E.noteEar(reader, match);
         return;
       }
       /* When, on the page's clock, a frame of this audio was said: used to measure stops at periods. */
-      let warp = 1;
-      const orig = audio;
+      const warp = 1, orig = audio;
       const timeOf = function (f) { const ms = f * 20 / warp; return carryMs && ms < carryMs ? carryT0 + ms : job.t0 + ms - (carryMs ? carryMs + 150 : 0); };
       const m = await this.run(audio);
       if (!m || m.error || !m.logits) return;
-      let Sx = K.prepare(m.logits, m.T, m.V, MAP), heard = K.greedy(Sx);
+      /* The question changed while the model was listening: this answer belongs to the old one. */
+      if (job.gen !== (Mic.gen || 0)) return;
+      const Sx = K.prepare(m.logits, m.T, m.V, MAP), heard = K.greedy(Sx);
       if (S.models.rtf == null || m.seconds > 0.6) S.models.rtf = m.ms / 1000 / Math.max(0.3, m.seconds);
-      const opt = this.opt();
-      /* The listening model learned from grown-ups' voices. A young child's voice is higher all
-         through (a shorter throat), so when it hears too little, it listens again with the voice
-         lowered a little (the audio played slower), as if a grown-up had said it. */
-      if (opt.young && audio.length > 4800 && heard.length < 2) {
-        const low = Ears.lower(audio, 1.16), m2 = await this.run(low);
-        if (m2 && m2.logits) {
-          const Sx2 = K.prepare(m2.logits, m2.T, m2.V, MAP), heard2 = K.greedy(Sx2);
-          if (heard2.length > heard.length) { Sx = Sx2; heard = heard2; warp = 1.16; Mic.lowered = (Mic.lowered || 0) + 1; }
-        }
-      }
-      if (!heard.length) return;
+      const opt = this.opt(), took = Math.round(m.ms);
+      /* (Before version 21 a young reader's stretch was listened to a second time with the voice
+         lowered. Tried on recordings of a five-year-old at four different amounts, it never changed
+         a word from wrong to right, and it doubled the wait. It is gone.) */
+      if (!heard.length) { if (job.mode === "word" && Mic.words[0]) note({ m: "w", w: K.clean(Mic.words[0].text), h: "", ok: 0, y: "nothing heard", x: took }); return; }
       VAD.heardSegs++;
       Mic.heardAt = Date.now();
       if (job.mode === "word") {
@@ -1420,18 +1501,9 @@
           return K.judge(Sx, t0, t1, w.prons, hs, Object.assign({ alone: true }, opt));
         };
         if (!Mic.sounding) {
-          let j = judgeSpan(heard);
-          /* A young child's word that was not matched gets a second listen with the voice lowered. */
-          if (!j.ok && opt.young && warp === 1 && audio.length > 4800) {
-            const m2 = await this.run(Ears.lower(audio, 1.16));
-            if (m2 && m2.logits) {
-              const Sx2 = K.prepare(m2.logits, m2.T, m2.V, MAP), h2 = K.greedy(Sx2);
-              if (h2.length) {
-                const j2 = K.judge(Sx2, Math.max(0, h2[0].f0 - 3), Math.min(Sx2.T - 1, h2[h2.length - 1].f1 + 3), w.prons, h2, Object.assign({ alone: true }, opt));
-                if (j2.ok) { j = j2; Mic.lowered = (Mic.lowered || 0) + 1; }
-              }
-            }
-          }
+          const j = judgeSpan(heard);
+          note({ m: "w", w: K.clean(w.text), h: K.spell(j.heard), ok: j.ok ? 1 : 0, y: j.why, g: Math.round(j.gap * 10) / 10, x: took, k: Mic.known ? 1 : 0 });
+          if (Mic.known && reader) E.noteEar(reader, j.ok);
           Mic.put(j.ok ? w.text : heardToken(j, w), { word: K.clean(w.text), ok: j.ok, heard: K.spell(j.heard), diffs: j.diffs, gap: j.gap, why: j.why });
           return;
         }
@@ -1445,6 +1517,8 @@
           const j = judgeSpan(last);
           if (j.ok) {
             J.n = J.of = len; J.sounded = true; J.codes = ""; J.loose = [];
+            note({ m: "w", w: K.clean(w.text), h: K.spell(j.heard), ok: 1, y: j.why, x: took, k: Mic.known ? 1 : 0 });
+            if (Mic.known && reader) E.noteEar(reader, true);
             Mic.put(w.text, { word: K.clean(w.text), ok: true, heard: K.spell(j.heard), diffs: [], gap: j.gap, why: j.why, soundedFirst: groups.length > 1 });
             Mic.emit("sound");
             return;
@@ -1456,6 +1530,7 @@
         if (sd.n > 0) {
           J.n = sd.n; J.of = sd.of;
           if (sd.done) { J.sounded = true; J.codes = ""; J.loose = []; }             /* every sound said, one at a time */
+          note({ m: "s", w: K.clean(w.text), h: K.spell(heard.map(function (h) { return h.c; }).join("")), ok: null, y: sd.n + " of " + sd.of + " sounds", x: took });
           Mic.emit("sound");
           return;
         }
@@ -1463,8 +1538,10 @@
         if (last.length >= Math.max(2, len - 1)) {
           const j = judgeSpan(last);
           J.codes = ""; J.loose = []; J.n = 0; J.tries++;
+          note({ m: "w", w: K.clean(w.text), h: K.spell(j.heard), ok: 0, y: j.why, g: Math.round(j.gap * 10) / 10, x: took, k: Mic.known ? 1 : 0 });
+          if (Mic.known && reader) E.noteEar(reader, false);
           Mic.put(heardToken(j, w), { word: K.clean(w.text), ok: false, heard: K.spell(j.heard), diffs: j.diffs, gap: j.gap, why: j.why });
-        }
+        } else note({ m: "s", w: K.clean(w.text), h: K.spell(heard.map(function (h) { return h.c; }).join("")), ok: null, y: "not the word yet", x: took });
         Mic.emit("sound");
         return;
       }
@@ -1472,6 +1549,8 @@
       const lo = Math.max(0, Mic.ptr - 4), hi = Math.min(Mic.words.length, Mic.ptr + 16);
       const win = Mic.words.slice(lo, hi).map(function (w) { return w.prons ? w : { text: w.text, prons: [K.parse(K.clean(w.text).replace(/[^a-z]/g, "").split("").map(function (ch) { return "aeiou".indexOf(ch) >= 0 ? "x" : "t"; }).join(""))] }; });
       const L = K.lineUp(win, Mic.ptr - lo, heard, opt);
+      let nOk = 0, nBad = 0;
+      const missedHere = [];
       for (let n = 0; n < L.items.length; n++) {
         const it = L.items[n], k = lo + it.w, w = Mic.words[k];
         if (!it.complete && !job.final) {
@@ -1486,11 +1565,31 @@
         const j = K.judge(Sx, t0, t1, w.prons, it.heard, opt);
         const soft = K.clean(w.text).length === 1;            /* "I" and "a" are too short to judge fairly */
         const good = j.ok || soft;
+        if (good) nOk++; else { nBad++; if (missedHere.length < 4) missedHere.push(K.clean(w.text) + ">" + K.spell(j.heard)); }
         Mic.put(good ? w.text : heardToken(j, w), { word: K.clean(w.text), ok: good, heard: K.spell(j.heard), diffs: j.diffs, gap: j.gap, why: j.why, index: k, at: timeOf(it.heard[0].f0) });
         Mic.ptr = Math.max(Mic.ptr, k + 1);
       }
+      /* One line for the whole stretch: how many words were heard right, and the first few that were not. */
+      note({ m: "r", w: nOk + nBad ? nOk + " of " + (nOk + nBad) : "0", h: missedHere.join(" ") || K.spell(heard.map(function (h) { return h.c; }).join("")).slice(0, 40), ok: nBad ? 0 : nOk ? 1 : null, x: took });
     },
   });
+
+  /* What Pip heard, kept as words and numbers only, never as sound: the last 80 tries or stretches
+     for each reader. When a grown-up says "Pip is not hearing my child", this shows what happened
+     (was a voice found, how loud, how long the answer took, what the model made of it) without
+     another recording. It is saved with the reader the next time the reader is saved.
+     m: t (a try, not judged) / w (a word, judged) / s (sounding out) / r (a stretch of reading);
+     w: the word wanted; h: what was heard; ok; y: why; g: how far off; d: length (ms); p, n: loudness
+     of the voice and of the room (dB); q: how long it waited for the model (ms); x: model time (ms);
+     k: 1 when Pip had just said the word. */
+  P.hearLog = function (r, e) {
+    if (!r || !e) return;
+    e.t = Date.now();
+    Object.keys(e).forEach(function (k2) { if (e[k2] == null && k2 !== "ok") delete e[k2]; });
+    r.hear = r.hear || [];
+    r.hear.push(e);
+    if (r.hear.length > 80) r.hear.splice(0, r.hear.length - 80);
+  };
   /* What to put in the transcript for a word read wrong: the way it was said, never the word itself. */
   function heardToken(j, w) {
     const target = E.tokens(w.text)[0];

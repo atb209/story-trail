@@ -609,6 +609,69 @@
     return { items: items, skipped: skipped, start: firstW, end: lastW + 1, cost: ev };
   };
 
+  /* ---------- Finding the stretches of speech ----------
+     One 20 ms frame at a time. A stretch starts when three frames in a row stand out from the room,
+     and ends after a pause. Rebuilt in version 21 from recordings made on the family's laptop, in a
+     room with other children talking:
+     - The room's level is the quietest twentieth of the last six seconds: the gaps between words
+       and sentences. It follows a room that gets louder as well as one that gets quieter. (Before,
+       the level could only come down, so once the room got busier everything counted as speech and
+       stretches ran on for 8 seconds.)
+     - Inside a stretch, a frame far below its loudest point is a pause too, whatever the room does.
+     - A stretch that reaches its longest length is cut at its quietest recent moment, not mid-sound,
+       and what follows carries on as the next stretch.
+     cfg: { margin (dB over the room), floor (dB), end (quiet frames that end a stretch), max (frames) }.
+     frame() returns null or a finished stretch: { frames, voiced, peak, noise, cut }. */
+  K.Vad = function () { this.noise = -60; this.level = -99; this.hist = []; this.n = 0; this.reset(); };
+  K.Vad.prototype.reset = function () { this.on = false; this.count = 0; this.quiet = 0; this.seg = []; this.lv = []; this.fl = []; this.pre = []; this.preLv = []; this.voiced = 0; this.peak = -99; };
+  K.Vad.prototype.loud = function (db, cfg) { return db > Math.max(this.noise + cfg.margin, cfg.floor) && (!this.on || db > this.peak - 28); };
+  K.Vad.prototype.frame = function (f, cfg) {
+    let e = 0;
+    for (let i = 0; i < f.length; i++) e += f[i] * f[i];
+    const db = 10 * Math.log10(e / (f.length || 1) + 1e-12);
+    this.level = db; this.n++;
+    this.hist.push(db); if (this.hist.length > 300) this.hist.shift();
+    if (this.n % 5 === 0) {
+      const s = this.hist.slice().sort(function (a, b) { return a - b; }), p = s[Math.floor(s.length * 0.05)];
+      this.noise = Math.max(-80, Math.min(-35, this.noise * 0.7 + p * 0.3));
+    }
+    const loud = this.loud(db, cfg);
+    if (!this.on) {
+      this.pre.push(f); this.preLv.push(db);
+      if (this.pre.length > 12) { this.pre.shift(); this.preLv.shift(); }
+      this.count = loud ? this.count + 1 : 0;
+      if (this.count >= 3) {
+        this.on = true; this.seg = this.pre; this.lv = this.preLv; this.fl = this.lv.map(function (_, i, a) { return i >= a.length - 3; });
+        this.pre = []; this.preLv = []; this.quiet = 0; this.voiced = this.count; this.peak = Math.max.apply(null, this.lv.slice(-3));
+      }
+      return null;
+    }
+    this.seg.push(f); this.lv.push(db); this.fl.push(loud);
+    if (db > this.peak) this.peak = db;
+    if (loud) { this.quiet = 0; this.voiced++; } else this.quiet++;
+    if (this.quiet >= cfg.end) return this.close();
+    if (this.seg.length >= cfg.max) {
+      /* Cut where it was quietest in the last second and a bit, and keep going with the rest. */
+      const from = Math.max(25, this.seg.length - 60);
+      let at = this.seg.length - 1, low = Infinity;
+      for (let i = from; i < this.seg.length; i++) if (this.lv[i] < low) { low = this.lv[i]; at = i; }
+      const head = { frames: this.seg.slice(0, at + 1), voiced: this.fl.slice(0, at + 1).filter(Boolean).length, peak: this.peak, noise: this.noise, cut: true };
+      this.seg = this.seg.slice(at + 1); this.lv = this.lv.slice(at + 1); this.fl = this.fl.slice(at + 1);
+      this.voiced = this.fl.filter(Boolean).length; this.peak = this.lv.length ? Math.max.apply(null, this.lv) : -99;
+      let q = 0; for (let i = this.fl.length - 1; i >= 0 && !this.fl[i]; i--) q++;
+      this.quiet = q;
+      return head.voiced >= 6 && head.frames.length >= 10 ? head : null;
+    }
+    return null;
+  };
+  /* End the stretch now (the microphone was stopped or hushed). Null for a click or a bump. */
+  K.Vad.prototype.close = function () {
+    if (!this.on) return null;
+    const out = { frames: this.seg.slice(0, Math.max(0, this.seg.length - Math.max(0, this.quiet - 8))), voiced: this.voiced, peak: this.peak, noise: this.noise, cut: false };
+    this.reset();
+    return out.voiced >= 6 && out.frames.length >= 10 ? out : null;
+  };
+
   root.EarsCore = K;
   if (typeof module !== "undefined" && module.exports) module.exports = K;
 })(typeof self !== "undefined" ? self : typeof window !== "undefined" ? window : globalThis);

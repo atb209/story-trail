@@ -70,7 +70,7 @@ Object.keys(C.parts).forEach(function (g) { C.parts[g].forEach(function (pt) { o
 ok(!!M.make(reader(9, 19), {}), "made story for a grade reader");
 
 /* ---------- 3. The plan fits the time, for every age and stop ---------- */
-const TYPES = ["song", "pa", "letter", "write", "soundtap", "rule", "contrast", "words", "build", "chain", "read", "quiz", "listen", "wordpart", "retell", "reread"];
+const TYPES = ["song", "pa", "letter", "write", "soundtap", "rule", "contrast", "words", "wordtap", "build", "chain", "read", "quiz", "listen", "wordpart", "retell", "reread"];
 for (let age = 3; age <= 13; age++) {
   for (let level = 0; level < C.levels.length; level++) {
     const lvl = C.levels[level];
@@ -89,7 +89,7 @@ for (let age = 3; age <= 13; age++) {
       if (lvl.kind === "grade") ok(p.acts.some(function (a) { return a.type === "read"; }) && p.acts.some(function (a) { return a.type === "quiz"; }), tag + ": reading and questions");
       if (lvl.kind === "unit" && age >= 5 && !(C.units[lvl.unit].letters && r.unit.intro.length < 3)) ok(p.acts.some(function (a) { return a.type === "words"; }) && p.acts.some(function (a) { return a.type === "read"; }), tag + ": words and a book");
       /* the order on screen follows the five parts of a lesson */
-      const order = { song: 0, pa: 0, letter: 1, write: 1, rule: 1, contrast: 1, wordpart: 1, soundtap: 2, words: 2, build: 2, chain: 2, read: 3, quiz: 3, retell: 3, reread: 3, listen: 3 };
+      const order = { song: 0, pa: 0, letter: 1, write: 1, rule: 1, contrast: 1, wordpart: 1, soundtap: 2, words: 2, wordtap: 2, build: 2, chain: 2, read: 3, quiz: 3, retell: 3, reread: 3, listen: 3 };
       ok(p.acts.every(function (a, i) { return i === 0 || order[a.type] >= order[p.acts[i - 1].type]; }), tag + ": warm up, learn, practice, read");
       const b = E.plan(r, { bonus: true });
       ok(b.acts.length >= 1 && b.total <= b.minutes * 1.6, tag + ": a short second helping");
@@ -163,18 +163,21 @@ for (let age = 3; age <= 13; age++) {
 (function () {
   const a = reader(9, 19, { v: 2 }); a.words = { the: { box: 2, due: 9, miss: 1 }, pitcher: { box: 1, due: 9, miss: 2 } }; a.pm = { cvc: 5 }; a.mis = { ending: 4 }; a.next = { gen: true, level: 19, pages: [{ t: "x" }], title: "Old" }; a.stars = 135; a.stickers = ["🦋"]; a.sessions = [{ d: 1, lvl: 19, r: 93 }]; a.seen.passages = ["g3a", "g3b", "g3c", "g3d"]; delete a.ageAt;
   E.migrate(a);
-  ok(a.v === 3 && Object.keys(a.words).length === 0 && !a.pm.cvc && !a.mis.ending && a.next === null, "a fluent reader's mis-heard lists start clean");
+  ok(a.v === 4 && Object.keys(a.words).length === 0 && !a.pm.cvc && !a.mis.ending && a.next === null, "a fluent reader's mis-heard lists start clean");
   ok(a.stars === 135 && a.stickers.length === 1 && a.sessions.length === 1 && a.level === 19 && a.ageAt, "stars, stickers, history and the stop are kept");
   ok(E.focus(a) === null, "no lesson on an early rule from old mishearings");
   const p = E.plan(a, {}), rd = p.acts.filter(function (x) { return x.type === "read"; })[0];
   ok(rd && rd.passage === "g3e", "a new passage is waiting (" + (rd && rd.passage) + ")");
   const j = reader(5, 1, { v: 2 }); j.unit = { ptrW: 4, ptrS: 3, passes: 0, low: 1, n: 2, intro: ["s", "a", "t", "p", "i", "n"] }; j.words = { sat: { box: 1, due: 3, miss: 2 } }; j.rules = { cvc: 2 };
   E.migrate(j);
-  ok(j.unit.intro.length === 0 && j.unit.n === 0 && j.words.sat, "a letter stop starts again, and a beginner's practice words stay");
+  /* (Version 21: a five-year-old's words were never heard by the listening model, so that list is cleared too. See section 8.) */
+  ok(j.unit.intro.length === 0 && j.unit.n === 0 && j.v === 4 && !j.words.sat, "a letter stop starts again, and a young beginner's mis-heard practice words go");
+  const j7 = reader(7, 1, { v: 2 }); j7.unit = { ptrW: 4, ptrS: 3, passes: 0, low: 1, n: 2, intro: ["s", "a", "t", "p", "i", "n"] }; j7.words = { sat: { box: 1, due: 3, miss: 2 } };
+  E.migrate(j7); ok(j7.words.sat && j7.v === 4, "a seven-year-old beginner, whom Pip can hear, keeps the practice words");
   const p2 = E.plan(j, {}); ok(p2.acts.some(function (x) { return x.type === "letter" && x.introduce && x.letters.join("") === "sa"; }), "the first letters are taught as Letter Friends");
   const again = JSON.stringify(j); E.migrate(j); ok(JSON.stringify(j) === again, "the repair runs once");
   const old = { name: "Old", age: 7, level: 3, sessions: [], words: {}, patterns: {}, letters: {}, sight: {}, parts: {}, seen: { passages: [], listen: [] } };
-  E.migrate(old); ok(old.v === 3 && old.unit && Array.isArray(old.stickers), "a reader from the very first version is brought up to date");
+  E.migrate(old); ok(old.v === 4 && old.unit && Array.isArray(old.stickers), "a reader from the very first version is brought up to date");
 })();
 
 /* ---------- 8. Age moves on ---------- */
@@ -203,6 +206,145 @@ for (let age = 3; age <= 13; age++) {
   for (let k = 0; k < 12; k++) { const p = E.pickPassage(r, 3); ok(!!p, "a fresh grade 3 passage " + k); if (!p) break; if (k) ok(p.kind !== seen[seen.length - 1].kind || true, "kinds"); seen.push(p); r.seen.passages.push(p.id); }
   ok(new Set(seen.map(function (p) { return p.id; })).size === 12, "twelve different passages");
   ok(E.pickPassage(r, 3) === null && E.oldestPassage(r, 3).id === seen[0].id, "then the one read longest ago");
+})();
+
+/* ---------- 11. Version 21: readers Pip cannot hear, and reading at one's own pace ---------- */
+(function () {
+  /* who is judged by ear */
+  ok(E.earMode(reader(3, 1)) === "try" && E.earMode(reader(4, 1)) === "try", "4 and under: spoken words are tries");
+  ok(E.earMode(reader(5, 1)) === "try" && E.earMode(reader(6, 3)) === "try", "5 and 6 start with tries");
+  ok(E.earMode(reader(7, 3)) === "judge" && E.earMode(reader(9, 19)) === "judge", "7 and up start judged by ear");
+  let r = reader(5, 1);
+  for (let k = 0; k < 7; k++) E.noteEar(r, true);
+  ok(E.earMode(r) === "try", "seven words heard right are not yet enough to change");
+  E.noteEar(r, true);
+  ok(E.earMode(r) === "judge", "a five-year-old Pip hears well (8 of 8 said back and matched) is judged by ear");
+  r = reader(8, 5);
+  for (let k = 0; k < 8; k++) E.noteEar(r, k < 3);
+  ok(E.earMode(r) === "try", "an eight-year-old Pip cannot make out (3 of 8) gets tries");
+  r = reader(8, 5);
+  for (let k = 0; k < 10; k++) E.noteEar(r, k % 2 === 0);
+  ok(E.earMode(r) === "judge", "in between (5 of 10), the starting point stands");
+  r = reader(4, 1);
+  for (let k = 0; k < 12; k++) E.noteEar(r, true);
+  ok(E.earMode(r) === "try", "4 and under stay with tries whatever the evidence");
+  r = reader(9, 19); r.ear = { mode: "try" };
+  for (let k = 0; k < 12; k++) E.noteEar(r, true);
+  ok(E.earMode(r) === "try", "a grown-up's choice is kept");
+
+  /* a reader whose words are tries moves along by taps */
+  const S = function (o) { return Object.assign({ words: { n: 0, c: 0 }, read: { att: 0, c: 0, wcpm: null }, quiz: { n: 0, c: 0 }, stars: 3, missed: [], valid: true }, o); };
+  r = reader(5, 1); r.unit.intro = C.units[C.levels[1].unit].letters.slice();
+  C.units[C.levels[1].unit].letters.forEach(function (l) { r.letters[l] = [3, 3]; });
+  E.finish(r, S({ taps: { n: 8, c: 5 } }));
+  ok(r.level === 1 && r.unit.passes === 0, "5 of 8 taps is not a pass");
+  E.finish(r, S({ taps: { n: 8, c: 7 } })); E.finish(r, S({ taps: { n: 8, c: 8 } }));
+  ok(r.level === 2, "two sessions of taps right move a five-year-old on, with nothing spoken marked");
+  const past = C.levels.findIndex(function (l) { return l.kind === "unit" && !C.units[l.unit].letters; });
+  r = reader(5, past);
+  E.finish(r, S({ taps: { n: 5, c: 3 } })); E.finish(r, S({ taps: { n: 5, c: 3 } }));
+  ok(r.level === past, "past the letters it takes four taps in five (3 of 5 twice is not enough)");
+  E.finish(r, S({ taps: { n: 5, c: 4 } })); E.finish(r, S({ taps: { n: 5, c: 5 } }));
+  ok(r.level === past + 1, "and four in five twice moves on");
+  /* the plan has a tap check for those readers */
+  for (let level = 1; level <= 6; level++) for (let day = 0; day < 6; day++) {
+    const p5 = reader(5, level); p5.sessionCount = day; p5.unit.n = day;
+    const u = C.units[C.levels[level].unit];
+    if (u.letters) p5.unit.intro = u.letters.slice(0, Math.min(6, 2 + day * 2));
+    const acts = E.plan(p5, {}).acts;
+    if (acts.some(function (a) { return a.type === "words"; }))
+      ok(acts.some(function (a) { return a.type === "wordtap" || (a.type === "rule" && a.lean); }), "age 5, stop " + (level + 1) + ", day " + day + ": words are checked by tapping (" + acts.map(function (a) { return a.type; }).join(", ") + ")");
+  }
+  const items = E.wordTapItems(["sat", "pin", "tap"], ["sat", "sit", "pat", "pin", "pan", "tin", "tap", "nap", "tan"], 3, seeded(5));
+  ok(items.length === 3 && items.every(function (it) { return it.choices.length === 3 && it.choices.indexOf(it.target) >= 0 && new Set(it.choices).size === 3; }), "tap the word: the word and two look-alikes");
+
+  /* look-alike words for a fluent reader's tap check */
+  const kid = E.kidWords();
+  ok(kid.length > 2000 && kid.indexOf("kite") >= 0, "the look-alikes come from the app's own words (" + kid.length + ")");
+  ok(C.names.every(function (nm) { return kid.indexOf(nm.toLowerCase()) < 0; }), "names are not used as look-alikes");
+  let thin = 0;
+  C.passages.forEach(function (p) {
+    const ws = p.text.join(" ").split(/\s+/).map(function (w) { return E.plain(w).toLowerCase().replace(/[^a-z]/g, ""); }).filter(function (w) { return w.length >= 4; });
+    const its = E.tapCheckItems(ws.slice().sort(function (a, b) { return b.length - a.length; }), 6, ws, seeded(3));
+    if (its.length < 6) thin++;
+    its.forEach(function (it) {
+      ok(it.choices.length === 3 && new Set(it.choices).size === 3 && it.choices.indexOf(it.target) >= 0, p.id + ": " + it.target + " has two different look-alikes (" + it.choices.join(", ") + ")");
+      it.choices.forEach(function (c) { if (c !== it.target) ok(c.indexOf(it.target) !== 0 && it.target.indexOf(c) !== 0, p.id + ": " + c + " is not the same word as " + it.target); });
+    });
+  });
+  ok(thin === 0, "every passage has six words that can be checked by tapping");
+
+  /* the share read right, from the sample the listening checked and the taps */
+  ok(E.pacedAccuracy(100, 0, 0, 0) === 1, "nothing flagged: all read");
+  ok(E.pacedAccuracy(100, 20, 6, 0) === 1, "flagged by the listening, all found by tapping: all read");
+  ok(Math.abs(E.pacedAccuracy(100, 20, 5, 1) - 0.96) < 1e-9, "one in five not found, 20 flagged of 100: 96%");
+  ok(E.pacedAccuracy(12, 3, 3, 0) === null && E.pacedAccuracy(100, 30, 0, 0) === null, "too little heard, or nothing checked: not marked");
+
+  /* a fluent reader, read at her own pace */
+  const need = E.paceNeed(3);
+  r = reader(9, 19);
+  for (let k = 0; k < 6; k++) E.finish(r, S({ read: { att: 0, c: 0, wcpm: need + 5, paced: true }, quiz: { n: 4, c: 4 } }));
+  ok(r.level === 20, "unmarked readings at a good pace with the questions right move a fluent reader on");
+  r = reader(9, 19);
+  for (let k = 0; k < 6; k++) E.finish(r, S({ read: { att: 0, c: 0, wcpm: need - 10, paced: true }, quiz: { n: 4, c: 4 } }));
+  ok(r.level === 19 && r.unit.passes === 0, "but not at a slow pace");
+  for (let k = 0; k < 6; k++) E.finish(r, S({ read: { att: 0, c: 0, wcpm: need + 5, paced: true }, quiz: { n: 4, c: 2 } }));
+  ok(r.level === 19 && r.unit.passes === 0, "and not with the questions wrong");
+  for (let k = 0; k < 6; k++) E.finish(r, S({ read: { att: 0, c: 0, wcpm: null, paced: true }, quiz: { n: 4, c: 4 } }));
+  ok(r.level === 19 && r.unit.passes === 0 && r.unit.low === 0, "nor with no pace measured; and nobody moves back on a reading that was not marked");
+  r = reader(9, 19);
+  for (let k = 0; k < 4; k++) E.finish(r, S({ read: { att: 130, c: 127, wcpm: need + 5, paced: true }, quiz: { n: 4, c: 3 } }));
+  ok(r.level === 20, "marked readings pass as before (four strong ones)");
+  r = reader(9, 19);
+  for (let k = 0; k < 4; k++) E.finish(r, S({ read: { att: 130, c: 127, wcpm: null, paced: true }, quiz: { n: 4, c: 3 } }));
+  ok(r.level === 19, "a reading at her own pace always needs its pace");
+  ok(r.sessions[0].pc === 1 && r.sessions[0].r === 98, "the record says it was read at her own pace");
+
+  /* saved readers: lists made by mishearing start clean for fluent readers too */
+  const a = reader(9, 19, { v: 3 }); a.words = { bowl: { box: 1, due: 3, miss: 2 } }; a.mis = { ending: 3 }; a.unit.low = 1; a.unit.passes = 2; a.pause = { flag: true }; a.stars = 135;
+  E.migrate(a);
+  ok(a.v === 4 && !a.words.bowl && !a.mis.ending && a.unit.low === 0 && a.unit.passes === 2 && !a.pause && a.stars === 135, "a fluent reader's mis-heard lists go; passes and stars stay");
+  const b = reader(7, 4, { v: 3 }); b.words = { ship: { box: 1, due: 3, miss: 2 } }; b.unit.passes = 1;
+  E.migrate(b);
+  ok(b.v === 4 && b.words.ship && b.unit.passes === 1, "a seven-year-old beginner's lists are left alone");
+  ok(E.newReader({ name: "N", age: 6 }).v === 4, "a new reader starts in the new shape");
+})();
+
+/* ---------- 12. Version 21: finding the stretches of speech (K.Vad) ---------- */
+(function () {
+  const K = globalThis.EarsCore || (globalThis.window && globalThis.window.EarsCore);
+  if (!K || !K.Vad) { ok(false, "the voice finder is loaded"); return; }
+  const FR = 320, R = seeded(9);
+  const frame = function (amp) { const f = new Float32Array(FR); for (let i = 0; i < FR; i++) f[i] = (R() * 2 - 1) * amp; return f; };
+  const kidWord = { margin: 8, floor: -62, end: 30, max: 175 }, kidRead = { margin: 8, floor: -62, end: 33, max: 250 };
+  const run = function (plan, cfg) { const v = new K.Vad(), out = []; plan.forEach(function (p) { for (let k = 0; k < p[0]; k++) { const s = v.frame(frame(p[1]), cfg); if (s) out.push(s); } }); const last = v.close(); if (last) out.push(last); return { segs: out, vad: v }; };
+  const quiet = 0.0012, voice = 0.03;                        /* about -62 dB and -34 dB: the laptop's room and a child's word */
+  /* six words, each about 0.7 s, with 1.5 s between them */
+  const six = [[150, quiet]];
+  for (let k = 0; k < 6; k++) { six.push([35, voice]); six.push([75, quiet]); }
+  let o = run(six, kidWord);
+  ok(o.segs.length === 6, "six words said apart are six stretches (" + o.segs.length + ")");
+  ok(o.segs.every(function (s) { return s.frames.length >= 35 && s.frames.length <= 35 + 12 + 30 + 2; }), "each stretch is the word with a short lead-in and tail (" + o.segs.map(function (s) { return s.frames.length * 20; }).join(", ") + " ms)");
+  /* a quiet room is not speech */
+  o = run([[600, quiet]], kidWord);
+  ok(o.segs.length === 0, "a quiet room gives no stretches");
+  /* a steady hum (a fan) is learned as the room and is not speech either */
+  o = run([[150, quiet], [900, 0.006]], kidRead);
+  const fanMs = o.segs.reduce(function (m, x) { return m + x.frames.length * 20; }, 0);
+  ok(fanMs <= 8000, "a fan that comes on is taken for the room within a few seconds (" + fanMs + " ms passed on, of 18 seconds)");
+  o = run([[150, quiet], [900, 0.006], [40, 0.05], [80, 0.006]], kidWord);
+  ok(o.segs.length >= 1 && o.segs[o.segs.length - 1].frames.length < 110, "and a word over the fan is still found");
+  /* non-stop talk is handed on in pieces, never held */
+  /* (speech rises and falls: a quarter second of voice, then a dip too short to end the stretch) */
+  const talk = function (frames) { const out = [[150, quiet]]; for (let k = 0; k < frames; k += 15) { out.push([12, voice]); out.push([3, 0.003]); } return out; };
+  o = run(talk(1500), kidRead);
+  const passed = o.segs.reduce(function (m, x) { return m + x.frames.length; }, 0);
+  ok(o.segs.length >= 6 && o.segs.every(function (s) { return s.frames.length <= 250; }) && passed >= 1400, "30 seconds of non-stop reading is passed on, all of it, in pieces of 5 seconds or less (" + o.segs.length + " pieces, " + passed * 20 + " ms)");
+  o = run(talk(600), kidWord);
+  ok(o.segs.length >= 3 && o.segs.every(function (s) { return s.frames.length <= 175; }), "in word mode nothing is held longer than 3.5 seconds");
+  /* a tap on the table (40 ms) is not a word */
+  o = run([[150, quiet], [2, 0.2], [100, quiet]], kidWord);
+  ok(o.segs.length === 0, "a knock is not a word");
 })();
 
 console.log(pass + " passed, " + fail + " failed");

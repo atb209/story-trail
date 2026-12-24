@@ -960,3 +960,67 @@ body[data-subject="stem"] .subject.on { border-color: #fff; box-shadow: 0 1px 0 
 body[data-subject="stem"] #scene .hill { border-radius: 16px 16px 0 0; }
 body[data-subject="stem"] #scene .hill.far { height: 150px; }
 body[data-subject="stem"] #scene .hill.near { height: 126px; }
+
+/* ================= Version 21 ================= */
+/* ---------- Every lesson screen fits the window (lessons.js: Fit) ----------
+   A laptop screen is wide and short. A screen that is too tall is first let out sideways and
+   pulled together (fit1), then pulled together harder (fit2); only then is it scaled down. */
+@media (min-width: 1160px) { .act.fit1 { max-width: min(1120px, calc(100vw - 270px)); } }
+.act.fit1 { padding: 14px 22px; gap: 10px; }
+.act.fit1 .pic, .act.fit1 .subpic { font-size: 3.4rem; line-height: 1.05; }
+.act.fit1 .prompt { font-size: 1.45rem; max-width: 34em; }
+.act.fit1 .subtext { font-size: 1.3rem; line-height: 1.4; max-width: 38em; }
+.act.fit1 h2 { margin: 0; }
+.act.fit1 .btn.big { padding-top: 10px; padding-bottom: 10px; }
+.act.fit1 .choices { gap: 12px; }
+.act.fit1 .choices.col { gap: 8px; }
+.act.fit1 .choice.text { padding: 9px 16px; }
+.act.fit1 .numlayout { gap: 12px 26px; }
+.act.fit1 .numleft { gap: 10px; }
+.act.fit1 .emojis.groups { gap: 10px; }
+.act.fit1 .emojis.groups .things { max-width: 260px; padding: 4px 8px; }
+.act.fit1 .thing { font-size: 2rem; line-height: 1.1; }
+.act.fit1 .demo, .act.fit1 .rulestage { min-height: 0; }
+.act.fit1 .teach { gap: 8px; }
+.act.fit1 .versetext { font-size: 1.4rem; line-height: 1.45; max-width: 34em; }
+.act.fit2 { padding: 10px 16px; gap: 6px; border-radius: 26px; }
+.act.fit2 .pic, .act.fit2 .subpic { font-size: 2.4rem; }
+.act.fit2 .prompt { font-size: 1.3rem; }
+.act.fit2 .subtext { font-size: 1.18rem; line-height: 1.32; }
+.act.fit2 .hint, .act.fit2 .muted { font-size: 0.95rem; }
+.act.fit2 .bigstars { font-size: 2rem; }
+.act.fit2 .thing { font-size: 1.7rem; }
+.act.fit2 .choice { min-height: 104px; }
+.act.fit2 .choice.text { min-height: 0; padding: 7px 14px; }
+.act.fit2 .choice .emo { font-size: 3rem; }
+/* A long list of answers goes two across. */
+@media (min-width: 900px) { .act.fit2 .choices.col { display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; max-width: 1000px; } .act.fit2 .choices.col .choice.text { max-width: none; } }
+.robolayout { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 100%; }
+/* The robot puzzle: the board on one side, the plan and the arrows on the other. */
+@media (min-width: 900px) { .act.fit1 .robolayout { display: grid; grid-template-columns: auto minmax(300px, 1fr); gap: 8px 28px; align-items: center; justify-items: center; } .act.fit1 .robolayout .rgrid { grid-row: 1 / span 3; } }
+/* The end of a lesson: what was earned beside what was learned when the screen is short. */
+.endcols { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; }
+.endcol { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 100%; }
+@media (min-width: 900px) { .act.fit1 .endcols { flex-direction: row; justify-content: center; align-items: center; gap: 10px 34px; } .act.fit1 .endcol { flex: 0 1 520px; } .act.fit1 .endcols .learned { flex: 0 1 auto; } }
+.act.fit1 h1 { font-size: 2rem; margin: 0; line-height: 1.15; }
+.act.fit2 h1 { font-size: 1.6rem; }
+.act.fit2 .sticker.big { font-size: 3rem; }
+.act.fit2 .metrow .lart { width: 54px; }
+.act.fit2 .banner { padding: 6px 14px; }
+/* A subject's lesson never uses Pip's speech bubble (Pip speaks without it there), so on a wide
+   window the strip kept for the bubble is given to the lesson. Pip stands beside the card. */
+@media (min-width: 1160px) { #stage.subrun { padding-bottom: 14px; } }
+/* ---------- Reading at your own pace: pages that fit, turned by the reader ---------- */
+.book.flow { overflow: hidden; padding: 14px 28px; max-width: 900px; }
+.book.flow p { line-height: 1.7; margin-bottom: 0.45em; }
+.book.flow h2 { margin-bottom: 4px; font-size: 1.3rem; }
+/* The grades' passages: the size of print in a chapter book, so most of a passage is on one page. */
+.book.flow.dense p { font-size: 1.3rem; line-height: 1.62; }
+.book.flow.paused { opacity: 0.35; }
+.pageno2 { font-family: var(--display); font-weight: 800; color: var(--ink-soft); padding: 0 6px; white-space: nowrap; }
+/* A screen that is all reading uses the strip at the bottom that is otherwise kept for Pip's
+   speech bubble (it is hidden while the reader reads). Pip stands beside the card, so only on a
+   window wide enough for that. */
+@media (min-width: 1160px) { #stage.tall { padding-bottom: 14px; } }
+/* ---------- "Read it to me": start, pause, carry on ---------- */
+.hearbtn.on { background: var(--sub-soft, #fff3d6); }

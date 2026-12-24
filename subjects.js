@@ -285,6 +285,8 @@
     mid.textContent = ""; right.textContent = "";
     if (!run) return;
     const def = SUB.by[run.subject];
+    /* Back: the step before, to see it or do it again (version 21; the reading lessons always had one). */
+    mid.appendChild(el("button", { class: "btn quiet small back", id: "subBack", type: "button", text: "◀ Back", "aria-label": "Back", disabled: true, onclick: function () { if (S.run === run && run.canBack) kit.nav(run, kit.BACK); } }));
     mid.appendChild(el("div", { class: "subprog", title: "How far along this lesson is" }, [el("span", { text: def.icon + " " + def.name }), el("span", { class: "subprog-bar" }, [el("span", { id: "subFill", style: "width:0%" })])]));
     right.appendChild(el("span", { class: "who" }, [el("span", { text: run.reader.avatar }), el("span", { text: run.reader.name })]));
     right.appendChild(el("span", { class: "stars", id: "starCount", text: "⭐ " + (run.base + run.cur) }));
@@ -326,13 +328,42 @@
     run.typing = true;
     return function () { document.removeEventListener("keydown", on); run.typing = false; };
   }
+  /* "Read it to me": one button that starts Pip reading, pauses, and carries on.
+     - Tap while Pip is reading: Pip stops at once (the button becomes "Keep reading").
+     - Tap again: Pip carries on from the sentence that was cut off.
+     - Tapping it over and over can never stack voices: each tap is either a stop or one start. */
+  function hearBtn(say, label) {
+    label = label || "🔊 Read it to me";
+    let at = 0, mine = 0, state = "idle";
+    const b = el("button", { class: "btn quiet hearbtn", type: "button", text: label });
+    function set(st) {
+      state = st;
+      b.textContent = st === "playing" ? "⏸ Pause" : st === "paused" ? "▶ Keep reading" : label;
+      b.classList.toggle("on", st === "playing");
+    }
+    b.addEventListener("click", function () {
+      Sfx.wake();
+      if (state === "playing") { mine++; Voice.stop(); set("paused"); return; }
+      const my = ++mine, from = state === "paused" ? at : 0;
+      set("playing");
+      Voice.say(say, { quiet: true, from: from, onPiece: function (i) { if (my === mine) at = i; } }).then(function (whole) {
+        if (my !== mine) return;                       /* a later tap has taken over */
+        /* Finished: ready to read from the top again. Cut off by something else (the reader moved
+           on, or tapped another sound): it can carry on from the same sentence. */
+        if (whole !== false) { at = 0; set("idle"); } else set("paused");
+      });
+    });
+    b.hearStop = function () { if (state === "playing") { mine++; Voice.stop(); set("paused"); } };
+    return b;
+  }
+  SUB.hearBtn = hearBtn;
   /* Finishing a step: the cheer for a first-try answer, and a short wait so it can be seen. */
   function cheer(run, node, first) { Sfx.good(); if (first) { kit.star(run); P.burst(node, 12); Coach.cheer(); } }
 
   STEP.card = async function (run, st) {
     const auto = SUB.speaks(run.reader), text = st.text || "", say = st.say || text;
     const next = el("button", { class: "btn big", type: "button", text: st.btn || "Next", "data-primary": true });
-    const hear = !auto && say ? el("button", { class: "btn quiet", type: "button", text: "🔊 Read it to me", onclick: function () { Sfx.wake(); Voice.say(say, { quiet: true }); } }) : null;
+    const hear = !auto && say ? hearBtn(say) : null;
     kit.act([
       lead(st), pic(st),
       st.title ? el("h2", { text: st.title }) : null,
@@ -644,7 +675,7 @@
       const hide = words.map(function (w, i) { return ((i * 7 + 3) % 4) < level && /[A-Za-z]/.test(w); });
       const bare = function (w) { return w.replace(/^[^A-Za-z']+|[^A-Za-z']+$/g, ""); };
       const read = el("button", { class: "btn big", type: "button", text: "I read it. Hide some words", "data-primary": true });
-      const hear = el("button", { class: "btn quiet", type: "button", text: "🔊 Read it to me", onclick: function () { Sfx.wake(); Voice.say(st.text, { quiet: true }); } });
+      const hear = hearBtn(st.text);
       kit.act([lead(st), el("p", { class: "muted", text: "Read it out loud two times." }), el("p", { class: "versetext", text: st.text }), refNode, el("div", { class: "row center" }, [hear, read])]);
       if (auto) kit.gate(read, Voice.say(st.text, { quiet: true }), st.text.length);
       else { read.disabled = true; setTimeout(function () { read.disabled = false; }, 2500); }
@@ -745,10 +776,12 @@
       const showBtn = el("button", { class: "btn quiet small", type: "button", text: "Show me the way", onclick: function () { if (busy || done) return; prog = SUB.robotSolve(lv).map(function (p) { return { d: p.d, n: p.n }; }); drawProg(); msg.textContent = "Here is a plan that works. Press Go and watch each step."; } });
       go.addEventListener("click", play);
       run.expect = { t: "robot", solve: function () { prog = SUB.robotSolve(lv).map(function (p) { return { d: p.d, n: p.n }; }); drawProg(); } };
+      /* (robolayout: when the window is short, the board sits beside the plan and the arrows: styles.css) */
       kit.act([
-        lead(st), el("p", { class: "prompt", text: st.q || "Help the robot get to the star." }), grid, msg, strip,
-        el("div", { class: "row center" }, ["U", "L", "D", "R"].map(function (d) { return el("button", { class: "btn quiet arrow", type: "button", text: ARROW[d], "aria-label": { U: "Up", D: "Down", L: "Left", R: "Right" }[d], onclick: function () { add(d); } }); })
-          .concat([el("button", { class: "btn quiet", type: "button", text: "⌫ Undo", onclick: undo }), go])),
+        lead(st), el("p", { class: "prompt", text: st.q || "Help the robot get to the star." }),
+        el("div", { class: "robolayout" }, [grid, msg, strip,
+          el("div", { class: "row center" }, ["U", "L", "D", "R"].map(function (d) { return el("button", { class: "btn quiet arrow", type: "button", text: ARROW[d], "aria-label": { U: "Up", D: "Down", L: "Left", R: "Right" }[d], onclick: function () { add(d); } }); })
+            .concat([el("button", { class: "btn quiet", type: "button", text: "⌫ Undo", onclick: undo }), go]))]),
       ]);
       paint(lv.start[0], lv.start[1], null); drawProg();
       if (auto) Voice.say(st.say || "Help the robot get to the star. Tap the arrows to make a plan. Then tap Go.", { quiet: true });
@@ -797,18 +830,41 @@
     run.subject = id; run.plan = plan; run.base = reader.stars || 0; run.results = []; run.rng = rng; run.askStop = askStop;
     S.run = run;
     let outcome = "back";
+    $("stage").classList.add("subrun");
     try {
       setBar(run);
       prime(run, 0);
       await intro(run, def, plan);
+      const starsAt = [];
       for (run.i = 0; run.i < plan.steps.length; run.i++) {
         fill(run);
         const st = plan.steps[run.i];
         prime(run, run.i + 1);
         run.expect = null;
-        if (st.t === "branch") { const more = st.go(run) || []; run.acts.splice.apply(run.acts, [run.i + 1, 0].concat(more)); run.results[run.i] = {}; prime(run, run.i + 1); continue; }
-        run.results[run.i] = STEP[st.t] ? (await STEP[st.t](run, st)) || {} : {};
+        if (st.t === "branch") {
+          /* (decided once: coming through again after Back must not add its steps a second time) */
+          if (!st.went) { st.went = true; const more = st.go(run) || []; run.acts.splice.apply(run.acts, [run.i + 1, 0].concat(more)); run.results[run.i] = {}; prime(run, run.i + 1); }
+          continue;
+        }
+        let prev = run.i - 1;
+        while (prev >= 0 && plan.steps[prev].t === "branch") prev--;
+        run.canBack = prev >= 0;
+        const bb = $("subBack"); if (bb) bb.disabled = !run.canBack;
+        starsAt[run.i] = run.cur;
+        try { run.results[run.i] = STEP[st.t] ? (await STEP[st.t](run, st)) || {} : {}; }
+        catch (e) {
+          if (e !== kit.BACK) throw e;
+          /* Back to the step before. The stars earned on it are handed back first, so doing it
+             again cannot earn them twice. */
+          kit.navReset(run);
+          if (prev < 0) prev = run.i;
+          run.cur = starsAt[prev] != null ? starsAt[prev] : run.cur;
+          const sc = $("starCount"); if (sc) sc.textContent = "⭐ " + (run.base + run.cur);
+          run.results[run.i] = undefined;
+          run.i = prev - 1;
+        }
       }
+      run.canBack = false; { const bb = $("subBack"); if (bb) bb.disabled = true; }
       fill(run);
       outcome = await wrap(run, def, plan);
     } catch (e) {
@@ -823,6 +879,7 @@
       outcome = "stopped";
     }
     Voice.stop(); Voice.lineCb = null; Coach.hide(); setBar(null);
+    $("stage").classList.remove("subrun");
     S.run = null;
     if (outcome === "more") return SUB.start(reader, id);
     if (run.goHome) RR.app.showHome(); else RR.app.showReader(reader);

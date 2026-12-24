@@ -472,7 +472,7 @@
   function freshUnit() { return { ptrW: 0, ptrS: 0, passes: 0, low: 0, n: 0, intro: [] }; }
   E.newReader = function (o) {
     return {
-      v: 3, id: rid(), name: o.name, age: o.age, ageAt: Date.now(), avatar: o.avatar || "🦊", interests: o.interests || [],
+      v: 4, id: rid(), name: o.name, age: o.age, ageAt: Date.now(), avatar: o.avatar || "🦊", interests: o.interests || [],
       level: o.level || 0, placed: !!o.placed, createdAt: Date.now(), updatedAt: Date.now(),
       minutes: null, noMic: false, rate: null,
       sessionCount: 0, stars: 0, fixed: 0, sessions: [],
@@ -498,6 +498,33 @@
     return true;
   };
   E.knownLetters = function (r) { return C.letterOrder.filter(function (l) { return E.letterKnown(r, l); }); };
+
+  /* ---------- Can Pip judge this reader's words by ear? ----------
+     The listening model learned from grown-ups' voices. It hears a nine-year-old well enough to
+     follow a passage, and it cannot make out a five-year-old at all (measured, Dec 2026). For a
+     reader it cannot hear, judging words by ear only teaches the child that Pip does not listen:
+     so their spoken words are tries (answered warmly, never marked wrong), and what they know is
+     checked by tapping (the letter for a sound, the word Pip says).
+       "try":   6 and under to begin with, and always 4 and under.
+       "judge": 7 and up to begin with.
+     Then the evidence decides. Whenever Pip has just said a word and the reader says it back, the
+     word was almost surely said right, so whether the model matched it shows how well it hears this
+     child (E.noteEar). After eight such words: matched 70% or more, the reader is judged by ear;
+     under 45%, their words become tries. A grown-up can fix the choice (r.ear.mode). */
+  E.earMode = function (r) {
+    if (!r) return "judge";
+    const e = r.ear || {}, age = r.age || 7;
+    if (e.mode === "try" || e.mode === "judge") return e.mode;
+    if (age <= 4) return "try";
+    return e.auto || (age <= 6 ? "try" : "judge");
+  };
+  E.noteEar = function (r, ok) {
+    if (!r) return;
+    const e = r.ear || (r.ear = {});
+    e.n = (e.n || 0) + 1; e.ok = (e.ok || 0) + (ok ? 1 : 0);
+    if (e.n > 24) { e.n *= 0.75; e.ok *= 0.75; }                 /* the last few weeks count most */
+    if (e.n >= 8) { const rate = e.ok / e.n; if (rate >= 0.7) e.auto = "judge"; else if (rate < 0.45) e.auto = "try"; }
+  };
   E.noteLetter = function (r, l, ok) { const e = r.letters[l] || (r.letters[l] = [0, 0]); e[0]++; if (ok) e[1]++; };
   E.sightKnown = function (r, w) { const e = r.sight[w.toLowerCase()]; return !!e && e[1] >= 2; };
 
@@ -648,6 +675,36 @@
   };
   /* Bring an older saved reader up to the current shape. */
   E.migrate = function (r) {
+    r = migrateTo3(r);
+    if (r && (r.v || 1) < 4) migrate4(r);
+    return r;
+  };
+  /* Version 21 (Dec 24, 2026). Recordings made on the family's laptop showed that the listening
+     model cannot make out a five-year-old's words: of six clear words it accepted none, while a
+     grown-up's same words through the same microphone were all heard right. So what it "heard"
+     from a reader that young was never the reader: the practice list, the misses by pattern and
+     the miscues of a reader whose words are now counted as tries (E.earMode) start clean, and a
+     lesson saved part-way under the old plan is let go. Stars, stickers, the stop on the trail,
+     letters met and session history are kept. */
+  function migrate4(r) {
+    const lvl = C.levels[r.level];
+    if (E.earMode(r) === "try") {
+      r.words = {}; r.pm = {}; r.pmw = {}; r.mis = {}; r.misw = []; r.snd = {}; r.sndw = {}; r.pause = null;
+      if (r.unit) { r.unit.low = 0; r.unit.passes = 0; }
+      r.resume = null;
+    } else if (lvl && (lvl.kind === "grade" || (lvl.kind === "unit" && lvl.unit >= 10))) {
+      /* A fluent reader: the same recordings showed words read correctly being marked wrong (three
+         in fifteen for a nine-year-old), and the listening running behind the reader. From this
+         version a word counts as missed only when the reader cannot find it by tapping, so the
+         lists built from mishearing start clean, nobody is on the way to being moved back because
+         of them, and a lesson saved part-way under the old plan is let go. Passes earned are kept. */
+      r.words = {}; r.pm = {}; r.pmw = {}; r.mis = {}; r.misw = []; r.snd = {}; r.sndw = {}; r.pause = null;
+      if (r.unit) r.unit.low = 0;
+      r.resume = null;
+    }
+    r.v = 4;
+  }
+  function migrateTo3(r) {
     if (!r) return r;
     if ((r.v || 1) < 3) migrate3(r);
     if ((r.v || 1) >= 2) return r;
@@ -769,6 +826,93 @@
     return { kind: "syll", ask: w, count: count, prompt: "How many beats in " + w + "?", q: "Clap the beats in " + w + ". How many beats?", show: picChoice(w), choices: (few ? [1, 2, 3] : [1, 2, 3, 4]).map(function (k) { return { word: String(k), emoji: "👏".repeat(k) }; }), answer: count - 1 };
   };
 
+  /* Tap the word Pip says: how reading a word is checked for a reader whose speech Pip cannot
+     judge. The other two choices look like the word (the same length, a letter or two different)
+     whenever the stop has such words, so the word has to be read and not guessed from its shape. */
+  E.wordTapItems = function (words, pool, n, rnd) {
+    rnd = rnd || Math.random;
+    const norm = function (w) { return E.plain(w).toLowerCase(); }, ok = function (w) { return /^[a-z]{2,}$/.test(w); };
+    const all = [];
+    (pool || []).concat(words || []).forEach(function (w) { const p = norm(w); if (ok(p) && all.indexOf(p) < 0) all.push(p); });
+    const dist = function (a, b) { if (a.length !== b.length) return 3 + Math.abs(a.length - b.length); let d = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d++; return d; };
+    const targets = [];
+    shuffle((words || []).map(norm).filter(ok), rnd).forEach(function (w) { if (targets.indexOf(w) < 0) targets.push(w); });
+    return targets.slice(0, n).map(function (t) {
+      const others = shuffle(all.filter(function (w) { return w !== t; }), rnd).sort(function (a, b) { return dist(t, a) - dist(t, b); }).slice(0, 2);
+      return { target: t, choices: shuffle([t].concat(others), rnd) };
+    }).filter(function (it) { return it.choices.length === 3; });
+  };
+  /* ---- Look-alike words, for checking a word by tapping ----
+     Every word the app itself uses (its passages, its phonics stops, its heart words): real words a
+     child may meet, and nothing else. */
+  let KIDWORDS = null;
+  E.kidWords = function () {
+    if (KIDWORDS) return KIDWORDS;
+    const seen = {}, out = [], names = {};
+    /* People's names are left out: "kate" in small letters is not a fair choice beside "kite". */
+    const name = function (x) { names[String(x).toLowerCase().replace(/[^a-z]/g, "")] = 1; };
+    (Array.isArray(C.names) ? C.names : Object.keys(C.names || {})).forEach(name);
+    (C.passages || []).forEach(function (p) { (p.names || []).forEach(name); });
+    const take = function (w) { const p = E.plain(String(w)).toLowerCase().replace(/[^a-z]/g, ""); if (p.length >= 2 && !seen[p] && !names[p]) { seen[p] = 1; out.push(p); } };
+    (C.units || []).forEach(function (u) { (u.words || []).concat(u.extra || [], u.sight || []).forEach(take); (u.sentences || []).forEach(function (t) { String(t).split(/\s+/).forEach(take); }); });
+    (C.passages || []).forEach(function (p) { (p.text || []).forEach(function (t) { String(t).split(/\s+/).forEach(take); }); });
+    Object.keys(C.heart || {}).forEach(take);
+    return (KIDWORDS = out);
+  };
+  function editDist(a, b) {
+    const m = a.length, n = b.length, row = [];
+    for (let j = 0; j <= n; j++) row[j] = j;
+    for (let i = 1; i <= m; i++) {
+      let prev = row[0]; row[0] = i;
+      for (let j = 1; j <= n; j++) { const t = row[j]; row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+    }
+    return row[n];
+  }
+  /* The n real words that look most like this one: the same first letter and about the same length
+     where there are any, so that picking the right one takes reading the whole word. */
+  E.lookAlikes = function (word, n, extra) {
+    const w = E.plain(String(word)).toLowerCase().replace(/[^a-z]/g, "");
+    const stem = function (x) { return x.replace(/(ing|ed|es|s|ly|er)$/, ""); };
+    const scored = [];
+    E.kidWords().concat((extra || []).map(function (x) { return E.plain(String(x)).toLowerCase().replace(/[^a-z]/g, ""); })).forEach(function (c) {
+      if (!c || c === w || c.length < 2 || Math.abs(c.length - w.length) > 2) return;
+      /* "jump" for "jumps" or "dance" for "danced" is not a fair choice: the same word, really. */
+      if (stem(c) === stem(w) || c.indexOf(w) === 0 || w.indexOf(c) === 0) return;
+      let d = editDist(w, c);
+      if (c[0] !== w[0]) d += 1.5;
+      if (c[c.length - 1] !== w[w.length - 1]) d += 0.5;
+      scored.push([d, c]);
+    });
+    scored.sort(function (x, y) { return x[0] - y[0] || (x[1] < y[1] ? -1 : 1); });
+    const out = [];
+    for (let k = 0; k < scored.length && out.length < n; k++) if (out.indexOf(scored[k][1]) < 0) out.push(scored[k][1]);
+    return out;
+  };
+  /* Tap checks for words from a reading: each with two look-alikes. A word with no look-alikes to
+     set beside it is left out. */
+  E.tapCheckItems = function (words, n, extra, rnd) {
+    rnd = rnd || Math.random;
+    const out = [];
+    (words || []).forEach(function (w) {
+      const t = E.plain(String(w)).toLowerCase().replace(/[^a-z]/g, "");
+      if (out.length >= n || t.length < 3 || out.some(function (x) { return x.target === t; })) return;
+      const others = E.lookAlikes(t, 2, extra);
+      if (others.length === 2) out.push({ target: t, choices: shuffle([t].concat(others), rnd) });
+    });
+    return out;
+  };
+  /* A reading done at the reader's own pace (version 21). The listening checked a sample of it
+     (attempted words, flagged of them as not heard right); up to six flagged words were then put to
+     the reader as tap checks (checked, of which wrong were missed). Only a word the reader could
+     not find counts as a miss, and the share found wrong is taken to hold for the flagged words
+     that were not checked. Returns the share of words read right, or null when the listening
+     heard too little of the reading to say. */
+  E.pacedAccuracy = function (attempted, flagged, checked, wrong) {
+    if (!(attempted >= 20)) return null;
+    if (!flagged) return 1;
+    if (!checked) return null;
+    return Math.max(0, 1 - (wrong / checked) * (flagged / attempted));
+  };
   E.soundTapItems = function (pool, focus, n, rnd) {
     rnd = rnd || Math.random;
     pool = pool.filter(function (l) { return C.letters[l]; });
@@ -837,6 +981,7 @@
       case "letter": return a.letters.reduce(function (m, l) { return m + ((a.introduce || !(r && r.letters[l])) ? 1.1 : 0.7); }, 0);
       case "write": return a.letters.length * (wee ? 1.8 : 1.5);
       case "soundtap": return 0.3 + (a.n || 3) * (wee ? 0.35 : 0.3);
+      case "wordtap": return 0.3 + (a.n || 3) * 0.35;
       case "rule": {
         const screens = a.full ? 5 : 2, checks = a.full ? 3 : 2;
         return screens * 0.4 + checks * 0.35 + (a.lean ? 0 : (a.words || []).length * 0.45 + (a.full ? 0.8 : 0));
@@ -858,7 +1003,7 @@
     }
   };
   E.minutes = function (r) { return r.minutes || C.minutesForAge(r.age || 7); };
-  const STAGE_ORDER = { song: 0, pa: 1, letter: 10, write: 11, rule: 12, contrast: 12, wordpart: 13, soundtap: 20, words: 21, build: 22, chain: 23, read: 30, quiz: 31, retell: 32, reread: 33, listen: 34 };
+  const STAGE_ORDER = { song: 0, pa: 1, letter: 10, write: 11, rule: 12, contrast: 12, wordpart: 13, soundtap: 20, words: 21, wordtap: 21.5, build: 22, chain: 23, read: 30, quiz: 31, retell: 32, reread: 33, listen: 34 };
   /* Take activities in order of importance until the time is used. must: always in. */
   function fit(cands, r, minutes) {
     const cap = minutes * 1.12;
@@ -1060,7 +1205,18 @@
            saying a book back and trying words, which take turns to be first. */
         add(tapAct, true);
         if (day % 2) { add(wordsAct); add(readAct); } else { add(readAct); add(wordsAct); }
-      } else { add(wordsAct, true); add(readAct, true); }
+      } else {
+        add(wordsAct, true);
+        /* A reader whose spoken words are tries (E.earMode) shows which words they can read by
+           tapping the word Pip says, straight after trying them aloud. */
+        if (E.earMode(r) === "try" && !env.bonus && !ruleNew) {         /* (a new rule's lesson has its own tap checks) */
+          const said = items.filter(function (x) { return x.kind !== "sight"; }).map(function (x) { return x.w; });
+          const tapWords = said.length >= 2 ? said : said.concat(wordPool.slice(0, 3).map(function (w) { return E.plain(w); }));
+          const pool = wordPool.concat(lvl.unit > 0 && C.units[lvl.unit - 1] ? C.units[lvl.unit - 1].words || [] : []);
+          if (tapWords.length && pool.length >= 3) add({ type: "wordtap", words: tapWords, pool: pool, n: Math.min(3, Math.max(2, tapWords.length)) }, true);
+        }
+        add(readAct, true);
+      }
       /* 4. A lesson that is due: two sounds side by side, a gap from an earlier stop, or a look
             back at this stop's rule. */
       if (contrast) add(contrast);
@@ -1121,7 +1277,7 @@
   /* gradePace: a reading passes on pace at three quarters of the typical pace for the grade and
      season (about the 25th percentile in the Hasbrouck and Tindal norms). Reading to a computer
      that follows along is slower than reading to a person, and the listening runs a little behind. */
-  E.bar = { unitWords: 0.8, unitRead: 0.9, unitPasses: 2, gradeRead: 0.95, gradeQuiz: 0.75, gradePace: 0.75, gradePasses: 4 };
+  E.bar = { unitWords: 0.8, unitRead: 0.9, unitPasses: 2, gradeRead: 0.95, gradeQuiz: 0.75, gradePace: 0.75, gradePasses: 4, tryTaps: 0.75, tryWordTaps: 0.8 };
   E.paceNeed = function (grade, when) { return Math.round(E.wcpmTarget(grade, when) * E.bar.gradePace); };
   E.finish = function (r, s) {
     const lvl = C.levels[r.level], st = r.unit, B = E.bar;
@@ -1133,18 +1289,24 @@
     st.n++;
     if (lvl.kind === "pre") {
       if (E.knownLetters(r).length >= 6) change = 1;
-    } else if (lvl.kind === "unit" && (r.age || 7) <= 4 && rAcc == null) {
-      /* Four and under: Pip cannot judge their words by ear (see the listening notes), so a little
-         reader moves along the letter stops by what can be judged: every letter of the stop taught,
-         and the right letter tapped for its sound. Past the letter stops they stay put until a
-         grown-up moves them on or they turn five. */
-      const u = C.units[lvl.unit];
-      if (u.letters && valid) {
-        const taught = (st.intro || []).length >= u.letters.length;
+    } else if (lvl.kind === "unit" && E.earMode(r) === "try" && rAcc == null) {
+      /* A reader Pip cannot judge by ear (E.earMode) moves along by what can be judged: every
+         letter of the stop taught, and the right letter or word tapped when Pip says it (three in
+         four at a letter stop, four in five after). Four and under stay at the letter stops until
+         a grown-up moves them on or they turn five. */
+      const u = C.units[lvl.unit], wee = (r.age || 7) <= 4;
+      if (valid && (u.letters || !wee)) {
+        const taught = !u.letters || (st.intro || []).length >= u.letters.length;
         const taps = s.taps && s.taps.n >= 3 ? s.taps.c / s.taps.n : null;
-        if (taught && taps != null && taps >= 0.75) st.passes++;
-        if (st.passes >= B.unitPasses && u.letters.every(function (l) { return E.letterKnown(r, l); })) change = 1;
+        if (taught && taps != null && taps >= (u.letters ? B.tryTaps : B.tryWordTaps)) st.passes++;
+        if (st.passes >= B.unitPasses && (!u.letters || u.letters.every(function (l) { return E.letterKnown(r, l); }))) change = 1;
       }
+    } else if (lvl.kind === "unit" && rAcc == null && s.read.paced && valid) {
+      /* Read at the reader's own pace, and the listening heard too little of it to mark the words:
+         the word cards decide. Nobody moves back on a reading that was not marked. */
+      if (wAcc != null && wAcc >= B.unitWords && (qAcc == null || qAcc >= B.gradeQuiz)) st.passes++;
+      const u = C.units[lvl.unit], lettersDone = !u.letters || (st.intro || []).length >= u.letters.length;
+      if (st.passes >= B.unitPasses && lettersDone) change = 1;
     } else if (lvl.kind === "unit") {
       if (rAcc != null && valid) {
         const pass = rAcc >= B.unitRead && (wAcc == null || wAcc >= B.unitWords);
@@ -1154,9 +1316,16 @@
         const u = C.units[lvl.unit], lettersDone = !u.letters || (st.intro || []).length >= u.letters.length;
         if (st.passes >= B.unitPasses && lettersDone) change = 1; else if (st.low >= 2 && r.level > 1) change = -1;
       }
+    } else if (lvl.kind === "grade" && rAcc == null && s.read.paced && valid) {
+      /* Read at the reader's own pace, and the listening heard too little of it to mark the words.
+         What can be measured decides: the pace by the clock, and the questions. Nobody moves back
+         on a reading that was not marked. */
+      if (s.read.wcpm != null && s.read.wcpm >= E.paceNeed(lvl.grade, s.date) && qAcc != null && qAcc >= B.gradeQuiz) st.passes++;
+      if (st.passes >= B.gradePasses && r.level < C.levels.length - 1) change = 1;
     } else if (rAcc != null && valid) {
       const target = E.wcpmTarget(lvl.grade, s.date);
-      const paceOk = s.read.wcpm == null || s.read.wcpm >= E.paceNeed(lvl.grade, s.date);
+      /* A reading done at the reader's own pace always has a pace by the clock; it has to be there. */
+      const paceOk = s.read.paced ? s.read.wcpm != null && s.read.wcpm >= E.paceNeed(lvl.grade, s.date) : s.read.wcpm == null || s.read.wcpm >= E.paceNeed(lvl.grade, s.date);
       const pass = rAcc >= B.gradeRead && (qAcc == null || qAcc >= B.gradeQuiz) && paceOk;
       const ace = rAcc >= 0.98 && qAcc === 1 && s.read.wcpm != null && s.read.wcpm >= target + 10;
       st.passes += ace ? 2 : pass ? 1 : 0;
@@ -1170,6 +1339,9 @@
       d: s.date || Date.now(), min: Math.round((s.ms || 0) / 6000) / 10, lvl: from, valid: valid,
       w: wAcc == null ? null : Math.round(wAcc * 100), r: rAcc == null ? null : Math.round(rAcc * 100),
       q: qAcc == null ? null : Math.round(qAcc * 100), wcpm: s.read.wcpm == null ? null : s.read.wcpm,
+      tp: s.taps && s.taps.n ? Math.round(s.taps.c / s.taps.n * 100) : null,
+      /* pc: read at the reader's own pace. hr: the share of the words Pip's listening made out. */
+      pc: s.read.paced ? 1 : undefined, hr: s.read.heard != null ? s.read.heard : undefined,
       title: s.title || null, missed: (s.missed || []).slice(0, 8), focus: s.focus || null, pz: s.pauses || null,
     });
     if (r.sessions.length > 30) r.sessions.length = 30;
@@ -1288,6 +1460,12 @@
     if (lvl.kind === "unit") {
       const u = C.units[lvl.unit], w = avg("w"), rd = avg("r");
       if (u.letters) items.push({ label: "Meet every letter", ok: (st.intro || []).length >= u.letters.length, detail: (st.intro || []).length + " of " + u.letters.length });
+      if (E.earMode(r) === "try") {
+        /* Words said aloud are tries for this reader: what counts is finding the letter or word Pip says. */
+        const tp = avg("tp"), need = Math.round((u.letters ? B.tryTaps : B.tryWordTaps) * 100);
+        items.push({ label: u.letters ? "Tap the letter or word Pip says" : "Tap the word Pip says", ok: tp != null && tp >= need, detail: tp == null ? "not yet" : tp + "% (needs " + need + "%)" });
+        return { items: items, passes: Math.min(st.passes, B.unitPasses), need: B.unitPasses, unit: "strong sessions" };
+      }
       items.push({ label: "Read the word cards", ok: w != null && w >= B.unitWords * 100, detail: w == null ? "not yet" : w + "%" });
       items.push({ label: "Read the sentences", ok: rd != null && rd >= B.unitRead * 100, detail: rd == null ? "not yet" : rd + "%" });
       return { items: items, passes: Math.min(st.passes, B.unitPasses), need: B.unitPasses, unit: "strong sessions" };
@@ -1488,6 +1666,9 @@
     const out = [], lvl = C.levels[r.level];
     const recent = r.sessions.slice(0, 3).filter(function (s) { return s.r != null; });
     if (!r.sessions.length) { out.push("No sessions yet. The first one sets a baseline."); return out; }
+    if (E.earMode(r) === "try") out.push("Pip counts " + r.name + "'s spoken words as tries: its listening cannot reliably make out a voice this young, so nothing said aloud is marked wrong. What " + r.name + " knows is checked by tapping the right letter or word.");
+    const taps = r.sessions.slice(0, 3).filter(function (s) { return s.tp != null; });
+    if (taps.length && !recent.length) out.push("Letters and words found by tapping over the last " + taps.length + " session" + (taps.length > 1 ? "s" : "") + ": " + Math.round(taps.reduce(function (a, s) { return a + s.tp; }, 0) / taps.length) + "%.");
     if (recent.length) {
       const avg = Math.round(recent.reduce(function (a, s) { return a + s.r; }, 0) / recent.length);
       out.push("Read-aloud accuracy over the last " + recent.length + " session" + (recent.length > 1 ? "s" : "") + ": " + avg + "%. " +

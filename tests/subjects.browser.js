@@ -82,6 +82,19 @@ function installPupil() {
     if (x.t === "verse") { if (x.read && !x.read.disabled && x.read.isConnected) x.read.click(); return; }
     if (x.t === "robot") { const go = primary(); if (go) return go.click(); if (!stage().querySelector(".rchip:not(.empty)")) x.solve(); return; }
   }, 12);
+  /* Version 21: nothing in a lesson may need scrolling. The screen is measured the whole time,
+     through wrong answers, hints and the words that appear after an answer. */
+  A.scrolls = []; A.measured = 0;
+  setInterval(function () {
+    const run = S.run;
+    if (!run || !run.subject) return;
+    const st = stage(), over = st.scrollHeight - st.clientHeight;
+    A.measured++;
+    if (over > 2) {
+      const a = run.acts && run.acts[run.i] ? run.acts[run.i].t : "end", key = run.subject + " " + a + ": " + (st.textContent || "").slice(0, 50);
+      if (A.scrolls.length < 12 && A.scrolls.every(function (x) { return x.key !== key; })) A.scrolls.push({ key: key, over: over, h: st.clientHeight });
+    }
+  }, 40);
 }
 
 async function main() {
@@ -189,6 +202,67 @@ async function main() {
   ok(["card", "q", "num", "spell"].every(function (t) { return seen[t] > 0; }), "kinds of step met: " + Object.keys(seen).join(", "));
   const slips = await page.evaluate(function () { return window.__pupil.slips; });
   ok(slips > 5, "wrong answers were tried on purpose: " + slips);
+
+  const scr = await page.evaluate(function () { return { scrolls: window.__pupil.scrolls, measured: window.__pupil.measured }; });
+  ok(scr.measured > 2000 && scr.scrolls.length === 0, "no screen in any of these lessons ever needed scrolling (measured " + scr.measured + " times)" + (scr.scrolls.length ? ": " + JSON.stringify(scr.scrolls.slice(0, 5)) : ""));
+
+  /* Version 21: "Read it to me" starts, pauses and carries on, and never stacks voices; Back goes
+     to the step before and hands back the stars earned there. */
+  const v21 = await page.evaluate(async function () {
+    const RR = window.RR, P = RR.platform, S = P.S, V = P.Voice, r = S.readers[0];
+    const wait = function (ms) { return new Promise(function (res) { setTimeout(res, ms * 8); }); };
+    const until = async function (fn, ms) { const t0 = performance.now(); while (performance.now() - t0 < ms * 8) { const v = fn(); if (v) return v; await wait(15); } return null; };
+    window.__pupil.on = false;
+    /* Pip's own voice (the stand-in for it) is loaded for this part, as on a computer that has been set up. */
+    if (!V.ready()) { P.downloadModels(true); await until(function () { return V.ready(); }, 8000); }
+    RR.subjects.choose(r, "science"); RR.app.showReader(r);
+    document.querySelector(".subhome [data-primary]").click();
+    /* walk forward to a card an older child reads for herself */
+    let hear = null;
+    for (let k = 0; k < 200 && !hear; k++) {
+      hear = document.querySelector("#stage .hearbtn");
+      if (hear) break;
+      const run = S.run;
+      if (!run) break;
+      if (run.expect && run.expect.t === "q") { const b = document.querySelectorAll("#stage .choices .choice")[run.answerIdx]; if (b && !b.disabled) b.click(); }
+      else { const b = document.querySelector("#stage [data-primary]:not([disabled])"); if (b) b.click(); }
+      await wait(40);
+    }
+    if (!hear) return { found: false };
+    let stale = 0;
+    const play0 = V.play.bind(V);
+    V.play = function (clip, my) { stale = Math.max(stale, V.sources.filter(function (s) { return s._my !== my; }).length); const before = V.sources.slice(), p = play0(clip, my); V.sources.forEach(function (s) { if (before.indexOf(s) < 0) s._my = my; }); return p; };
+    const label0 = hear.textContent;
+    const ctx = P.Sfx.wake(), diag = { ctx: ctx ? ctx.state : "none", ready: V.ready(), mute: !!S.settings.mute, tts: !!S.flags.ttsOff, step: S.run.acts[S.run.i].t, trace: [] };
+    hear.click();
+    const playing = await until(function () { if (diag.trace.length < 12) diag.trace.push(hear.textContent.slice(0, 3) + V.sources.length); return V.sources.length >= 1 && /Pause/.test(hear.textContent); }, 2500);
+    hear.click();
+    await wait(30);
+    const paused = /Keep reading/.test(hear.textContent) && V.sources.length === 0 && !V.talking();
+    hear.click();
+    const again = await until(function () { return V.sources.length >= 1 && /Pause/.test(hear.textContent); }, 2500);
+    /* the button hammered, the way a child does */
+    for (let k = 0; k < 9; k++) { hear.click(); await wait(25); }
+    await wait(60);
+    const most = V.sources.length;
+    if (/Pause/.test(hear.textContent)) hear.click();
+    V.play = play0;
+    /* Back */
+    const run = S.run, i0 = run.i;
+    const next = function () { const b = document.querySelector("#stage [data-primary]:not([disabled])"); if (b) b.click(); };
+    await until(function () { next(); return S.run && S.run.i > i0 && document.getElementById("subBack") && !document.getElementById("subBack").disabled; }, 6000);
+    const i1 = run.i, t0 = performance.now(), text1 = document.getElementById("stage").textContent.slice(0, 40);
+    document.getElementById("subBack").click();
+    const wentBack = await until(function () { return run.i < i1; }, 1500);
+    const took = (performance.now() - t0) / 8, text2 = document.getElementById("stage").textContent.slice(0, 40);
+    const n = run.acts.length;
+    next(); await wait(200);
+    RR.lessons.stop(); await wait(300);
+    return { found: true, diag: playing ? null : diag, label0: label0, playing: !!playing, paused: paused, again: !!again, stale: stale, most: most, i0: i0, i1: i1, back: !!wentBack, took: Math.round(took), changed: text1 !== text2, steps: n === run.acts.length };
+  });
+  ok(v21.found && v21.playing && v21.paused && v21.again, "\"Read it to me\" starts Pip, pauses, and carries on: " + JSON.stringify(v21));
+  ok(v21.stale === 0 && v21.most <= 1, "tapping it over and over never stacks Pip's voice (" + v21.stale + " on top of another, " + v21.most + " playing at the end)");
+  ok(v21.back && v21.changed && v21.took < 400 && v21.steps, "Back in a subject lesson goes to the step before at once (" + v21.took + " ms)");
 
   /* Stopping in the middle of a lesson loses nothing and records nothing. */
   const mid = await page.evaluate(async function () {
