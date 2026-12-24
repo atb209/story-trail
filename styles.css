@@ -65,7 +65,7 @@ body[data-age="older"] #scene .hill.near { height: 160px; }
 .wrap { width: 100%; max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; padding-bottom: 20px; }
 
 /* ---------- Buttons ---------- */
-.btn { border: 3px solid var(--ink); border-radius: 18px; padding: 12px 24px; font-family: var(--display); font-weight: 800; font-size: 1.2rem; background: var(--orange); color: #fff; box-shadow: var(--press); transition: transform 0.07s, box-shadow 0.07s; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.18); }
+.btn { border: 3px solid var(--ink); border-radius: 18px; padding: 12px 24px; font-family: var(--display); font-weight: 800; font-size: 1.2rem; background: var(--accent, var(--orange)); color: var(--accent-ink, #fff); box-shadow: var(--press); transition: transform 0.07s, box-shadow 0.07s; text-shadow: var(--accent-shadow, 0 2px 0 rgba(0, 0, 0, 0.18)); }
 .btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 0 var(--ink); }
 .btn:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 2px 0 var(--ink); }
 .btn.big { font-size: 1.55rem; padding: 16px 34px; border-radius: 22px; }
@@ -787,7 +787,7 @@ input[type="password"] { width: 100%; }
 .subtoggle { cursor: pointer; font-size: 1rem; padding: 8px 14px; }
 .subprog { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 800; color: var(--on-sky); }
 .subprog-bar { width: min(34vw, 300px); height: 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.75); box-shadow: inset 0 0 0 2px var(--ink); overflow: hidden; display: inline-block; }
-.subprog-bar span { display: block; height: 100%; background: var(--mint); transition: width 0.4s; }
+.subprog-bar span { display: block; height: 100%; background: var(--accent, var(--mint)); transition: width 0.4s; }
 .act [hidden] { display: none !important; }
 .act .subtext { font-family: var(--read); font-size: 1.45rem; line-height: 1.5; max-width: 30em; }
 body[data-age="older"] .act .subtext { font-size: 1.25rem; }
@@ -869,3 +869,94 @@ body[data-age="older"] .act .subpic { font-size: 3.8rem; }
 .ordered li { background: var(--good-soft); border-radius: 8px; padding: 0 10px; margin: 3px 0; }
 .btn.bin.saying { outline: 5px solid var(--sun); outline-offset: 3px; transform: scale(1.06); }
 .act .peek { margin: 0 auto; }
+
+/* ---------- Version 20: every subject has its own colours and its own place ----------
+   One line of colours per subject. On <body> the line themes the whole page; on a tab it colours
+   that tab. --sub is the subject's colour, --sub-ink the text that sits on it, --sub-deep its
+   shadow, and the two soft tints fill answer cards and keys. sub-themes.js holds the drawings. */
+[data-subject="reading"]  { --sub: #ff7a1a; --sub-deep: #c85400; --sub-ink: #1f2a4d; --sub-soft: #ffe9d6; --sub-soft2: #fff3c4; }
+[data-subject="math"]     { --sub: #2f6bea; --sub-deep: #1c49b8; --sub-ink: #ffffff; --sub-soft: #dfe9ff; --sub-soft2: #d6f1ff; }
+[data-subject="spelling"] { --sub: #ffc42e; --sub-deep: #c98600; --sub-ink: #1f2a4d; --sub-soft: #fff1c7; --sub-soft2: #ffe3ad; }
+[data-subject="science"]  { --sub: #2a8530; --sub-deep: #1b6322; --sub-ink: #ffffff; --sub-soft: #def5da; --sub-soft2: #ecf6c4; }
+[data-subject="history"]  { --sub: #a8532b; --sub-deep: #7c3a1a; --sub-ink: #ffffff; --sub-soft: #f7e6d3; --sub-soft2: #f3dcae; }
+[data-subject="bible"]    { --sub: #6a3fc4; --sub-deep: #4b2a94; --sub-ink: #ffffff; --sub-soft: #ebe2ff; --sub-soft2: #fdf0c4; }
+[data-subject="stem"]     { --sub: #087889; --sub-deep: #055a67; --sub-ink: #ffffff; --sub-soft: #d5f3f6; --sub-soft2: #e0e7ff; }
+
+/* The tabs: each wears its colour all the time, and fills with it when it is the one showing. */
+.subject { box-shadow: 0 4px 0 var(--ink), inset 0 -5px 0 var(--sub); padding-bottom: 12px; }
+.subject .si { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; background: var(--sub-soft); font-size: 1.2rem; }
+.subject.on { background: var(--sub); color: var(--sub-ink); box-shadow: 0 1px 0 var(--ink); }
+.subject.on .si { background: #fff; }
+
+/* Inside a subject: buttons, bars and the board take the subject's colour. */
+body[data-subject] { --accent: var(--sub); --accent-ink: var(--sub-ink); }
+body[data-subject="spelling"] { --accent-shadow: none; }
+.subhome { overflow: hidden; padding: 0 0 22px; }
+.subhome > * { margin-left: 22px; margin-right: 22px; }
+.subhome > .subbanner { margin: 0; }
+.subbanner { display: flex; align-items: center; gap: 10px; padding: 9px 22px; background: var(--sub, var(--orange)); color: var(--sub-ink, #fff); font-family: var(--display); font-weight: 900; font-size: 1.4rem; }
+.subbanner .si { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #fff; font-size: 1.5rem; line-height: 1; }
+.subbanner-tag { font-family: var(--read); font-weight: 400; font-size: 1rem; opacity: 0.95; }
+.subbanner-props { margin-left: auto; font-size: 1.5rem; letter-spacing: 0.15em; white-space: nowrap; }
+.subbig { display: grid; place-items: center; width: 92px; height: 92px; border-radius: 24px; background: var(--sub-soft, #fff3c4); }
+body[data-subject] .subchip.now { background: var(--sub); color: var(--sub-ink); box-shadow: none; }
+.subfoot .ghost { background: rgba(255, 255, 255, 0.9); border-radius: 12px; }
+body[data-subject] .act { box-shadow: 0 0 0 5px var(--sub), 0 13px 0 0 var(--sub-deep); }
+body[data-subject] .choice:not(.right):not(.wrong):not(.saying):not(.picked) { background: var(--sub-soft); }
+body[data-subject] .choice:nth-child(2n):not(.right):not(.wrong):not(.saying):not(.picked) { background: var(--sub-soft2); }
+body[data-subject] .numkey, body[data-subject] .stile2 { background: var(--sub-soft); }
+body[data-subject] .stile2:nth-child(2n) { background: var(--sub-soft2); }
+body[data-subject] .act .why { background: var(--sub-soft); }
+@media (max-width: 640px) { .subbanner-props, .subbanner-tag { display: none; } }
+
+/* The drawings: a pattern over the backdrop and a paper-cut strip along the ground. */
+#art { position: absolute; inset: 0; pointer-events: none; }
+#art svg.sky { position: absolute; inset: 0; width: 100%; height: 100%; -webkit-mask-image: linear-gradient(#000 0%, #000 40%, transparent 78%); mask-image: linear-gradient(#000 0%, #000 40%, transparent 78%); }
+#art svg.ground { position: absolute; left: 50%; bottom: 0; width: max(100%, 1280px); height: auto; transform: translateX(-50%); display: block; }
+/* A piece that moves is its own small picture, placed on the same 1600 by 240 strip as the ground
+   (--cx and --cy are its middle, --d its width). Only finished pictures are moved or turned, never
+   drawn again, so the motion takes nothing away from Pip's voice. */
+#art { --u: calc(max(100vw, 1280px) / 1600); --off: calc((max(100vw, 1280px) - 100vw) / 2); }
+#art svg.gear { position: absolute; width: calc(var(--d) * var(--u)); height: calc(var(--d) * var(--u)); left: calc(var(--cx) * var(--u) - var(--off) - var(--d) * var(--u) / 2); bottom: calc((240 - var(--cy)) * var(--u) - var(--d) * var(--u) / 2); will-change: transform; }
+#art .spin { animation: spin 40s linear infinite; }
+#art .spin.rev { animation-duration: 25.7s; animation-direction: reverse; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #art .spin, body[data-subject] #scene::before { animation: none; } }
+
+/* The ground comes back behind the drawings (it is part of the backdrop, so nothing is cut off). */
+body[data-subject] #scene .hill { display: block; }
+
+/* Math: graph paper, counting cubes, a ruler for the ground. */
+body[data-subject="math"] { --sky-top: #a9c9ff; --sky-low: #eef4ff; }
+body[data-subject="math"] #scene::before { background-image: linear-gradient(rgba(255, 255, 255, 0.6) 2px, transparent 2px), linear-gradient(90deg, rgba(255, 255, 255, 0.6) 2px, transparent 2px); background-size: 46px 46px; }
+body[data-subject="math"] #scene .sun, body[data-subject="math"] #scene .cloud, body[data-subject="math"] #scene .hill { display: none; }
+
+/* Spelling: a honey sky with honeycomb, a garden for the bees. */
+body[data-subject="spelling"] { --sky-top: #ffd75e; --sky-low: #fff7da; --grass-far: #bfe06c; --grass: #93cf4f; --sun: #fffbe3; }
+body[data-subject="spelling"] #scene .sun { box-shadow: 0 0 0 26px rgba(255, 255, 255, 0.35), 0 0 0 58px rgba(255, 255, 255, 0.18); }
+body[data-subject="spelling"] #scene .cloud { opacity: 0.6; }
+
+/* Science: fresh green, with bubbles rising out of the flask. */
+body[data-subject="science"] { --sky-top: #9fe3c4; --sky-low: #f0fbf4; --grass-far: #6cc47a; --grass: #3da35d; }
+body[data-subject="science"] #scene .sun, body[data-subject="science"] #scene .cloud { display: none; }
+body[data-subject="science"] #scene::before { inset: 0 0 -240px 0; background-image: radial-gradient(circle, transparent 7px, rgba(255, 255, 255, 0.7) 8px, rgba(255, 255, 255, 0.7) 10px, transparent 11px), radial-gradient(circle, transparent 13px, rgba(255, 255, 255, 0.5) 14px, rgba(255, 255, 255, 0.5) 16px, transparent 17px); background-size: 170px 240px, 260px 240px; background-position: 30px 40px, 140px 150px; animation: bubbles 22s linear infinite; will-change: transform; }
+@keyframes bubbles { to { transform: translateY(-240px); } }
+
+/* History: warm sand and a low sun over the old places. */
+body[data-subject="history"] { --sky-top: #f2c98a; --sky-low: #fcefd2; --grass-far: #e6bb7a; --grass: #d7a25c; --sun: #ff9d3c; }
+body[data-subject="history"] #scene .sun { box-shadow: 0 0 0 26px rgba(255, 157, 60, 0.26), 0 0 0 58px rgba(255, 157, 60, 0.13); }
+body[data-subject="history"] #scene .cloud { opacity: 0.45; }
+
+/* Bible: first light, the last stars, green pastures. */
+body[data-subject="bible"] { --sky-top: #c9b6f5; --sky-low: #fff0cf; --grass-far: #a8d99a; --grass: #7cc47f; --sun: #ffe07a; }
+body[data-subject="bible"] #scene .sun { box-shadow: 0 0 0 30px rgba(255, 224, 122, 0.4), 0 0 0 70px rgba(255, 224, 122, 0.22), 0 0 0 120px rgba(255, 224, 122, 0.1); }
+body[data-subject="bible"] #scene .cloud { opacity: 0.75; }
+body[data-subject="bible"] #scene::before { background-image: radial-gradient(#fff 1.8px, transparent 2.4px), radial-gradient(#fff 1.2px, transparent 1.8px), radial-gradient(#fff6c9 2.2px, transparent 2.8px); background-size: 150px 130px, 100px 120px, 280px 230px; background-position: 20px 30px, 70px 84px, 150px 44px; opacity: 0.9; -webkit-mask-image: linear-gradient(#000 0%, transparent 48%); mask-image: linear-gradient(#000 0%, transparent 48%); }
+
+/* STEM: the workshop after dark, lit by its own machines. */
+body[data-subject="stem"] { --sky-top: #0e1a3a; --sky-low: #1f3a75; --grass-far: #2b3c6b; --grass: #22315a; --on-sky: #fff; }
+body[data-subject="stem"] #scene .sun, body[data-subject="stem"] #scene .cloud { display: none; }
+body[data-subject="stem"] .subject.on { border-color: #fff; box-shadow: 0 1px 0 #fff; }
+body[data-subject="stem"] #scene .hill { border-radius: 16px 16px 0 0; }
+body[data-subject="stem"] #scene .hill.far { height: 150px; }
+body[data-subject="stem"] #scene .hill.near { height: 126px; }

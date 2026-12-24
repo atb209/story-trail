@@ -2,7 +2,7 @@
 "use strict";
 const path = require("path"), fs = require("fs"), root = path.join(__dirname, "..");
 globalThis.window = globalThis;
-["subjects.js", "sub-math.js", "sub-spelling.js", "sub-science.js", "sub-history.js", "sub-bible-verses.js", "sub-bible.js", "sub-stem.js"].forEach(function (f) { if (fs.existsSync(path.join(root, f))) require(path.join(root, f)); });
+["subjects.js", "sub-themes.js", "sub-math.js", "sub-spelling.js", "sub-science.js", "sub-history.js", "sub-bible-verses.js", "sub-bible.js", "sub-stem.js"].forEach(function (f) { if (fs.existsSync(path.join(root, f))) require(path.join(root, f)); });
 const SUB = globalThis.RR.subjects;
 let pass = 0, fail = 0;
 const seen = {};
@@ -261,8 +261,55 @@ function checkStep(s, tag) {
   });
 })();
 
+/* ---------- Themes (version 20): every subject has its own colours, things and drawing ---------- */
+(function () {
+  const css = fs.readFileSync(path.join(root, "styles.css"), "utf8"), html = fs.readFileSync(path.join(root, "index.html"), "utf8"), src = fs.readFileSync(path.join(root, "sub-themes.js"), "utf8");
+  const lum = function (hex) { const v = [1, 3, 5].map(function (i) { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const contrast = function (a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const hue = function (hex) { const r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 0; const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return (h * 60 + 360) % 360; };
+  const INK = "#1f2a4d", T = SUB.themes || {}, ids = ["reading"].concat(SUB.list.map(function (d) { return d.id; })), tokens = {};
+  ok(SUB.list.length === 6 && ids.every(function (id) { return T[id]; }), "themes: Reading and all six subjects have one");
+  ids.forEach(function (id) {
+    const m = new RegExp('\\[data-subject="' + id + '"\\]\\s*\\{([^}]*)\\}').exec(css), t = T[id] || {}, v = {};
+    ok(!!m, "themes: styles.css has a colour line for " + id);
+    if (!m) return;
+    m[1].replace(/--(sub[\w-]*):\s*(#[0-9a-fA-F]{6})/g, function (_, k, hex) { v[k] = hex.toLowerCase(); return ""; });
+    tokens[id] = v;
+    ok(["sub", "sub-deep", "sub-ink", "sub-soft", "sub-soft2"].every(function (k) { return v[k]; }), "themes: " + id + " has all five colours");
+    ok(v.sub === String(t.color).toLowerCase(), "themes: " + id + " colour is the same in styles.css and sub-themes.js");
+    ok(contrast(v.sub, v["sub-ink"]) >= 4.5, "themes: " + id + " button text is easy to read on its colour (" + contrast(v.sub, v["sub-ink"]).toFixed(1) + ")");
+    ok(contrast(v["sub-soft"], INK) >= 9 && contrast(v["sub-soft2"], INK) >= 9, "themes: " + id + " answer cards keep dark text easy to read");
+    ok(contrast(v.sub, v["sub-deep"]) >= 1.3 && lum(v["sub-deep"]) < lum(v.sub), "themes: " + id + " shadow is darker than its colour");
+    if (id === "reading") return;
+    ok(typeof t.tag === "string" && t.tag.length > 8 && t.tag.length < 44, "themes: " + id + " has a short tag line");
+    ok(Array.isArray(t.props) && t.props.length === 6 && new Set(t.props).size === 6, "themes: " + id + " has six different floating things");
+    ok(t.props.filter(function (p) { return p !== SUB.by[id].icon; }).length >= 3, "themes: " + id + " banner has three things besides its own icon");
+    const art = SUB.themeArt(id);
+    ok(art.length > 400 && !bad(art) && !/Infinity/.test(art), "themes: " + id + " drawing has no broken numbers");
+    ok((art.match(/<svg/g) || []).length === (art.match(/<\/svg>/g) || []).length && (art.match(/<g[ >]/g) || []).length === (art.match(/<\/g>/g) || []).length && /class="ground"/.test(art), "themes: " + id + " drawing is well formed");
+    ok(!/<script|javascript:|onload=|onerror=|<image|href=/i.test(art), "themes: " + id + " drawing is shapes only");
+    const xs = []; art.replace(/ (?:x|cx)="(-?[\d.]+)"/g, function (_, x) { xs.push(+x); return ""; });
+    ok(xs.some(function (x) { return x < 310; }) && xs.some(function (x) { return x > 1290; }), "themes: " + id + " drawing has something at both ends, clear of the lesson card");
+    ok(new RegExp('body\\[data-subject="' + id + '"\\]\\s*\\{[^}]*--sky-top').test(css), "themes: " + id + " has its own sky");
+  });
+  /* No two subjects may look alike: their colours sit well apart, and no two share a sky. */
+  ids.forEach(function (a, i) { ids.slice(i + 1).forEach(function (b) {
+    if (!tokens[a] || !tokens[b]) return;
+    const dh = Math.abs(hue(tokens[a].sub) - hue(tokens[b].sub)), d = Math.min(dh, 360 - dh), dl = Math.abs(lum(tokens[a].sub) - lum(tokens[b].sub));
+    ok(d >= 25 || dl >= 0.12, "themes: " + a + " and " + b + " are different colours (" + Math.round(d) + "° apart)");
+  }); });
+  const skies = ids.slice(1).map(function (id) { const m = new RegExp('body\\[data-subject="' + id + '"\\]\\s*\\{[^}]*--sky-top:\\s*(#[0-9a-fA-F]{6})').exec(css); return m ? m[1] : id; });
+  ok(new Set(skies).size === skies.length, "themes: every subject has a different sky");
+  ok(SUB.themeSpots.length === 6 && SUB.themeSpots.every(function (p) { return (p[0] <= 6 || p[0] >= 90) && p[1] >= 14 && p[1] <= 60; }), "themes: floating things stay at the edges, above Pip and the drawing");
+  /* Looks only: the theme file never speaks, plays a sound or saves anything. */
+  ok(!/Voice|\.say\(|Sfx|saveReader|saveSettings|localStorage/.test(src.replace(/\/\*[\s\S]*?\*\//g, "")), "themes: the theme code never touches Pip's voice, sounds or saved progress");
+  const vs = (html.match(/\?v=(\d+)/g) || []);
+  ok(vs.length >= 20 && new Set(vs).size === 1 && /sub-themes\.js\?v=/.test(html) && html.indexOf("sub-themes.js") > html.indexOf("subjects.js") && html.indexOf("sub-themes.js") < html.indexOf("app.js"), "themes: the page loads the theme file, and every file carries the same version");
+  ok(/id="art"/.test(html), "themes: the page has a layer for the drawings");
+})();
+
 /* ---------- Pictures: nothing newer than the emoji a Windows 10 computer can draw ---------- */
-["subjects.js", "sub-math.js", "sub-spelling.js", "sub-science.js", "sub-history.js", "sub-bible.js", "sub-stem.js"].forEach(function (f) {
+["subjects.js", "sub-themes.js", "sub-math.js", "sub-spelling.js", "sub-science.js", "sub-history.js", "sub-bible.js", "sub-stem.js"].forEach(function (f) {
   if (!fs.existsSync(path.join(root, f))) return;
   const text = fs.readFileSync(path.join(root, f), "utf8"), badOnes = [];
   for (const ch of text) {

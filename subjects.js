@@ -790,6 +790,7 @@
     if (!def || S.run) return;
     S.reader = reader; Sfx.wake();
     document.body.dataset.age = (reader.age || 7) <= 7 ? "young" : "older";
+    if (RR.app.setTheme) RR.app.setTheme(id);
     const now = Date.now(), rng = SUB.rng(now ^ ((reader.subj && reader.subj[id] && reader.subj[id].n) || 0) * 7919);
     const plan = def.plan(reader, now, rng);
     const run = kit.makeRun(reader, plan.steps, plan.minutes || 8);
@@ -863,14 +864,18 @@
       })),
     ]) : null;
     if (kit && Voice.prime) { try { const w = def.warm ? def.warm(r) : []; w.forEach(function (s) { const l = linesOf(s, SUB.speaks(r)); if (l.length) Voice.prime(l, { pri: 1 }); }); } catch (e) { /* only a head start */ } }
+    const theme = (SUB.themes || {})[id] || {};
     return [
       el("section", { class: "card subhome" }, [
+        /* The subject's name on its own colour, so a child can tell at a glance where they are. */
+        el("div", { class: "subbanner" }, [el("span", { class: "si", text: def.icon }), el("span", { class: "subbanner-name", text: def.name }), theme.tag ? el("span", { class: "subbanner-tag", text: theme.tag }) : null,
+          theme.props ? el("span", { class: "subbanner-props", "aria-hidden": "true", text: theme.props.filter(function (p) { return p !== def.icon; }).slice(0, 3).join(" ") }) : null]),
         el("div", { class: "row" }, [el("span", { class: "subbig", text: info.pic || def.icon }), el("div", { style: "flex:1;min-width:220px" }, [el("p", { class: "muted", text: def.name + " · " + info.level }), el("h2", { text: info.title }), info.sub ? el("p", { text: info.sub }) : null])]),
         el("div", { class: "row" }, [start, el("span", { class: "muted", text: "About " + (info.minutes || 8) + " minutes" })]),
         el("p", { class: "muted small", text: st.n ? st.n + (st.n === 1 ? " lesson" : " lessons") + " done · ⭐ " + st.stars + " earned here" + (last && last.of ? " · last time " + last.ok + " of " + last.of : "") : "No lessons yet. The first one is ready." }),
       ]),
       trail,
-      el("div", { class: "row" }, [el("button", { class: "ghost", type: "button", text: "Grown-up: change the " + low(def) + " level", onclick: function () { levelPicker(r, def); } })]),
+      el("div", { class: "row subfoot" }, [el("button", { class: "ghost", type: "button", text: "Grown-up: change the " + low(def) + " level", onclick: function () { levelPicker(r, def); } })]),
     ];
   };
 

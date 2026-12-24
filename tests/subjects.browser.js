@@ -135,6 +135,17 @@ async function main() {
       window.__pupil.wrong = o.wrong; window.__pupil.on = true;
     }, { name: name, id: id, wrong: wrong });
     const onBar = await page.evaluate(function (id) { const b = document.querySelector('.subject.on'); return !!b && b.dataset.subject === id && !!document.querySelector(".subhome [data-primary]"); }, id);
+    /* Version 20: the page wears the subject's own look (colour, floating things, drawing, banner). */
+    const look = await page.evaluate(function (id) {
+      const T = window.RR.subjects.themes[id], on = document.querySelector(".subject.on"), go = document.querySelector(".subhome [data-primary]"), art = document.getElementById("art");
+      const rgb = function (hex) { return "rgb(" + parseInt(hex.slice(1, 3), 16) + ", " + parseInt(hex.slice(3, 5), 16) + ", " + parseInt(hex.slice(5, 7), 16) + ")"; };
+      const g = art.querySelector("svg.ground"), box = g ? g.getBoundingClientRect() : { width: 0, height: 0, bottom: 0 };
+      return { body: document.body.dataset.subject || "", tab: !!on && getComputedStyle(on).backgroundColor === rgb(T.color), go: !!go && getComputedStyle(go).backgroundColor === rgb(T.color),
+        art: art.dataset.subject === id && box.width >= innerWidth - 1 && box.height > 120 && Math.abs(box.bottom - innerHeight) < 2, props: document.querySelectorAll("#props .prop").length,
+        banner: (document.querySelector(".subbanner-name") || {}).textContent || "", tint: document.querySelector('meta[name="theme-color"]').content === T.color, wide: document.documentElement.scrollWidth <= innerWidth,
+        oneRow: (function () { const tabs = document.querySelectorAll(".subject"); return tabs.length > 1 && Math.abs(tabs[0].getBoundingClientRect().top - tabs[tabs.length - 1].getBoundingClientRect().top) < 8; })() };
+    }, id);
+    let lookStays = true;
     if (SHOTS && !shot["home-" + id]) { shot["home-" + id] = 1; await page.screenshot({ path: path.join(SHOTS, "home-" + id + "-" + name + ".png") }); }
     const before = await page.evaluate(function (o) { const r = window.RR.platform.S.readers.filter(function (x) { return x.name === o.name; })[0]; return { n: (r.subj[o.id] || {}).n || 0, stars: r.stars }; }, { name: name, id: id });
     await page.click(".subhome [data-primary]");
@@ -143,8 +154,9 @@ async function main() {
     for (;;) {
       const s = await page.evaluate(function () {
         const S = window.RR.platform.S, run = S.run, stage = document.getElementById("stage");
-        return { run: !!run, i: run ? run.i : -1, n: run ? run.acts.length : 0, t: run && run.acts[run.i] ? run.acts[run.i].t : "", text: stage.textContent.slice(0, 120), err: /Something went wrong/.test(stage.textContent), fin: !!(run && run.finished) };
+        return { run: !!run, i: run ? run.i : -1, n: run ? run.acts.length : 0, t: run && run.acts[run.i] ? run.acts[run.i].t : "", text: stage.textContent.slice(0, 120), err: /Something went wrong/.test(stage.textContent), fin: !!(run && run.finished), look: document.body.dataset.subject || "" };
       });
+      if (s.run && s.look !== id) lookStays = false;
       if (s.err) { why = "error screen: " + s.text; break; }
       if (!s.run) break;
       const sig = s.i + "|" + s.t + "|" + s.text.slice(0, 40);
@@ -161,6 +173,8 @@ async function main() {
     ok(after.n === before.n + 1 && after.saved === after.n, tag + ": lesson is recorded and saved");
     ok(after.stars >= before.stars && after.last && after.last.of >= 1, tag + ": stars and score kept (" + (after.last ? after.last.ok + " of " + after.last.of : "none") + ", " + (after.stars - before.stars) + " stars, " + steps + " steps)");
     ok(after.bar, tag + ": back on the child's page afterwards");
+    ok(look.body === id && look.tab && look.go && look.art && look.props === 6 && look.banner && look.tint && look.wide && look.oneRow, tag + ": the page wears the subject's own look: " + JSON.stringify(look));
+    ok(lookStays, tag + ": the look stays on through the whole lesson");
     if (why) { await page.evaluate(function () { if (window.RR.platform.S.run) window.RR.lessons.stop(); }); await page.waitForTimeout(400); }
   }
   for (const k of kids) {
@@ -227,6 +241,45 @@ async function main() {
   await page.waitForFunction(function () { return window.RR && window.RR.platform && window.RR.platform.S.capsReady && window.RR.subjects && window.RR.subjects.start; });
   const after = await page.evaluate(function () { const r = window.RR.platform.S.readers[0]; return { n: r.subj && r.subj.math ? r.subj.math.n : -1, cur: r.subj && r.subj.cur, stars: r.stars }; });
   ok(after.n === keep.n && after.stars > 0, "after the page is reloaded, subject progress and stars are still there: " + JSON.stringify(after));
+  /* Version 20: Reading, the home screen and Grown-ups carry no subject's look, and nothing is left behind. */
+  const plain = await page.evaluate(function () {
+    const RR = window.RR, S = RR.platform.S, r = S.readers[0], art = document.getElementById("art"), out = {};
+    const state = function () { return { subject: document.body.dataset.subject || "", scene: document.body.dataset.scene, art: art.childNodes.length, props: document.querySelectorAll("#props .prop").length, tint: document.querySelector('meta[name="theme-color"]').content, btn: (function () { const b = document.querySelector("#stage .btn:not(.quiet):not(.green)"); return b ? getComputedStyle(b).backgroundColor : ""; })() }; };
+    RR.subjects.choose(r, "stem"); RR.app.showReader(r); out.stem = state();
+    /* The turning gears are separate pictures: each must sit exactly where the ground drawing expects it. */
+    out.gears = (function () {
+      const g = art.querySelector("svg.ground").getBoundingClientRect(), k = g.width / 1600;
+      return Array.prototype.map.call(art.querySelectorAll("svg.gear"), function (e) {
+        const b = e.getBoundingClientRect(), cs = getComputedStyle(e), cx = +cs.getPropertyValue("--cx"), cy = +cs.getPropertyValue("--cy");
+        return Math.round(Math.max(Math.abs(b.left + b.width / 2 - (g.left + cx * k)), Math.abs(b.top + b.height / 2 - (g.top + cy * k))) * 10) / 10;
+      });
+    })();
+    RR.subjects.choose(r, "bible"); RR.app.showReader(r); out.bible = state();
+    RR.subjects.choose(r, "reading"); RR.app.showReader(r); out.reading = state();
+    RR.subjects.choose(r, "math"); RR.app.showReader(r); RR.app.showHome(); out.home = state();
+    RR.subjects.choose(r, "reading");
+    out.tabs = (function () { RR.app.showReader(r); return Array.prototype.map.call(document.querySelectorAll(".subject"), function (b) { return getComputedStyle(b).getPropertyValue("--sub").trim().toLowerCase() === RR.subjects.themes[b.dataset.subject].color; }); })();
+    return out;
+  });
+  ok(plain.stem.subject === "stem" && plain.bible.subject === "bible" && plain.stem.scene === "sub-stem" && plain.bible.scene === "sub-bible" && plain.stem.btn !== plain.bible.btn, "switching subjects swaps the whole look: " + JSON.stringify([plain.stem, plain.bible]));
+  ok(plain.reading.subject === "" && plain.reading.art === 0 && plain.reading.tint === "#ff7a1a" && plain.reading.btn === "rgb(255, 122, 26)" && !/^sub-/.test(plain.reading.scene) && plain.reading.props >= 4, "Reading keeps its own look, with nothing left from a subject: " + JSON.stringify(plain.reading));
+  ok(plain.home.subject === "" && plain.home.art === 0 && plain.home.scene === "meadow", "the home screen carries no subject's look: " + JSON.stringify(plain.home));
+  ok(plain.tabs.length === subjects.length + 1 && plain.tabs.every(Boolean), "every tab wears its own colour");
+  ok(plain.gears.length === 2 && plain.gears.every(function (d) { return d < 2; }), "the STEM gears sit where the drawing expects them (off by " + plain.gears.join(" and ") + " px)");
+  /* The same on a narrow window, where the strip is wider than the page and centred. */
+  await page.setViewportSize({ width: 1000, height: 660 });
+  const narrow = await page.evaluate(function () {
+    const RR = window.RR, r = RR.platform.S.readers[0], art = document.getElementById("art");
+    RR.subjects.choose(r, "stem"); RR.app.showReader(r);
+    const g = art.querySelector("svg.ground").getBoundingClientRect(), k = g.width / 1600;
+    const d = Array.prototype.map.call(art.querySelectorAll("svg.gear"), function (e) { const b = e.getBoundingClientRect(), cs = getComputedStyle(e); return Math.round(Math.max(Math.abs(b.left + b.width / 2 - (g.left + cs.getPropertyValue("--cx") * k)), Math.abs(b.top + b.height / 2 - (g.top + cs.getPropertyValue("--cy") * k))) * 10) / 10; });
+    const out = { d: d, strip: Math.round(g.width), wide: document.documentElement.scrollWidth <= innerWidth };
+    RR.subjects.choose(r, "reading"); RR.app.showReader(r);
+    return out;
+  });
+  await page.setViewportSize({ width: 1366, height: 660 });
+  ok(narrow.strip === 1280 && narrow.d.every(function (d) { return d < 2; }) && narrow.wide, "on a narrow window the drawing keeps its size and the gears stay in place: " + JSON.stringify(narrow));
+
   await page.evaluate(installPupil);
 
   /* Reading still starts and stops as before. */

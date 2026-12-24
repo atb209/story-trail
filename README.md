@@ -48,6 +48,16 @@ A static site with no server code.
 
 Speech recognizers learn from grown-ups' voices and do poorly on 3- and 4-year-olds, whose speech is still developing. So for readers 4 and under, Pip does not judge words sound by sound: a quarter second of voice counts as a try, Pip praises it and says the word back, and the word is neither marked right nor wrong. Stories are echo-read: Pip reads each sentence while pointing to the words, the child says it back, and nothing is scored. From age 5, Pip listens word by word again (with a second listen at a lowered pitch for young voices).
 
+## What changed in version 20: every subject has its own look
+
+Each subject now has its own colour, backdrop and tab, so a child can tell at a glance where they are. Only the looks changed: the lessons, the saved progress, Pip and Pip's voice are the same in every subject.
+
+- **Math** is blue: graph paper, counting cubes, a ruler for the ground. **Spelling** is honey yellow: honeycomb, sunflowers, a beehive and letter blocks. **Science** is green: rising bubbles, a seedling and glassware. **History** is terracotta: warm sand, a temple and pyramids. **Bible** is purple: first light, a rainbow, sheep in green pastures. **STEM** is teal on a dark workshop: circuit lines and turning gears. **Reading** keeps the backdrop that changes with the day.
+- The colours are one line per subject in `styles.css` (keyed by `data-subject`): on `<body>` the line themes the whole page, on a tab it colours that tab. Buttons, the progress bar, the board's frame, answer cards and keys take the subject's colour.
+- The drawings and floating things are in `sub-themes.js`, built from plain shapes. `app.setTheme(id)` puts a subject's look on; `app.setScene(...)` (Reading, the home screen, Grown-ups) takes it off again.
+- Motion is small (gears turn, bubbles rise) and stops when the computer asks for reduced motion.
+- Tests: the colour of every button and answer card is checked for easy reading (text contrast), no two subjects share a colour or a sky, and the browser tests check that each subject's page and lessons wear its look and that Reading and the home screen keep theirs.
+
 ## What changed in version 19: more subjects
 
 Each child's page now has a row of subjects at the top: Reading, Spelling, Math, Science, History, Bible and STEM. Reading is unchanged. The others share one lesson runner (`subjects.js`) and follow the same rules as reading: teach first, ask second, give the reason with every answer, and bring questions back later, further apart each time (1, 3, 7, 16, 35 days).

@@ -28,17 +28,35 @@
   app.closeModal = function () { $("overlay").hidden = true; $("overlay").textContent = ""; };
 
   /* ---------- Scenes: the backdrop changes with the story or the day ---------- */
-  app.setScene = function (name) {
-    name = C.scenes.indexOf(name) >= 0 ? name : "meadow";
-    document.body.dataset.scene = name;
+  function tint(colour) { const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", colour); }
+  /* The scene's animals and things, around the edges where the lesson card does not cover them. */
+  function setProps(key, props, spots) {
     const layer = $("props");
-    if (!layer || layer.dataset.scene === name) return;
-    layer.dataset.scene = name; layer.textContent = "";
-    /* The scene's animals and things, around the edges where the lesson card does not cover them. */
-    const spots = [[2, 20], [91, 16], [4, 50], [93, 48], [92, 78], [6, 34]];
-    ((C.sceneProps || {})[name] || []).slice(0, spots.length).forEach(function (p, i) {
+    if (!layer || layer.dataset.scene === key) return;
+    layer.dataset.scene = key; layer.textContent = "";
+    (props || []).slice(0, spots.length).forEach(function (p, i) {
       layer.appendChild(el("span", { class: "prop p" + i, style: "left:" + spots[i][0] + "%;top:" + spots[i][1] + "%", text: p }));
     });
+  }
+  app.setScene = function (name) {
+    name = C.scenes.indexOf(name) >= 0 ? name : "meadow";
+    /* A reading scene, the home screen or Grown-ups: no subject's look is left behind. */
+    if (document.body.dataset.subject) { delete document.body.dataset.subject; tint("#ff7a1a"); const art = $("art"); if (art) { art.textContent = ""; delete art.dataset.subject; } }
+    document.body.dataset.scene = name;
+    setProps(name, (C.sceneProps || {})[name], [[2, 20], [91, 16], [4, 50], [93, 48], [92, 78], [6, 34]]);
+  };
+  /* A subject's own look: its colours (styles.css), floating things and ground drawing (sub-themes.js).
+     Only the looks change. Pip and Pip's voice are the same everywhere. False when there is no such theme. */
+  app.setTheme = function (id) {
+    const SUBJ = RR.subjects, t = SUBJ && SUBJ.themes && id !== "reading" ? SUBJ.themes[id] : null;
+    if (!t) return false;
+    document.body.dataset.subject = id;
+    document.body.dataset.scene = "sub-" + id;
+    tint(t.color);
+    setProps("sub-" + id, t.props, SUBJ.themeSpots);
+    const art = $("art");
+    if (art && art.dataset.subject !== id) { art.dataset.subject = id; art.innerHTML = SUBJ.themeArt(id); }
+    return true;
   };
 
   /* ---------- Status: the two on-device models, and where progress is kept ---------- */
@@ -275,11 +293,12 @@
     idleWarm();
     screen = "reader"; S.reader = r;
     document.body.dataset.age = (r.age || 7) <= 7 ? "young" : "older";
-    app.setScene(C.scenes[r.sessionCount % C.scenes.length]);
+    /* The row of subjects at the top. Reading is this page; the others have their own (subjects.js),
+       each with its own look. Reading keeps the backdrop that changes with the day. */
+    const SUBJ = RR.subjects, curSub = SUBJ ? SUBJ.current(r, S.settings) : "reading";
+    if (curSub === "reading" || !app.setTheme(curSub)) app.setScene(C.scenes[r.sessionCount % C.scenes.length]);
     P.Coach.hide(); P.Coach.again(false);
     setBar([el("button", { class: "btn quiet", type: "button", text: "Switch reader", onclick: app.showHome })]);
-    /* The row of subjects at the top. Reading is this page; the others have their own (subjects.js). */
-    const SUBJ = RR.subjects, curSub = SUBJ ? SUBJ.current(r, S.settings) : "reading";
     const subBar = SUBJ ? SUBJ.bar(r, function (id) { SUBJ.choose(r, id); app.showReader(r); }) : null;
     if (curSub !== "reading") {
       const days = E.streak(r);
