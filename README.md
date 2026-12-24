@@ -11,11 +11,12 @@ Everything runs in the browser on the reader's own computer.
 - The listening model and Pip's voice download once (about half a gigabyte) and are kept by the browser.
 - A child's voice is never uploaded or recorded anywhere.
 - Progress is saved in the browser. Grown-ups can download a backup file and restore it on another computer. Nothing about the readers is stored in this repository.
-- New stories are made on the device (`storymaker.js`): the reader picks who, where and what kind, and Pip fills a story frame using only words the reader's stop has taught (checked by the tests for every choice). No account or key is needed.
+- New stories are made on the device (`storymaker.js`): the reader picks who, where and what kind, and Pip fills a story frame using only words the reader's stop has taught (checked by the tests for every choice). No account or key is needed, and nothing in the app talks to a server.
+- The first time saved progress from an older version is loaded, a copy of it is set aside in the browser before anything is changed.
 
 ## Use it
 
-Open the site in Chrome or Edge on a computer, press **Set up Pip's voice and listening**, and add a reader. Settings, the microphone test, the listening self-test and backups are under **Grown-ups**.
+Open the site in Chrome or Edge on a computer, press **Set up Pip's voice and listening**, and add a reader. Settings, the microphone test, the listening self-test and backups are under **Grown-ups**. The site can be installed as an app (in Chrome: the install icon at the right of the address bar), which gives it its own window and icon.
 
 ## How it is built
 
@@ -29,7 +30,8 @@ A static site with no server code.
 - `coi-serviceworker.js` (MIT) turns on cross-origin isolation on GitHub Pages so the listening can use several threads.
 - `sounds/clap.mp3`: a hand clap from the FluidR3 GM sound set by Frank Wen (MIT), by way of [WebAudioFont](https://github.com/surikov/webaudiofont).
 - `letterart.js`: the Letter Friends. Each lowercase letter is drawn so its shape is a picture of its key word (s is a snake), with stroke paths for writing, a mouth picture and a body action for each sound.
-- `curriculum.js`, `engine.js`, `lessons.js`, `app.js`: the scope and sequence, the per-reader plan, the lessons and the screens.
+- `curriculum.js`, `passages.js`, `engine.js`, `lessons.js`, `app.js`: the scope and sequence, the grade 3 to 8 passages, the per-reader plan, the lessons and the screens.
+- `tests/`: `node tests/engine.test.js` checks the content and the planning rules (about 27,000 checks); `node tests/browser.test.js` (needs Playwright and Chrome) runs whole sessions for a three-, a five- and a nine-year-old with stand-ins for the two models; `node tests/timing.js` reports how long planned sessions take with realistic speech lengths.
 
 ## How Pip speaks
 
@@ -40,17 +42,29 @@ A static site with no server code.
 - Stops are exact. On a laptop with integrated graphics Pip makes speech only a little faster than she says it (measured on Intel Iris Xe: about 0.7 s plus 50 ms a letter), so a sentence that is not ready yet used to stretch the stop before it. Now a line starts only when the rest of it will be ready in time, using how fast this computer has been making speech (learned as Pip talks). While the speech is being made Pip shows three dots, and her mouth moves only while sound is playing.
 - Speech is made ahead of time in order of need: the reply to the answer being given, then the next question, then replies that may not be needed. While the app sits on the home screen or a reader's page, Pip makes the sound-game questions and picture words and keeps them (up to 4,000 pieces), so lessons start at once; this is set aside as soon as a lesson starts.
 - Vowel sounds are cut from words said slowly and kept as said (about a quarter second): stretching a short vowel sounded layered.
-- Letter sounds (`lettersounds.js`):- Letter sounds (`lettersounds.js`): the voice model adds a vowel to a lone sound ("suh"), so each sound is cut out of a word Pip says well (s from "bus", m from "hum", the short vowels from "hat", "pet", "pit", "hot", "hut") and held by waveform-similarity overlap-add, so a hum keeps its pitch and a hiss stays a hiss. Quick sounds (b, p, t…) are kept short. They are made once on the device, in the background, and kept. A letter's sound is only played where the word really has it (not the y in "my" or the s in "is").
+- Letter sounds (`lettersounds.js`): the voice model adds a vowel to a lone sound ("suh"), so each sound is cut out of a word Pip says well (s from "bus", m from "hum", the short vowels from "hat", "pet", "pit", "hot", "hut") and held by waveform-similarity overlap-add, so a hum keeps its pitch and a hiss stays a hiss. Quick sounds (b, p, t…) are kept short. They are made once on the device, in the background, and kept. A letter's sound is only played where the word really has it (not the y in "my" or the s in "is").
 
 ## Listening to the youngest readers
 
 Speech recognizers learn from grown-ups' voices and do poorly on 3- and 4-year-olds, whose speech is still developing. So for readers 4 and under, Pip does not judge words sound by sound: a quarter second of voice counts as a try, Pip praises it and says the word back, and the word is neither marked right nor wrong. Stories are echo-read: Pip reads each sentence while pointing to the words, the child says it back, and nothing is scored. From age 5, Pip listens word by word again (with a second listen at a lowered pitch for young voices).
 
+## What changed in version 18
+
+Version 18 came out of three weeks of real use by three children (3, 5 and 9).
+
+- **Sessions fit their time.** Each activity has a cost in minutes, and the day's plan takes activities in order of importance until the reader's time is used (5 minutes at three, 8 at five, 15 at nine). Earlier, a five-year-old's "8 minute" session ran 16 to 19 minutes.
+- **Every letter is taught.** The first check now asks for a letter by its sound (never its name), and a letter the check found is still taught as a Letter Friend at its stop. Earlier, a child who could name the letters skipped straight to blending without being taught the sounds.
+- **Fair listening for fluent readers.** Past the early stops, little words ("the", "of", "it") are not counted as misread inside a passage, and any word marked wrong gets a second chance on its own before it counts. Only words missed twice go on the practice list or send a reader back to an earlier rule.
+- **Pace** is measured from when the words were said, and the pass mark is three quarters of the typical pace for the grade and season.
+- **Readers 4 and under** move along the letter stops by letters taught and letters tapped, since their words are not judged by ear.
+- **32 new passages** for grades 3 to 8 (46 in all), with stories and fact pieces taking turns; when a grade's passages have all been read, second readings take turns with made stories.
+- Quiz answers appear in a fresh order each time; retelling works on the device (tell it, then tick the key points); ages move up by themselves; a backup reminder; the old story-key code is gone.
+
 ## How a lesson works
 
 Every lesson has the same five parts, shown at the top of the screen: Warm up, Learn, Practice, Read, Celebrate.
 
-- **Warm up**: the alphabet song (a music-box version of the traditional tune, with each letter lighting up), and a sound game.
+- **Warm up**: the alphabet song (a music-box version of the traditional tune, with each letter lighting up), or a sound game.
 - **Learn**: a Letter Friend, where the letter's shape is a picture that starts with its sound, so the sound is easier to remember (embedded picture mnemonics: Ehri et al. 1984; Roberts and Sadler 2019). Then how the mouth makes the sound, an action, and the letter's name. Then **Write it**: watch the letter being drawn, trace it, then write it freehand (freehand writing helps letter learning: Longcamp et al. 2005; James and Engelhardt 2012). Reading rules are taught over several screens.
 - **Practice**: new words on sound tiles (Pip shows, then the child sounds them out), word building in sound boxes, and **word chains**, where one sound changes at a time (sat, sit, pit, pin), as in UFLI Foundations.
 - **Read**: a little book with a cover naming the child as an author and a picture on every page. The first eight phonics stops have 24 built-in decodable books (checked by the tests to use only the letters and words taught so far), each with two questions; later stops use stories written for the reader. Every book goes on the child's bookshelf, where it can be read again, read to a grown-up, or printed as a paper book.

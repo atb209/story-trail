@@ -252,7 +252,7 @@
     },
     {
       id: "u12", name: "More vowel teams", sub: "oa ow igh y", band: "Grade 1", pattern: "vteam2",
-      teach: "O A and O W can say the name of O, as in boat and snow. I G H says the name of I, as in night. At the end of a word, Y can sound like I, as in fly, or like E, as in happy.",
+      teach: "O A and O W can say the name of O, as in boat and snow. I G H says the name of I, as in night, and so does I E, as in pie. At the end of a word, Y can sound like I, as in fly, or like E, as in happy.",
       words: ["boat", "coat", "road", "soap", "toast", "goat", "snow", "grow", "show", "slow", "low", "light", "night", "right", "high", "bright", "pie", "tie", "fly", "sky", "try", "cry", "hap·py", "fun·ny", "pup·py"],
       extra: ["float", "coach", "load", "toad", "foam", "oak", "blow", "glow", "throw", "yellow", "window", "own", "bowl", "might", "sight", "fight", "tight", "flight", "lie", "tied", "by", "why", "dry", "shy", "fry", "baby", "lady", "bunny", "sunny", "silly", "jelly", "penny", "candy", "windy", "lucky"],
       sight: ["who", "does", "many"],
@@ -796,7 +796,7 @@
     "e@": [["cape", "cap"], ["made", "mad"], ["tape", "tap"], ["cane", "can"], ["hate", "hat"]],
     "YI": [["kite", "kit"], ["bite", "bit"], ["pine", "pin"], ["ride", "rid"], ["fine", "fin"]],
     "oA": [["hope", "hop"], ["note", "not"], ["rode", "rod"], ["code", "cod"], ["robe", "rob"]],
-    "ux": [["cube", "cub"], ["cute", "cut"], ["tube", "tub"], ["use", "us"], ["huge", "hug"]],
+    "ux": [["cube", "cub"], ["cute", "cut"], ["tube", "tub"], ["duke", "duck"]],
     "AE": [["far", "fair"], ["car", "care"], ["star", "stair"], ["bar", "bear"], ["are", "air"]],
     "ie": [["see", "say"], ["me", "may"], ["bee", "bay"], ["feet", "fate"], ["meet", "mate"]],
   };
@@ -820,7 +820,7 @@
         { say: "Look at the letter in the middle. It is a vowel. In short words like these, the vowel makes its short sound.", show: { w: "{1}", hl: [1] } },
         { say: "So when you see a new word, do not guess from the first letter. Say every sound, left to right, then push them together.", show: { w: "{3}", sweep: true }, out: "{3}" },
       ],
-      check: [["sat", "sit"], ["pan", "pin"], ["tap", "tip"], ["map", "mop"], ["dog", "dig"], ["bed", "bad"], ["sun", "son"], ["cup", "cap"], ["hen", "hon"]],
+      check: [["sat", "sit"], ["pan", "pin"], ["tap", "tip"], ["map", "mop"], ["dog", "dig"], ["bed", "bad"], ["bug", "bag"], ["cup", "cap"], ["pet", "pot"], ["hot", "hut"], ["red", "rid"]],
     },
     double: {
       title: "Two letters, one sound",
@@ -844,7 +844,7 @@
         { say: "T and H say th. Put the tip of your tongue between your teeth. Thin.", show: { w: "thin", hl: [0, 1] }, out: "thin" },
         { say: "W and H say w, like in when. When you see one of these teams, say one sound for both letters.", show: { w: "when", hl: [0, 1] }, out: "when" },
       ],
-      check: [["ship", "sip"], ["chop", "cop"], ["thin", "tin"], ["shed", "sed"], ["chin", "kin"]],
+      check: [["ship", "sip"], ["chop", "cop"], ["thin", "tin"], ["shell", "sell"], ["chat", "cat"], ["shack", "sack"], ["chip", "hip"]],
     },
     blends: {
       title: "Blends: hear both sounds",
@@ -939,7 +939,7 @@
         { say: "G usually says g, like in go. Before E, I or Y, it often says j. Page. Giant.", show: { w: "page", hl: [2] }, out: "page" },
         { say: "Some letters are silent. K before N: knee. W before R: write. B after M: lamb.", show: { w: "knee", hl: [0] }, out: "knee" },
       ],
-      check: [["race", "rake"], ["cage", "cake"], ["lace", "lake"], ["mice", "mike"], ["page", "pag"]],
+      check: [["race", "rake"], ["cage", "cake"], ["face", "fake"], ["huge", "hug"], ["rice", "rick"], ["page", "peg"]],
     },
     endings: {
       title: "Word endings",

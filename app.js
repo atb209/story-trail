@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   const RR = window.RR, C = RR.CURR, E = RR.engine, P = RR.platform, L = RR.lessons;
-  const el = P.el, S = P.S, Voice = P.Voice, Mic = P.Mic, Gen = P.Gen, Sfx = P.Sfx;
+  const el = P.el, S = P.S, Voice = P.Voice, Mic = P.Mic, Sfx = P.Sfx;
   const app = (RR.app = {});
   let screen = "home", gateAt = 0;
   const $ = function (id) { return document.getElementById(id); };
@@ -129,9 +129,20 @@
       grid.appendChild(el("button", { class: "reader add", type: "button", text: "+ Add a reader", onclick: function () { app.showReaderForm(null); } }));
       wrap.appendChild(grid);
     }
+    const due = P.backupDue ? P.backupDue() : null;
+    if (due) wrap.appendChild(el("section", { class: "card backupnote" }, [
+      el("span", { text: "💾" }),
+      el("span", { class: "muted small", style: "flex:1;min-width:200px", text: "Grown-ups: " + (due.days == null ? "there is no backup of the readers' progress yet." : "the last backup of the readers' progress was " + due.days + " days ago.") + " Progress lives in this browser; a backup file keeps it safe." }),
+      el("button", { class: "btn quiet small", type: "button", text: "Back up now", onclick: function () { app.gate(function () { downloadBackup(); app.showHome(); }); } }),
+    ]));
     wrap.appendChild(statusRow());
     mount(wrap);
   };
+  function downloadBackup() {
+    const blob = new Blob([P.backup()], { type: "application/json" }), url = URL.createObjectURL(blob);
+    const a = el("a", { href: url, download: "story-trail-backup-" + new Date().toISOString().slice(0, 10) + ".json" });
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+  }
 
   /* ---------- A reader's trail ---------- */
   const NS = "http://www.w3.org/2000/svg";
@@ -355,6 +366,7 @@
       if (!nm) { err.textContent = "Type a first name to continue."; name.focus(); return; }
       const a = parseInt(age.value, 10);
       if (existing) {
+        if (existing.age !== a) existing.ageAt = Date.now();
         existing.name = nm; existing.age = a; existing.avatar = st.avatar; existing.interests = st.interests;
         P.saveReader(existing);
         app.showGrown();
@@ -444,11 +456,6 @@
     f.input.focus();
   };
   function pct(x) { return x == null ? "–" : x + "%"; }
-  const STORY_CODES = { ok: "worked", not_granted: "was not allowed (permission declined)", rate_limited: "hit the usage limit", too_short: "came back too short and was thrown away", off_word_list: "used words the reader has not learned yet and was thrown away", bad_length: "came back the wrong length and was thrown away", error: "failed" };
-  function storyNote(r) {
-    if (!r.diag || !r.diag.story) return [];
-    return ["Last try at writing something new for " + r.name + " (" + day(r.diag.at) + "): it " + (STORY_CODES[r.diag.story] || "failed (" + r.diag.story + ")") + "."];
-  }
   function readerCard(r) {
     const lvl = C.levels[r.level];
     const levelSel = el("select", { id: "g-level-" + r.id }, C.levels.map(function (_, i) { return option(i, levelLabel(i), i === r.level); }));
@@ -472,7 +479,7 @@
     const pats = Object.keys(r.patterns).filter(function (p) { return r.patterns[p][0] >= 4; }).sort(function (a, b) { return E.patternUnit[a] - E.patternUnit[b]; });
     return el("section", { class: "card" }, [
       el("div", { class: "row" }, [el("span", { style: "font-size:2.4rem;line-height:1", text: r.avatar }), el("h2", { text: r.name }), el("span", { class: "muted", text: "Age " + r.age + " · Stop " + (r.level + 1) + " of " + C.levels.length + ": " + lvl.name + " (" + lvl.band + ")" })]),
-      el("ul", { class: "plain" }, E.insights(r).concat(storyNote(r)).map(function (t) { return el("li", { text: t }); })),
+      el("ul", { class: "plain" }, E.insights(r).map(function (t) { return el("li", { text: t }); })),
       L.planCard(r),
       el("div", { class: "grid2" }, [
         el("div", { class: "field" }, [el("label", { for: "g-level-" + r.id, text: "Stop on the trail" }), levelSel]),
@@ -596,11 +603,8 @@
 
     /* 7. Backup */
     const backBtn = el("button", { class: "btn quiet small", type: "button", text: "Download a backup" });
-    backBtn.addEventListener("click", function () {
-      const blob = new Blob([P.backup()], { type: "application/json" }), url = URL.createObjectURL(blob);
-      const a = el("a", { href: url, download: "story-trail-backup-" + new Date().toISOString().slice(0, 10) + ".json" });
-      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
-    });
+    const backNote = el("span", { class: "muted small", text: S.settings.backupAt ? "Last backup: " + day(S.settings.backupAt) + "." : "No backup yet." });
+    backBtn.addEventListener("click", function () { downloadBackup(); backNote.textContent = "Last backup: today."; });
     const restoreIn = el("input", { type: "file", id: "g-restore", accept: ".json,application/json" });
     const restoreNote = el("span", { class: "muted small" });
     restoreIn.addEventListener("change", function () {
@@ -631,8 +635,8 @@
           el("div", { class: "row" }, [el("button", { class: "btn quiet small", type: "button", text: "Hear it", onclick: function () { tryFix(false); } }), el("button", { class: "btn quiet small", type: "button", text: "Save the fix", onclick: function () { tryFix(true); } })]),
           fixNote, fixList]),
         el("div", { class: "field" }, [el("span", { class: "label", text: "6. Grown-up PIN" }), el("div", { class: "row" }, [pinChange]), pinNote]),
-        el("div", { class: "field" }, [el("span", { class: "label", text: "7. Backup" }), backBtn, el("label", { class: "muted small", for: "g-restore", text: "Restore from a backup file" }), restoreIn, restoreNote,
-          el("span", { class: "muted small", text: "Progress lives in this browser. Keep a backup, and use it to move readers to another computer." })]),
+        el("div", { class: "field" }, [el("span", { class: "label", text: "7. Backup" }), backBtn, backNote, el("label", { class: "muted small", for: "g-restore", text: "Restore from a backup file" }), restoreIn, restoreNote,
+          el("span", { class: "muted small", text: "Progress lives in this browser. Keep a backup, and use it to move readers to another computer. Clearing this browser's site data erases progress; a backup file brings it back." })]),
       ]),
     ]);
   }
@@ -667,14 +671,17 @@
           "Kindergarten to Grade 2: new letters as Letter Friends and writing them, a reading rule when one is due, new words sounded out with letter tiles (Pip shows, then the reader tries), heart words, word building, a word chain (sat, sit, pit, pin), then a little book read out loud. Every book goes on the reader's bookshelf to read again, read to you, or print.",
           "Grade 3 and up: word parts, words from the passage, a passage read out loud, questions, and sometimes a retell or a second read for smoothness.",
           "After reading out loud, missed words are fixed on the spot and come back in later sessions until they stick.",
-          "Sessions are short on purpose: about 5 minutes at age three, 8 at five, 15 at nine. You can change the length for each reader.",
+          "Sessions are short on purpose: about 5 minutes at age three, 8 at five, 15 at nine. Each day's plan is built to fit that time: what must happen today comes first (new letters, word reading, the book), then the lesson that is due, then a game or two that take turns from day to day. You can change the length for each reader.",
+          "Every letter is taught as a Letter Friend at its stop, even when the first check showed your child could pick it out: knowing a letter's name is not the same as knowing its sound.",
+          "A reader's age moves up by itself, one year for each year since you set it.",
         ]),
       ]),
       sec("How a reader moves forward", [
         ul([
           "Pre-K: moves to the Kindergarten trail once six letters are known.",
           "Kindergarten to Grade 2 stops: a session passes when reading out loud is at least " + pc(B.unitRead) + " right and word reading is at least " + pc(B.unitWords) + " right. " + B.unitPasses + " passes move the reader to the next stop (a near-perfect session counts twice), once all of the stop's letters have been taught.",
-          "Grade 3 to 8 stops: a session passes at " + pc(B.gradeRead) + " accuracy, " + pc(B.gradeQuiz) + " of questions right, and a pace within " + B.gradePace + " words a minute of the usual pace for the grade. " + B.gradePasses + " passes move the reader up.",
+          "Readers 4 and under are not judged word by word (see the listening notes). At the letter stops they move on when every letter of the stop has been taught and they tap the right letter for its sound; past the letter stops they stay until they turn five or you move them.",
+          "Grade 3 to 8 stops: a session passes at " + pc(B.gradeRead) + " accuracy, " + pc(B.gradeQuiz) + " of questions right, and a pace of at least " + pc(B.gradePace) + " of the usual pace for the grade and season. " + B.gradePasses + " passes move the reader up.",
           "Two low sessions in a row (under 75% at a phonics stop, under 88% at a grade stop) move the reader back one stop for more practice.",
           "A session counts only if the reading was really done. Stopping early still saves the practice, but not a pass or a sticker.",
           "A word Pip had to help with counts as not yet known, and comes back another day.",
@@ -683,8 +690,9 @@
       ]),
       sec("How the plan changes for each reader", [
         ul([
-          "Missed words go on a practice list. They come back the next session, then at wider gaps (1, 2, then 4 sessions later). Read right four times in a row, a word counts as fixed.",
-          "Several misses with the same spelling pattern (say, magic e) bring a lesson on that rule next time.",
+          "A word marked wrong in a story gets a second chance: the reader reads it once more on its own. Read right, it was a slip (or the listening's mistake) and it counts as read. Only words missed twice go on the practice list.",
+          "Words on the practice list come back the next session, then at wider gaps (1, 2, then 4 sessions later). Read right four times in a row, a word counts as fixed.",
+          "Two or more different words missed with the same spelling pattern (say, magic e) bring a lesson on that rule next time.",
           "When the listening hears the same two sounds swapped again and again (short a for short e), the next session teaches those two sounds side by side.",
           "Endings left off, stops skipped at periods, slow pace, and kinds of questions missed each bring their own practice.",
           "The game plan on each reader's page, and in the Readers tab, shows what is being worked on now, what comes next, and what to watch.",
@@ -695,6 +703,7 @@
           "It listens for sounds, not for dictionary words, so a made-up word like shaddy for shady is caught, and the review shows what was heard.",
           "Sounding out is welcome. Sounds said one at a time light the letter tiles and are never marked wrong; the word counts once it is said together.",
           "Beginners are never skipped ahead: the highlight stays on the word they are working on.",
+          "Readers past the early stops are not marked down for little words like \"the\", \"of\" and \"it\" inside a story. Those run together in fluent speech, and no listening program hears them reliably.",
           "It was checked against recordings of real people saying single words: 40 of 43 right words were accepted and all 30 wrong words were caught. Children's voices are harder than adults', so expect some mistakes.",
           "If a word is marked wrong that was read right, use \"Grown-up: change what was marked\" on the results screen, or choose Gentle in Settings.",
           "Pause stops the listening during a story. The listening also goes quiet while Pip is talking.",

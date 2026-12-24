@@ -84,7 +84,13 @@
   };
 
   /* Split text into the words shown on screen, each tied to the tokens we listen for. */
-  E.layout = function (pages, names) {
+  /* Little words that run together in fluent speech ("of the", "in a"). Listening models miss
+     them often, so for a reader past the early stops they are never counted as misread inside a
+     passage. A beginner's short sentences are judged in full. */
+  const LITTLE = new Set(("the a an and of to in it is was he she we they you i at on for with his her its as but or be had has have that this from " +
+    "were are by not so if do did my me him them then than there their will would could can up out no us am been our your").split(" "));
+  E.littleWords = LITTLE;
+  E.layout = function (pages, names, opt) {
     const words = [], T = [];
     pages.forEach(function (txt, p) {
       String(txt).split(/\s+/).filter(Boolean).forEach(function (disp) {
@@ -94,7 +100,9 @@
       });
     });
     /* With sound-level listening (the standalone app) names are judged like any other word. */
-    return { words: words, T: T, lenient: RR.STANDALONE ? new Set() : E.properNouns(pages.join(" "), names), pages: pages.length };
+    const lenient = RR.STANDALONE ? new Set() : E.properNouns(pages.join(" "), names);
+    if (opt && opt.fluent) LITTLE.forEach(function (w) { lenient.add(HOMO[w] || w); });
+    return { words: words, T: T, lenient: lenient, fluent: !!(opt && opt.fluent), pages: pages.length };
   };
 
   /* ================= Matching what was heard to the text ================= */
@@ -154,10 +162,11 @@
      among the last few words read needs the next heard word to agree before it counts. */
   E.follow = function (T, H, lenient) {
     const n = T.length, st = new Array(n), alt = new Array(n), loose = [];
-    const isName = function (k) { return !!lenient && lenient.has(T[k]); };
+    const isName = function (k) { return !!lenient && lenient.has(T[k]) && !LITTLE.has(T[k]); };
+    const isLittle = function (k) { return !!lenient && lenient.has(T[k]) && LITTLE.has(T[k]); };
     /* "I" and "a" are too short for speech-to-text to catch reliably, so leaving one out is never
        counted against the reader. */
-    const soft = function (k) { return isName(k) || T[k].length === 1; };
+    const soft = function (k) { return isName(k) || isLittle(k) || T[k].length === 1; };
     const recent = function (p, h) { for (let b = 1; b <= 4 && p - b >= 0; b++) if (T[p - b] === h) return true; return false; };
     let p = 0, miss = 0;
     const sc = new Array(n);
@@ -463,7 +472,7 @@
   function freshUnit() { return { ptrW: 0, ptrS: 0, passes: 0, low: 0, n: 0, intro: [] }; }
   E.newReader = function (o) {
     return {
-      v: 2, id: rid(), name: o.name, age: o.age, avatar: o.avatar || "🦊", interests: o.interests || [],
+      v: 3, id: rid(), name: o.name, age: o.age, ageAt: Date.now(), avatar: o.avatar || "🦊", interests: o.interests || [],
       level: o.level || 0, placed: !!o.placed, createdAt: Date.now(), updatedAt: Date.now(),
       minutes: null, noMic: false, rate: null,
       sessionCount: 0, stars: 0, fixed: 0, sessions: [],
@@ -479,6 +488,15 @@
   E.gradeForAge = function (age) { return Math.max(0, Math.min(8, age - 5)); };
 
   E.letterKnown = function (r, l) { const e = r.letters[l]; return !!e && e[1] >= 3 && e[1] / e[0] >= 0.7; };
+  /* A reader's age moves on by itself: one year for each year since it was last set. */
+  E.growUp = function (r, now) {
+    now = now || Date.now();
+    if (!r.ageAt) { r.ageAt = r.createdAt || now; return false; }
+    const YEAR = 365.25 * 86400000, years = Math.floor((now - r.ageAt) / YEAR);
+    if (years < 1 || !(r.age > 0)) return false;
+    r.age = Math.min(14, r.age + years); r.ageAt += years * YEAR;
+    return true;
+  };
   E.knownLetters = function (r) { return C.letterOrder.filter(function (l) { return E.letterKnown(r, l); }); };
   E.noteLetter = function (r, l, ok) { const e = r.letters[l] || (r.letters[l] = [0, 0]); e[0]++; if (ok) e[1]++; };
   E.sightKnown = function (r, w) { const e = r.sight[w.toLowerCase()]; return !!e && e[1] >= 2; };
@@ -609,7 +627,9 @@
     const pm = r.pm || {};
     let best = null, top = 0;
     Object.keys(pm).forEach(function (p) { if (p in PATTERN_UNIT && PATTERN_UNIT[p] < here && pm[p] > top) { top = pm[p]; best = p; } });
-    if (best && top >= 1.3) return { type: "pattern", pattern: best, why: "several recent misses on " + E.patternName[best] };
+    /* Two different words missed with one pattern, both still missed when read alone. (One miss, or
+       misses the listening cannot stand behind, do not send a reader back to an earlier rule.) */
+    if (best && top >= 1.6 && ((r.pmw || {})[best] || []).length >= 2) return { type: "pattern", pattern: best, why: "several recent misses on " + E.patternName[best] };
     const g = E.gaps(r)[0];
     if (g) return { type: "pattern", pattern: g, why: "accuracy on " + E.patternName[g] + " is below 85%" };
     if (r.pause && r.pause.flag) return { type: "pause", why: "often reads through periods without stopping (estimated from timing)" };
@@ -621,22 +641,50 @@
       const paced = r.sessions.filter(function (x) { return x.wcpm != null && x.lvl === r.level && x.valid !== false; }).slice(0, 3);
       if (paced.length >= 2) {
         const pace = paced.reduce(function (a, x) { return a + x.wcpm; }, 0) / paced.length;
-        if (pace < E.wcpmTarget(lvl.grade) - 15) return { type: "fluency", why: "reading pace is well under the typical grade " + lvl.grade + " pace" };
+        if (pace < E.paceNeed(lvl.grade)) return { type: "fluency", why: "reading pace is well under the typical grade " + lvl.grade + " pace" };
       }
     }
     return null;
   };
   /* Bring an older saved reader up to the current shape. */
   E.migrate = function (r) {
-    if (!r || (r.v || 1) >= 2) return r;
+    if (!r) return r;
+    if ((r.v || 1) < 3) migrate3(r);
+    if ((r.v || 1) >= 2) return r;
     r.v = 2;
     r.pm = r.pm || {}; r.comp = r.comp || {}; r.stickers = r.stickers || [];
     r.unit = r.unit || freshUnit(); r.unit.intro = r.unit.intro || [];
     if (C.levels[r.level] && C.levels[r.level].kind === "grade") r.unit.passes = 0;   /* earlier sessions could be tapped through */
     r.sessions.forEach(function (x) { if (x.wcpm != null && x.wcpm > 230) { x.wcpm = null; x.valid = false; } });
+    r.v = 3;
     return r;
   };
 
+  /* Version 18 (Dec 2026). What was learned from the first weeks of real use:
+     - Letters the evaluation found a child could name were skipped as "known" without their sounds
+       ever being taught. At a letter stop, every letter is now taught; the stop starts again.
+     - Before the on-device listening, a fluent reader's little words ("the", "it") and many others
+       were marked wrong by mishearing, which filled the practice list and sent readers back to rules
+       they knew. For readers past the early stops, those lists start clean; stars, stickers, the
+       stop on the trail, session history and accuracy by pattern are kept.
+     - Stories written by the old key-based story writer are let go. */
+  function migrate3(r) {
+    const was = r.v || 1;
+    r.ageAt = r.ageAt || r.createdAt || Date.now();
+    r.seen = r.seen || { passages: [], listen: [] };
+    r.seen.passages = r.seen.passages || []; r.seen.listen = r.seen.listen || [];
+    r.unit = r.unit || freshUnit();
+    const lvl = C.levels[r.level];
+    if (lvl && lvl.kind === "unit" && C.units[lvl.unit].letters) { r.unit = freshUnit(); }
+    if (lvl && (lvl.kind === "grade" || (lvl.kind === "unit" && lvl.unit >= 8))) {
+      r.words = {}; r.pm = {}; r.pmw = {}; r.mis = {}; r.misw = []; r.snd = {}; r.sndw = {};
+      if (r.unit) { r.unit.low = 0; }
+    }
+    if (r.next && (r.next.gen || !r.next.bank)) r.next = null;
+    r.resume = null;
+    r.v = Math.max(was, 2) === 2 && was < 2 ? was : 3;
+    if (was >= 2) r.v = 3;
+  }
   E.wcpmTarget = function (grade, when) {
     const row = C.wcpm[Math.max(1, Math.min(8, grade))];
     const m = (when ? new Date(when) : new Date()).getMonth();
@@ -724,7 +772,16 @@
   E.soundTapItems = function (pool, focus, n, rnd) {
     rnd = rnd || Math.random;
     pool = pool.filter(function (l) { return C.letters[l]; });
-    const targets = shuffle((focus && focus.length ? focus : pool).filter(function (l) { return pool.indexOf(l) >= 0; }), rnd);
+    const want = shuffle((focus && focus.length ? focus : pool).filter(function (l) { return pool.indexOf(l) >= 0; }), rnd);
+    /* The letters being learned come up twice; letters met before are mixed in between, so a new
+       letter is told apart from the old ones and the old ones stay fresh. */
+    const older = shuffle(pool.filter(function (l) { return want.indexOf(l) < 0; }), rnd);
+    let targets = [];
+    if (older.length && want.length * 2 + 1 <= n) {
+      targets = want.concat([older[0]], want);
+      for (let k = 1; targets.length < n; k++) targets.push(older[k % older.length]);
+    } else { for (let k = 0; k < n; k++) targets.push(want[k % want.length]); }
+    targets = targets.slice(0, n);
     const out = [];
     for (let k = 0; k < n && pool.length >= 2; k++) {
       const t = targets[k % targets.length];
@@ -762,8 +819,59 @@
     };
   };
 
-  /* ================= Lesson planning ================= */
+  /* ================= Lesson planning =================
+     A session is built to fit the reader's time. Each activity has a cost in minutes (measured on
+     a real laptop, where Pip makes speech about as fast as she says it), and the plan takes
+     activities in order of importance until the time is used: the things that must happen today
+     first (new letters, word reading, the reading itself), then the lesson that is due, then one
+     or two games that take turns from day to day. Nothing is squeezed in: what does not fit
+     comes tomorrow. */
+  E.cost = function (a, r) {
+    const age = (r && r.age) || 7, wee = age <= 4, slow = age <= 6;
+    switch (a.type) {
+      case "song": return wee ? 1.4 : 1.2;
+      case "pa": {
+        const first = a.kinds[0], lesson = r && E.paNeedsLesson(r, first) ? (first === "syll" ? 3.0 : 2.3) : 0;
+        return lesson + (a.kinds.length - (lesson ? 1 : 0)) * (wee ? 0.7 : 0.55);
+      }
+      case "letter": return a.letters.reduce(function (m, l) { return m + ((a.introduce || !(r && r.letters[l])) ? 1.1 : 0.7); }, 0);
+      case "write": return a.letters.length * (wee ? 1.8 : 1.5);
+      case "soundtap": return 0.3 + (a.n || 3) * (wee ? 0.35 : 0.3);
+      case "rule": {
+        const screens = a.full ? 5 : 2, checks = a.full ? 3 : 2;
+        return screens * 0.4 + checks * 0.35 + (a.lean ? 0 : (a.words || []).length * 0.45 + (a.full ? 0.8 : 0));
+      }
+      case "contrast": return 4;
+      case "words": return 0.4 + (a.items || []).reduce(function (m, x) { return m + (x.kind === "new" ? (slow ? 0.6 : 0.45) : 0.35); }, 0);
+      case "build": return (a.words || []).length * 0.7;
+      case "chain": return 0.4 + ((a.words || []).length - 1) * 0.45;
+      case "read": {
+        if (a.source === "passage") { const g = a.grade || 3, words = { 3: 130, 4: 150, 5: 170, 6: 200, 7: 215, 8: 235 }[g] || 150; return 1.2 + words / Math.max(60, E.wcpmTarget(g) * 0.8); }
+        return 0.5 + (a.count || 3) * (wee ? 0.55 : slow ? 0.4 : 0.3) + (a.model ? 0.4 : 0);
+      }
+      case "quiz": return a.source === "passage" ? 2.2 : 1.0;
+      case "listen": return 2.6;
+      case "wordpart": return 2.2;
+      case "retell": return 1.6;
+      case "reread": return 2.4;
+      default: return 1;
+    }
+  };
   E.minutes = function (r) { return r.minutes || C.minutesForAge(r.age || 7); };
+  const STAGE_ORDER = { song: 0, pa: 1, letter: 10, write: 11, rule: 12, contrast: 12, wordpart: 13, soundtap: 20, words: 21, build: 22, chain: 23, read: 30, quiz: 31, retell: 32, reread: 33, listen: 34 };
+  /* Take activities in order of importance until the time is used. must: always in. */
+  function fit(cands, r, minutes) {
+    const cap = minutes * 1.12;
+    let total = 0;
+    const out = [];
+    cands.forEach(function (c) {
+      if (!c || !c.act) return;
+      const m = E.cost(c.act, r);
+      if (c.must || total + m <= cap) { total += m; c.act.min = Math.round(m * 10) / 10; if (!c.must) c.act.optional = true; out.push(c.act); }
+    });
+    out.sort(function (x, y) { return (STAGE_ORDER[x.type] - STAGE_ORDER[y.type]); });
+    return { acts: out, total: Math.round(total * 10) / 10 };
+  }
   function lettersThrough(unitIdx) {
     let out = [];
     if (unitIdx < 0) return out;
@@ -798,10 +906,24 @@
     return { type: "rule", pattern: pattern, unit: PATTERN_UNIT[pattern], words: words };
   }
   E.ruleAct = ruleAct;
+  /* The next passage for this grade: one not read yet; when every one has been read, the one read
+     longest ago comes round again (a second reading builds smoothness). */
   E.pickPassage = function (r, grade) {
     const pool = C.passages.filter(function (p) { return p.grade === grade; });
-    const fresh = pool.filter(function (p) { return r.seen.passages.indexOf(p.id) < 0; });
-    return fresh.length ? fresh[0] : null;
+    const seen = r.seen.passages || [];
+    const fresh = pool.filter(function (p) { return seen.indexOf(p.id) < 0; });
+    if (fresh.length) {
+      /* stories and fact pieces take turns */
+      const lastId = seen.filter(function (id) { return pool.some(function (p) { return p.id === id; }); }).slice(-1)[0];
+      const last = pool.filter(function (p) { return p.id === lastId; })[0];
+      const other = last ? fresh.filter(function (p) { return p.kind !== last.kind; }) : [];
+      return (other.length ? other : fresh)[0];
+    }
+    return null;
+  };
+  E.oldestPassage = function (r, grade) {
+    const pool = C.passages.filter(function (p) { return p.grade === grade; }), seen = r.seen.passages || [];
+    return pool.slice().sort(function (x, y) { return seen.indexOf(x.id) - seen.indexOf(y.id); })[0] || null;
   };
   E.pickListen = function (r) {
     const fresh = C.listen.filter(function (s) { return r.seen.listen.indexOf(s.id) < 0; });
@@ -848,115 +970,159 @@
     return best && best.length >= 3 ? best.map(function (i) { return words[i].w; }) : null;
   };
 
-  /* Build today's lesson around the reader's biggest need. env: { mic, bonus }.
-     Activities marked optional are dropped when time runs out. */
+  /* Build today's lesson around the reader's biggest need. env: { mic, bonus }. */
   E.plan = function (r, env) {
     env = env || {};
-    const lvl = C.levels[r.level], age = r.age || 7, young = age <= 6;
-    const acts = [], due = E.dueWords(r, 3).map(function (w) { return { w: w, kind: "review" }; });
+    const lvl = C.levels[r.level], age = r.age || 7, wee = age <= 4, young = age <= 6;
+    const minutes = env.bonus ? Math.max(3, Math.round(E.minutes(r) / 2)) : E.minutes(r);
+    const day = r.sessionCount || 0, cands = [];
+    const add = function (act, must) { if (act) cands.push({ act: act, must: !!must }); };
+    const due = E.dueWords(r, young ? 1 : 3).map(function (w) { return { w: w, kind: "review" }; });
+    const openPA = C.paOrder.some(function (k) { return E.paStatus(r, k) !== "strong"; });
+    /* One sound game at a time, taught first, until it is strong; then the next one. */
+    const paAct = function (n) {
+      const kind = E.paNext(r), kinds = [];
+      for (let k = 0; k < n; k++) kinds.push(kind);
+      return { type: "pa", kinds: kinds };
+    };
     if (lvl.kind === "pre") {
       const known = E.knownLetters(r);
       const next = C.letterOrder.filter(function (l) { return !E.letterKnown(r, l); })[0];
-      /* One sound game at a time, taught first, until it is strong; then a quick look back at an
-         earlier one so it stays strong. */
-      const kind = E.paNext(r), done = C.paOrder.filter(function (k) { return k !== kind && E.paStatus(r, k) === "strong"; });
-      /* Warm up with the alphabet song (every session for the youngest, every other one later). */
-      if (!env.bonus && (age <= 4 || r.sessionCount % 2 === 0)) acts.push({ type: "song", optional: true });
-      acts.push({ type: "pa", kinds: [kind, kind].concat(done.length ? [done[r.sessionCount % done.length]] : age >= 5 ? [kind] : []) });
-      const review = known.length ? [known[r.sessionCount % known.length]] : [];
-      if (!env.bonus && next) acts.push({ type: "letter", letters: [next].concat(review) });
-      /* Then write the new letter by hand. */
-      if (!env.bonus && next) acts.push({ type: "write", letters: [next], optional: true });
-      const pool = known.concat(next ? [next] : []).slice(-6);
-      if (pool.length >= 2) acts.push({ type: "soundtap", pool: pool, focus: next ? [next] : null, n: 3 });
-      else if (next) acts.push({ type: "letter", letters: [C.letterOrder[1]] }, { type: "soundtap", pool: [next, C.letterOrder[1]], focus: null, n: 3 });
-      if (!env.bonus) acts.push({ type: "listen" });
-      return { minutes: E.minutes(r), acts: acts, focus: null };
+      /* The very first letters come as a pair, so there is something to tell apart. */
+      const second = known.length ? null : C.letterOrder.filter(function (l) { return l !== next && !E.letterKnown(r, l); })[0];
+      const pool = known.concat(next ? [next] : [], second ? [second] : []).slice(-5);
+      const tap = pool.length >= 2 ? { type: "soundtap", pool: pool, focus: next && !second ? [next] : null, n: 3 } : null;
+      if (env.bonus) { add(paAct(2), true); add(tap); add({ type: "listen" }); const fb = fit(cands, r, minutes); return { minutes: minutes, acts: fb.acts, focus: null, total: fb.total }; }
+      /* Three kinds of day take turns: a letter day, a letter-and-writing day, and a story day. */
+      const kindOfDay = day % 3;
+      if (next) add({ type: "letter", letters: second ? [next, second] : [next] }, true);
+      if (kindOfDay === 2) {
+        add({ type: "listen" }, true); add(paAct(1)); add(tap); add({ type: "song" });
+      } else {
+        add(paAct(E.paNeedsLesson(r, E.paNext(r)) ? 1 : 2), true); add(tap);
+        if (kindOfDay === 1 && next) add({ type: "write", letters: [next] });
+        add({ type: "song" }); add({ type: "listen" });
+        if (kindOfDay !== 1 && next) add({ type: "write", letters: [next] });
+      }
+      const f = fit(cands, r, minutes);
+      return { minutes: minutes, acts: f.acts, focus: null, total: f.total };
     }
     const focus = E.focus(r);
     let rule = focus && focus.type === "pattern" && !env.bonus ? ruleAct(focus.pattern, r) : null;
     /* A sound that keeps getting mixed up: the lesson opens with the two sounds side by side. */
     const contrast = focus && focus.type === "contrast" && !env.bonus ? { type: "contrast", key: focus.key, exp: focus.exp, got: focus.got } : null;
-    if (contrast) acts.push(contrast);
-    const probes = env.bonus ? [] : probeItems(r, 2);
     if (lvl.kind === "unit") {
       const u = C.units[lvl.unit], st = r.unit;
-      const nNew = env.bonus ? 4 : lvl.unit < 4 ? 4 : 5;
-      const nSent = env.bonus ? 3 : lvl.unit < 4 ? 3 : 4;
-      let wordPool = u.words, sentPool = u.sentences;
+      /* Older readers at a phonics stop have longer sessions: more new words and a longer read. */
+      const nNew = env.bonus ? 3 : wee ? 2 : young ? 3 : age <= 7 ? 4 : Math.max(5, Math.min(8, Math.round(minutes / 3)));
+      const nSent = env.bonus ? 2 : wee ? 2 : young ? 3 : Math.max(4, Math.min(6, Math.round(minutes / 3.5)));
+      let wordPool = u.words, sentPool = u.sentences, fresh = [], have = null;
       if (u.letters) {
-        /* Letter stops: up to three new letters a session. Words and sentences appear only once
-           every letter in them has been introduced, so nothing asks for a letter not yet taught. */
+        /* Letter stops: new letters each session (one for the youngest, two at five and six, three
+           after that). Every letter is taught as a Letter Friend, even one the evaluation found the
+           reader could already name: naming a letter is not the same as knowing its sound. Words
+           and sentences appear only once every letter in them has been taught. */
         st.intro = st.intro || [];
-        /* Letters this reader already knows (from the evaluation or from practice) are not taught again. */
-        u.letters.forEach(function (l) { if (st.intro.indexOf(l) < 0 && E.letterKnown(r, l)) st.intro.push(l); });
-        const fresh3 = env.bonus ? [] : u.letters.filter(function (l) { return st.intro.indexOf(l) < 0; }).slice(0, 3);
-        const have = lettersThrough(lvl.unit - 1).concat(st.intro, fresh3);
+        fresh = env.bonus ? [] : u.letters.filter(function (l) { return st.intro.indexOf(l) < 0; }).slice(0, wee ? 1 : young ? 2 : 3);
+        have = lettersThrough(lvl.unit - 1).concat(st.intro, fresh);
         const spellable = function (w) { return E.plain(w).toLowerCase().split("").every(function (ch) { return have.indexOf(ch) >= 0; }); };
         const heart = {};
         for (let k = 0; k <= lvl.unit; k++) C.units[k].sight.forEach(function (w) { heart[w.toLowerCase()] = 1; });
         wordPool = u.words.filter(spellable);
         sentPool = u.sentences.filter(function (s) { return E.plainWords(s).every(function (w) { return heart[w] || spellable(w); }); });
-        if (!env.bonus) {
-          if (young) { const kind = E.paNext(r); acts.push({ type: "pa", kinds: [kind, kind, kind] }); }
-          if (fresh3.length) acts.push({ type: "letter", letters: fresh3, introduce: true });
-          if (fresh3.length && age <= 7) acts.push({ type: "write", letters: [fresh3[0]], optional: true });
-          acts.push({ type: "soundtap", pool: have, focus: st.intro.concat(fresh3), n: 4 });
+      }
+      /* 1. Today's new letters. */
+      if (fresh.length) add({ type: "letter", letters: fresh, introduce: true }, true);
+      /* This stop's reading rule (on the letter stops: blending). The first time, it is taught in
+         full before any word is read, and that day has fewer new words. After that it comes back in
+         full once more, then as a short look back every third session. For a young reader the rule
+         lesson is the screens and a quick check; the word reading that follows is its practice. */
+      /* (Not for the youngest: at three and four, Pip shows blending word by word instead.) */
+      const canRule = !wee && !env.bonus && C.rules[u.pattern] && !(rule && rule.pattern === u.pattern) && (!u.letters || wordPool.length >= 2);
+      const ruleNew = canRule && (r.rules || {})[u.pattern] == null;
+      const ruleDue = canRule && !ruleNew && (st.n < 2 || st.n % 3 === 0);
+      const ruleFor = function (full) { return { type: "rule", pattern: u.pattern, unit: lvl.unit, full: full, lean: young, words: take(wordPool, 0, young ? 3 : full ? 5 : 3).map(function (w) { return { w: E.plain(w), marked: w, kind: "rule" }; }) }; };
+      if (ruleNew) add(ruleFor(true), true);
+      /* 2. Word reading: new words (taught first), a word that is due back, a heart word. */
+      const few = ruleNew && young;
+      const newWords = take(wordPool, st.ptrW, Math.min(few ? 2 : nNew, wordPool.length)).map(function (w) { return { w: E.plain(w), marked: w, kind: "new" }; });
+      const sight = u.sight.filter(function (w) { return !E.sightKnown(r, w); }).slice(0, young ? 1 : 2).map(function (w) { return { w: w, kind: "sight" }; });
+      const probes = env.bonus || young || lvl.unit < 4 ? [] : probeItems(r, 2);
+      const items = few ? newWords : newWords.concat(due, wordPool.length ? sight : [], probes);
+      const wordsAct = items.length ? { type: "words", teach: st.n === 0 && !env.bonus && !ruleNew && !ruleDue ? u.teach : null, items: items, newCount: newWords.length } : null;
+      /* 3. The reading: a little book or the stop's own sentences. */
+      const hasRead = sentPool.length > 0;
+      const readAct = hasRead ? { type: "read", source: "unit", unit: lvl.unit, sentences: take(sentPool, st.ptrS, nSent), count: Math.min(nSent, sentPool.length), stops: !!(focus && focus.type === "pause"), model: lvl.unit < 4 && st.n < 2 } : null;
+      /* Tap the letter for a sound: how new letters become known. */
+      const tapAct = u.letters && !env.bonus ? { type: "soundtap", pool: have, focus: st.intro.concat(fresh).slice(-3), n: wee ? 3 : 4 } : null;
+      if (wee) {
+        /* Four and under: letters and their sounds come first (they are what Pip can check), then
+           saying a book back and trying words, which take turns to be first. */
+        add(tapAct, true);
+        if (day % 2) { add(wordsAct); add(readAct); } else { add(readAct); add(wordsAct); }
+      } else { add(wordsAct, true); add(readAct, true); }
+      /* 4. A lesson that is due: two sounds side by side, a gap from an earlier stop, or a look
+            back at this stop's rule. */
+      if (contrast) add(contrast);
+      if (rule && !wee) { rule.full = true; rule.lean = young; add(rule); }
+      if (ruleDue) add(ruleFor(st.n < 2));
+      /* 5. */
+      if (!wee) add(tapAct);
+      /* A second helping at a letter stop before there are words to read: letter taps and a story. */
+      if (env.bonus && u.letters && !wordsAct && !readAct) {
+        if (have.length >= 2) add({ type: "soundtap", pool: have, focus: st.intro.slice(-3), n: 3 }, true);
+        add({ type: "listen" }, have.length < 2);
+      }
+      /* 6. Questions about the book. */
+      if (hasRead && !wee) add({ type: "quiz" });
+      /* 7. A young reader keeps one sound game going until all four are strong. */
+      if (young && !env.bonus && lvl.unit < 8 && openPA) add(paAct(young && minutes >= 8 ? 2 : 1));
+      /* 8. Games that take turns from day to day. */
+      if (!env.bonus) {
+        const extras = [];
+        if (fresh.length && age <= 7) extras.push({ type: "write", letters: [fresh[0]] });
+        if (lvl.unit < 16) {
+          const buildable = newWords.filter(function (x) { return x.w.length <= 6 && E.graphemes(x.w).length <= 5; }).slice(0, young ? 1 : 2).map(function (x) { return x.w; });
+          if (buildable.length) extras.push({ type: "build", words: buildable });
         }
-      }
-      /* Past the letter stops, a young reader keeps one sound game going until all four are strong. */
-      if (!u.letters && young && !env.bonus && lvl.unit < 8 && C.paOrder.some(function (k) { return E.paStatus(r, k) !== "strong"; })) {
-        const kind = E.paNext(r); acts.push({ type: "pa", kinds: [kind, kind] });
-      }
-      /* Every stop opens with a proper lesson on its reading rule: the first two sessions in full, then
-         a short review every third session. On the letter stops the rule is blending, once there are
-         enough letters to blend. */
-      let teachRule = false;
-      if (!env.bonus && C.rules[u.pattern] && !(rule && rule.pattern === u.pattern)) {
-        const enough = !u.letters || wordPool.length >= 2;
-        if (enough && (st.n < 2 || st.n % 3 === 0)) {
-          acts.push({ type: "rule", pattern: u.pattern, unit: lvl.unit, full: st.n < 2, words: take(wordPool, 0, 6).map(function (w) { return { w: E.plain(w), marked: w, kind: "rule" }; }) });
-          teachRule = true;
+        if (lvl.unit < 8) {
+          const chain = E.wordChain(wordPool.concat(u.letters ? [] : (u.extra || [])), young ? 4 : 5);
+          if (chain) extras.push({ type: "chain", words: chain, letters: u.letters ? lettersThrough(lvl.unit - 1).concat(st.intro || []) : null });
+          if (young) extras.push({ type: "listen" });
         }
+        for (let k = 0; k < extras.length; k++) add(extras[(day + k) % extras.length]);
       }
-      if (rule) { rule.full = true; acts.push(rule); }
-      const fresh = take(wordPool, st.ptrW, nNew).map(function (w) { return { w: E.plain(w), marked: w, kind: "new" }; });
-      const sight = u.sight.filter(function (w) { return !E.sightKnown(r, w); }).slice(0, 2).map(function (w) { return { w: w, kind: "sight" }; });
-      acts.push({ type: "words", teach: st.n === 0 && !env.bonus && !teachRule ? u.teach : null, items: fresh.concat(due, sight, probes), newCount: fresh.length });
-      if (!env.bonus && lvl.unit < 16) {
-        const buildable = fresh.filter(function (x) { return x.w.length <= 6 && E.graphemes(x.w).length <= 5; }).slice(0, 2).map(function (x) { return x.w; });
-        if (buildable.length) acts.push({ type: "build", words: buildable, optional: lvl.unit >= 8 });
-      }
-      /* A word chain: one sound changes at a time (sat, sit, pit, pin). */
-      if (!env.bonus && lvl.unit < 8) {
-        const chainPool = wordPool.concat(u.letters ? [] : (u.extra || []));
-        const chain = E.wordChain(chainPool, young ? 4 : 5);
-        if (chain) acts.push({ type: "chain", words: chain, letters: u.letters ? lettersThrough(lvl.unit - 1).concat(st.intro || []) : null, optional: true });
-      }
-      if (sentPool.length) {
-        acts.push({ type: "read", source: "unit", unit: lvl.unit, sentences: take(sentPool, st.ptrS, nSent), count: Math.min(nSent, sentPool.length), stops: !!(focus && focus.type === "pause"), model: lvl.unit < 4 && st.n < 2 });
-        acts.push({ type: "quiz", optional: true });
-      }
-      if (!env.bonus && lvl.unit < 8) acts.push({ type: "listen", optional: true });
-      return { minutes: E.minutes(r), acts: acts, focus: focus };
+      const f = fit(cands, r, minutes);
+      return { minutes: minutes, acts: f.acts, focus: focus, total: f.total };
     }
     const g = lvl.grade, list = C.parts[g];
     let partIdx = 0, least = Infinity;
     list.forEach(function (p, i) { const n = r.parts[g + ":" + p.p] || 0; if (n < least) { least = n; partIdx = i; } });
     const passage = E.pickPassage(r, g);
+    const probes = env.bonus ? [] : probeItems(r, 2);
+    add({ type: "read", source: "passage", grade: g, passage: passage ? passage.id : null, timed: true, stops: !!(focus && focus.type === "pause") }, true);
+    add({ type: "quiz", source: "passage", tip: focus && focus.type === "comp" ? focus.kind : null }, true);
+    add({ type: "words", teach: null, items: due.concat(probes), focusFromPassage: true, newCount: 0 }, true);
     /* A gap lesson replaces the word-part lesson for the day: one new idea per session. */
-    if (rule) { rule.full = true; acts.push(rule); } else if (!env.bonus && !contrast) acts.push({ type: "wordpart", grade: g, idx: partIdx });
-    acts.push({ type: "words", teach: null, items: due.concat(probes), focusFromPassage: true, newCount: 0 });
-    acts.push({ type: "read", source: "passage", grade: g, passage: passage ? passage.id : null, timed: true, stops: !!(focus && focus.type === "pause") });
-    acts.push({ type: "quiz", tip: focus && focus.type === "comp" ? focus.kind : null });
-    if (!env.bonus) acts.push({ type: "retell", optional: true }, { type: "reread", optional: !(focus && focus.type === "fluency") });
-    return { minutes: E.minutes(r), acts: acts, focus: focus };
+    if (contrast) add(contrast);
+    else if (rule) { rule.full = true; add(rule); }
+    else if (!env.bonus) add({ type: "wordpart", grade: g, idx: partIdx });
+    if (!env.bonus) {
+      const fluency = focus && focus.type === "fluency";
+      if (fluency) { add({ type: "reread" }); add({ type: "retell" }); } else { add({ type: "retell" }); add({ type: "reread" }); }
+    }
+    const f = fit(cands, r, minutes);
+    return { minutes: minutes, acts: f.acts, focus: focus, total: f.total };
   };
 
   /* ================= After a session: update memory and move along the trail ================= */
   /* What "proficient" means at each kind of stop. One place, so the trail, the rules and the
      grown-up view all agree. */
-  E.bar = { unitWords: 0.8, unitRead: 0.9, unitPasses: 2, gradeRead: 0.95, gradeQuiz: 0.75, gradePace: 10, gradePasses: 4 };
+  /* gradePace: a reading passes on pace at three quarters of the typical pace for the grade and
+     season (about the 25th percentile in the Hasbrouck and Tindal norms). Reading to a computer
+     that follows along is slower than reading to a person, and the listening runs a little behind. */
+  E.bar = { unitWords: 0.8, unitRead: 0.9, unitPasses: 2, gradeRead: 0.95, gradeQuiz: 0.75, gradePace: 0.75, gradePasses: 4 };
+  E.paceNeed = function (grade, when) { return Math.round(E.wcpmTarget(grade, when) * E.bar.gradePace); };
   E.finish = function (r, s) {
     const lvl = C.levels[r.level], st = r.unit, B = E.bar;
     const valid = s.valid !== false;
@@ -967,6 +1133,18 @@
     st.n++;
     if (lvl.kind === "pre") {
       if (E.knownLetters(r).length >= 6) change = 1;
+    } else if (lvl.kind === "unit" && (r.age || 7) <= 4 && rAcc == null) {
+      /* Four and under: Pip cannot judge their words by ear (see the listening notes), so a little
+         reader moves along the letter stops by what can be judged: every letter of the stop taught,
+         and the right letter tapped for its sound. Past the letter stops they stay put until a
+         grown-up moves them on or they turn five. */
+      const u = C.units[lvl.unit];
+      if (u.letters && valid) {
+        const taught = (st.intro || []).length >= u.letters.length;
+        const taps = s.taps && s.taps.n >= 3 ? s.taps.c / s.taps.n : null;
+        if (taught && taps != null && taps >= 0.75) st.passes++;
+        if (st.passes >= B.unitPasses && u.letters.every(function (l) { return E.letterKnown(r, l); })) change = 1;
+      }
     } else if (lvl.kind === "unit") {
       if (rAcc != null && valid) {
         const pass = rAcc >= B.unitRead && (wAcc == null || wAcc >= B.unitWords);
@@ -978,7 +1156,7 @@
       }
     } else if (rAcc != null && valid) {
       const target = E.wcpmTarget(lvl.grade, s.date);
-      const paceOk = s.read.wcpm == null || s.read.wcpm >= target - B.gradePace;
+      const paceOk = s.read.wcpm == null || s.read.wcpm >= E.paceNeed(lvl.grade, s.date);
       const pass = rAcc >= B.gradeRead && (qAcc == null || qAcc >= B.gradeQuiz) && paceOk;
       const ace = rAcc >= 0.98 && qAcc === 1 && s.read.wcpm != null && s.read.wcpm >= target + 10;
       st.passes += ace ? 2 : pass ? 1 : 0;
@@ -1116,7 +1294,7 @@
     }
     const rd = avg("r"), q = avg("q"), pace = avg("wcpm"), target = E.wcpmTarget(lvl.grade);
     items.push({ label: "Read the words right", ok: rd != null && rd >= B.gradeRead * 100, detail: rd == null ? "not yet" : rd + "% (needs " + B.gradeRead * 100 + "%)" });
-    items.push({ label: "Read smoothly", ok: pace != null && pace >= target - B.gradePace, detail: pace == null ? "not yet" : pace + " words a minute (needs " + (target - B.gradePace) + ")" });
+    items.push({ label: "Read smoothly", ok: pace != null && pace >= E.paceNeed(lvl.grade), detail: pace == null ? "not yet" : pace + " words a minute (needs " + E.paceNeed(lvl.grade) + ")" });
     items.push({ label: "Understand the story", ok: q != null && q >= B.gradeQuiz * 100, detail: q == null ? "not yet" : q + "% (needs " + B.gradeQuiz * 100 + "%)" });
     return { items: items, passes: Math.min(st.passes, B.gradePasses), need: B.gradePasses, unit: "strong readings" };
   };
@@ -1209,7 +1387,9 @@
     const age = r.age || 7;
     Object.keys(ev.letters || {}).forEach(function (l) {
       const had = r.letters[l];
-      if (ev.letters[l]) { if (!had || had[1] < 3) r.letters[l] = [3, 3]; }
+      /* Right in the check: known for placing the reader (its sound is still taught at its stop).
+         At three and four a right tap can be a lucky one, so it is a head start, not yet "known". */
+      if (ev.letters[l]) { if (!had || had[1] < 3) r.letters[l] = age <= 4 ? [2, 2] : [3, 3]; }
       else if (!had) r.letters[l] = [1, 0];
     });
     r.pa = r.pa || {};
@@ -1254,7 +1434,7 @@
       const known = E.knownLetters(r);
       let learning = [];
       if (lvl.kind === "pre") learning = C.letterOrder.filter(function (l) { return !E.letterKnown(r, l); }).slice(0, 3);
-      else if (C.units[lvl.unit].letters) learning = C.units[lvl.unit].letters.filter(function (l) { return !E.letterKnown(r, l); });
+      else if (C.units[lvl.unit].letters) learning = C.units[lvl.unit].letters.filter(function (l) { return ((r.unit && r.unit.intro) || []).indexOf(l) < 0; });
       if (learning.length) now.push("Letters: " + learning.join(", ") + ". Each one is taught as a Letter Friend (the letter drawn as a picture of its sound), written by hand, then practiced.");
       if (known.length) strong.push("Knows " + known.length + " letter" + (known.length > 1 ? "s" : "") + ": " + known.join(" "));
       const open = C.paOrder.filter(function (k) { return E.paStatus(r, k) !== "strong"; });
@@ -1327,7 +1507,7 @@
       if (paced.length) {
         const pace = Math.round(paced.reduce(function (a, s) { return a + s.wcpm; }, 0) / paced.length), target = E.wcpmTarget(lvl.grade);
         out.push("Reading pace is about " + pace + " words correct per minute. A typical grade " + lvl.grade + " reader at this time of year reads about " + target + ". " +
-          (pace >= target - 10 ? "Pace is on track." : "Repeated readings are being added to build fluency."));
+          (pace >= E.paceNeed(lvl.grade) ? "Pace is on track." : "Repeated readings are being added to build fluency."));
       }
     }
     return out;

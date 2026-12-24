@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   const RR = window.RR, C = RR.CURR, E = RR.engine, P = RR.platform, K = window.EarsCore;
-  const el = P.el, S = P.S, Voice = P.Voice, Mic = P.Mic, Gen = P.Gen, Sfx = P.Sfx, Coach = P.Coach, pause = P.pause;
+  const el = P.el, S = P.S, Voice = P.Voice, Mic = P.Mic, Sfx = P.Sfx, Coach = P.Coach, pause = P.pause;
   const L = (RR.lessons = {});
   const CANCEL = { cancel: true }, BACK = { nav: "back" }, SKIP = { nav: "skip" };
   const A = {};
@@ -1779,6 +1779,9 @@
     } else {
       await showCards(run, "Reading rule: " + u.name, u.teach, a.words.slice(0, 4).map(function (x) { return { w: x.w, node: chunkText(x) }; }), "Let's go over a reading rule. " + u.teach, "Let's practice");
     }
+    /* For a young reader the lesson ends here: the word reading and the book that follow in the
+       same session are its practice (and the session stays short). */
+    if (a.lean) { r.rules[a.pattern] = r.sessionCount; return { n: checkN, c: checked }; }
     /* We do, then you do: read words that follow the rule, with help on any that are hard. */
     const results = await flash(run, a.words, { coach: true, say: "Now read these words. Use the rule. Tap the microphone first." });
     noteWords(r, a.words, results);
@@ -2012,7 +2015,14 @@
     }
     else if (lvl.kind === "grade") {
       const p = a.passage ? C.passages.filter(function (x) { return x.id === a.passage; })[0] : null;
-      if (p) run.story = passageStory(p); else if (RR.maker) run.story = RR.maker.make(r, {});
+      if (p) run.story = passageStory(p);
+      else {
+        /* Every passage for this grade has been read: a story Pip makes takes turns with a second
+           reading of the passage read longest ago (repeated reading builds smoothness). */
+        const again = E.oldestPassage(r, lvl.grade);
+        if (again && (r.sessionCount % 2 === 0 || !RR.maker)) { run.story = passageStory(again); run.again = true; }
+        else if (RR.maker) run.story = RR.maker.make(r, {});
+      }
     }
   }
 
@@ -2020,7 +2030,10 @@
      how it went. o: { story, paged, timed, heading, say, mini, stops } */
   async function readAloud(run, o) {
     const r = run.reader, story = o.story, pages = story.pages.map(function (p) { return p.t; });
-    const Lay = E.layout(pages, story.names), spans = [], n = Lay.T.length;
+    /* A reader past the early stops is not marked down for the little words ("the", "of") that run
+       together in fluent speech: the listening misses them too often to be fair. */
+    const lvlNow = C.levels[r.level], fluent = !!lvlNow && (lvlNow.kind === "grade" || (lvlNow.kind === "unit" && lvlNow.unit >= 10));
+    const Lay = E.layout(pages, story.names, { fluent: fluent }), spans = [], n = Lay.T.length;
     const paras = pages.map(function (txt, p) {
       const para = el("p");
       Lay.words.forEach(function (w, i) {
@@ -2135,7 +2148,7 @@
         ctl.appendChild(doneBtn); ctl.appendChild(pauseBtn); ctl.appendChild(tellBtn); ctl.appendChild(stuckBtn);
         if (o.paged && pages.length > 1) ctl.appendChild(nextBtn);
         note.textContent = "Listening. I will follow along as you read.";
-        let pointer = 0, firstAt = 0, lastAt = Date.now(), lastRun = 0, hinted = -1, resume = null, telling = false, pausedAt = 0;
+        let pointer = 0, firstAt = 0, lastAt = Date.now(), lastRun = 0, hinted = -1, resume = null, telling = false, pausedAt = 0, lost = 0;
         const seq = run.navSeq;
         const textIdx = [];
         let ti = 0;
@@ -2170,7 +2183,7 @@
             } else {
               const away = Date.now() - pausedAt;
               pausedAt = 0; Mic.resume && Mic.resume();
-              lastAt += away; if (firstAt) firstAt += away;
+              lastAt += away; if (firstAt) firstAt += away; lost += away;
               pauseBtn.textContent = "⏸ Pause"; pauseBtn.classList.add("quiet");
               book.classList.remove("paused"); note.textContent = "Listening. I will follow along as you read.";
             }
@@ -2219,6 +2232,7 @@
                 resume = null;
                 if (!ok) return end();
                 if (firstAt) firstAt += Date.now() - droppedAt;
+                lost += Date.now() - droppedAt;
                 lastAt = Date.now(); stuckBtn.hidden = true; Coach.hide();
                 note.textContent = "Listening. I will follow along as you read.";
               });
@@ -2301,6 +2315,13 @@
         await until(run, pause(250));
         lastDetails = Object.assign({}, Mic.details || {});
         ms = firstAt ? Math.max(0, lastAt - firstAt) + 400 : 0;
+        /* Pace is measured from when the words were said, not from when Pip finished checking them
+           (on a slower computer the checking runs behind the reader). */
+        const said = Object.keys(Mic.times || {}).map(function (k) { return Mic.times[k]; }).filter(function (t) { return isFinite(t); }).sort(function (x, y) { return x - y; });
+        if (said.length >= 8) {
+          const span = said[said.length - 1] - said[0], spoken = Math.round(span + span / (said.length - 1) - lost);
+          if (spoken > ms * 0.4 && spoken < ms) ms = spoken;
+        }
         score = E.score(Lay, Mic.text(), o.timed ? ms : 0);
         if (score.attempted > 0) {
           pauses = E.pauses(Lay, tAt, score.reached);
@@ -2316,14 +2337,29 @@
             const cw = E.clean(w.text).toLowerCase();
             if (w.n === 1 && suspect[w.t0] && score.wordStatus[i] === "ok" && doubt.length < 4 && !doubt.some(function (d) { return d.w === cw; })) doubt.push({ w: cw, as: suspect[w.t0] });
           });
-          if (doubt.length && !o.mini) {
-            const again = await flash(run, doubt, { noStars: true, say: "Let me hear a few words once more. Tap the microphone first, then read each one." });
-            doubt.forEach(function (d, k) {
-              if (again[k]) return;
-              Lay.words.forEach(function (w, i) { if (score.wordStatus[i] === "ok" && E.clean(w.text).toLowerCase() === d.w) { score.wordStatus[i] = "miss"; score.correct--; } });
-              if (score.missed.indexOf(d.w) < 0) score.missed.push(d.w);
-              score.heardAs[d.w] = again.heard[k] || d.as;
+          /* And a second chance: a word marked wrong in the reading is read once more, alone. Read
+             right, it was a slip of the tongue or of the listening, and it counts as read. Words Pip
+             had to tell the reader stay marked. */
+          const toldWords = {};
+          Object.keys(toldAt).forEach(function (wi) { toldWords[E.clean(Lay.words[wi].text).toLowerCase()] = 1; });
+          const retry = o.mini ? [] : score.missed.filter(function (w) { return !toldWords[w] && helped.indexOf(w) < 0 && E.tokens(w).length === 1 && !doubt.some(function (d) { return d.w === w; }); }).slice(0, young(r) ? 3 : 6);
+          const checkList = (o.mini ? [] : doubt.map(function (d) { return { w: d.w, as: d.as, doubt: true }; })).concat(retry.map(function (w) { return { w: w }; }));
+          if (checkList.length && Mic.ok()) {
+            const again = await flash(run, checkList, { noStars: true, say: "Let me hear a few words once more. Tap the microphone first, then read each one." });
+            checkList.forEach(function (d, k) {
+              if (d.doubt) {
+                if (again[k]) return;
+                Lay.words.forEach(function (w, i) { if (score.wordStatus[i] === "ok" && E.clean(w.text).toLowerCase() === d.w) { score.wordStatus[i] = "miss"; score.correct--; } });
+                if (score.missed.indexOf(d.w) < 0) score.missed.push(d.w);
+                score.heardAs[d.w] = again.heard[k] || d.as;
+              } else if (again[k]) {
+                Lay.words.forEach(function (w, i) { if (score.wordStatus[i] === "miss" && E.clean(w.text).toLowerCase() === d.w) { score.wordStatus[i] = "ok"; score.correct++; } });
+                score.missed = score.missed.filter(function (x) { return x !== d.w; });
+                delete score.heardAs[d.w];
+              }
             });
+            score.accuracy = score.attempted ? score.correct / score.attempted : 0;
+            showAll();
           }
           break;
         }
@@ -2482,24 +2518,20 @@
 
   A.read = async function (a, run) {
     const r = run.reader, lvl = C.levels[r.level];
-    if (run.gen && !run.genDone) {
-      act([el("div", { class: "pic", text: "✏️" }), el("p", { class: "prompt", text: "Pip is writing a new story just for you." }), el("p", { class: "hint", text: "This takes a few seconds." })]);
-      Voice.say("I am writing a new story just for you. One moment.");
-      await until(run, Promise.race([run.gen, pause(run.story ? 20000 : 45000)]));
-    }
     let repeat = null;
     if (!run.story) {
       const pool = C.passages.filter(function (p) { return p.grade === lvl.grade; });
       pool.sort(function (x, y) { return r.seen.passages.indexOf(x.id) - r.seen.passages.indexOf(y.id); });
       run.story = passageStory(pool[0]);
       if (r.seen.passages.indexOf(pool[0].id) >= 0) repeat = "\"" + pool[0].title + "\"";
-    } else if (run.story.bank === "unit" && L.needsFresh(r)) repeat = "these sentences";
+    } else if (run.again && !run.readStarted) repeat = "\"" + run.story.title + "\"";
+    else if (run.story.bank === "unit" && L.needsFresh(r)) repeat = "these sentences";
     if (repeat) {
-      /* Be straight about it: this is a repeat, not a new story. */
+      /* Be straight about it: this is a second reading, not a new story. */
       const ok = el("button", { class: "btn", type: "button", text: "Read it again", "data-primary": true });
-      act([el("div", { class: "pic", text: "📖" }), el("p", { class: "prompt", text: "No new story is ready yet, so today we read " + repeat + " again." }),
+      act([el("div", { class: "pic", text: "📖" }), el("p", { class: "prompt", text: "Today we read " + repeat + " again." }),
         el("p", { class: "hint", text: "Reading something a second time makes it smoother." }), ok]);
-      gate(ok, Voice.say("No new story is ready yet, so today we will read " + repeat.replace(/"/g, "") + " again. A second reading makes it smoother."), 90);
+      gate(ok, Voice.say("Today we will read " + repeat.replace(/"/g, "") + " again. A second reading makes it smoother. See if you can beat your last reading."), 90);
       await click(run, ok);
     }
     run.readStarted = true;
@@ -2519,7 +2551,6 @@
       r.pause = { n: res.pauses.n, p: res.pauses.p, low: rate < 0.3, flag: (rate < 0.3 && !!(prev && prev.low)) || (!!(prev && prev.flag) && rate < 0.6) };
     }
     run.lastRead = { story: story, wcpm: res.wcpm, acc: res.att ? res.c / res.att : 0 };
-    if (res.missed.length && Gen.ok()) run.fixGen = Gen.fix(r, res.missed.slice(0, 4));
     return { att: res.att, c: res.c, wcpm: res.wcpm, missed: res.missed, helped: res.helped, heard: res.heardAs, total: res.total, title: story.title || null, frac: res.frac, pauses: res.pauses && res.pauses.n >= 4 ? [res.pauses.p, res.pauses.n] : null };
   };
 
@@ -2553,9 +2584,7 @@
       await A.rule(ra, run);
       r.pm = r.pm || {}; r.pm[pat] = Math.max(r.pm[pat] || 0, 2);
     }
-    let sents = null;
-    if (run.fixGen) sents = await until(run, Promise.race([run.fixGen, pause(7000).then(function () { return null; })]));
-    if (!sents && story) sents = sentencesWith(story, a.words);
+    const sents = story ? sentencesWith(story, a.words) : null;
     if (sents && sents.length) {
       await readAloud(run, {
         story: { title: "", pages: sents.map(function (t) { return { t: t }; }), names: story ? story.names : [] },
@@ -2563,7 +2592,6 @@
         heading: "Now read these. They use your tricky words.", say: "Now read these sentences. They use your tricky words. Tap the microphone first, then read.",
       });
     }
-    run.fixGen = null;
     return { fixed: fixed, n: a.words.length };
   };
 
@@ -2597,6 +2625,13 @@
     return null;
   };
 
+  /* The choices of a question in a fresh order each time, so the right answer is never always in
+     the same place (in the built-in books it is written first). */
+  function mixQ(q) {
+    const order = E.shuffle(q.c.map(function (_, i) { return i; }));
+    return { q: q.q, k: q.k, c: order.map(function (i) { return q.c[i]; }), e: q.e ? order.map(function (i) { return q.e[i]; }) : [], a: order.indexOf(q.a) };
+  }
+  L._mixQ = mixQ;
   /* ================= Story time: the app reads, the child listens and answers ================= */
   A.listen = async function (a, run) {
     const r = run.reader, story = E.pickListen(r), n = story.pages.length;
@@ -2629,7 +2664,7 @@
     } else { next.hidden = false; await until(run, readDone); }
     const out = { n: 0, c: 0 };
     for (let k = 0; k < story.questions.length; k++) {
-      const q = story.questions[k];
+      const q = mixQ(story.questions[k]);
       const first = await ask(run, { prompt: q.q, say: q.q, options: q.c, choices: q.c.map(function (c, i) { return { label: c, emoji: q.e[i] }; }), answer: q.a,
         onWrong: function () { return "Not yet. Think about the story. " + q.q; } });
       out.n++; if (first) out.c++;
@@ -2678,7 +2713,7 @@
       await click(run, go);
     }
     for (let k = 0; k < story.questions.length; k++) {
-      const q = story.questions[k];
+      const q = mixQ(story.questions[k]);
       const first = await ask(run, {
         prompt: q.q, kind: "text", context: "Question " + (k + 1) + " of " + story.questions.length, story: story,
         say: aloud ? q.q : null, options: aloud ? q.c.map(function (c) { return c.replace(/[.!?]+$/, ""); }) : null,
@@ -2715,75 +2750,41 @@
     return out;
   };
 
-  /* ================= Retelling, with key points for a reader who is stuck ================= */
+  /* ================= Retelling: say it in your own words, then check the key points =================
+     Telling a story back is one of the best checks of understanding. Pip cannot follow free talk,
+     so the reader retells out loud (to a grown-up, or just to Pip), then sees the key points and
+     taps the ones they told. Nothing here can be failed; honest ticking is the point. */
   A.retell = async function (a, run) {
-    const r = run.reader, last = run.lastRead;
-    if (!last || !Mic.ok() || !Gen.ok() || !Mic.free) return null;
-    const points = (last.story.points || []).slice(0, 4);
-    const note = el("p", { class: "hint" }), ctl = el("div", { class: "row center" }), slot = el("div", { class: "row center" }), hints = el("div");
-    const hintBtn = el("button", { class: "btn quiet", type: "button", text: "💡 I need a hint", hidden: !points.length });
-    let usedHint = false, said = "";
-    hintBtn.addEventListener("click", function () {
-      usedHint = true; hintBtn.hidden = true; hints.textContent = "";
-      hints.appendChild(el("div", { class: "teach card" }, [el("h3", { text: "Key points" }), el("ul", { class: "plain" }, points.map(function (p) { return el("li", { text: p }); }))]));
+    const last = run.lastRead, points = last && last.story ? (last.story.points || []).slice(0, 4) : [];
+    if (points.length < 2) return null;
+    const told = el("button", { class: "btn", type: "button", text: "I told it", "data-primary": true });
+    act([el("div", { class: "pic", text: "💬" }), el("p", { class: "prompt", text: "Tell it back in your own words." }),
+      el("p", { class: "bigtalk", text: last.story.kind === "facts" ? "What was it about? What are two things you learned?" : "Who was in it? What happened first, next, and at the end?" }),
+      el("p", { class: "hint small", text: "Say it out loud, to a grown-up or to Pip. Then tap the button." }), told]);
+    gate(told, Promise.all([Voice.say("Now tell it back in your own words. Say it out loud. When you have told it, tap the button."), pause(9000)]), 120);
+    await click(run, told);
+    const picked = points.map(function () { return false; });
+    const done = el("button", { class: "btn", type: "button", text: "Done", "data-primary": true });
+    const rows = points.map(function (pt, i) {
+      const b = el("button", { class: "choice text retellpoint", type: "button", "aria-pressed": "false" }, [el("span", { class: "tickbox", text: "" }), el("span", { text: pt })]);
+      b.addEventListener("click", function () { Sfx.wake(); picked[i] = !picked[i]; b.setAttribute("aria-pressed", String(picked[i])); b.classList.toggle("right", picked[i]); b.firstChild.textContent = picked[i] ? "✓" : ""; });
+      return b;
     });
-    act([el("div", { class: "pic", text: "💬" }), el("p", { class: "prompt", text: "Tell me about what you just read, in your own words." }), slot, note, hints, ctl]);
-    ctl.appendChild(hintBtn);
-    let line = "Now tell me about what you just read, in your own words. Tap the microphone first, then talk.";
-    for (let round = 0; round < 3; round++) {
-      const mb = micButton();
-      slot.textContent = ""; slot.appendChild(mb); slot.appendChild(micLabel("Tap the mic first, then tell me,"));
-      Voice.say(line);
-      if (!(await micGo(run, mb, "Tap the microphone first, then tell me about the story."))) return null;
-      Coach.hide();
-      const done = el("button", { class: "btn green", type: "button", text: "Keep going", disabled: true });
-      slot.textContent = ""; slot.appendChild(done);
-      note.textContent = "Listening. Take your time.";
-      const why = await until(run, new Promise(function (resolve) {
-        const t0 = Date.now();
-        let lastLen = 0, lastChange = Date.now();
-        const off = Mic.on(function (kind) { if (kind === "state" && Mic.state === "idle") end("stopped"); });
-        const timer = setInterval(function () {
-          const len = E.tokens(Mic.text()).length, now = Date.now();
-          if (len !== lastLen) { lastLen = len; lastChange = now; }
-          if (len >= 8) { done.disabled = false; done.textContent = "I'm done"; }
-          if (run.cancelled || now - t0 > 90000) return end("time");
-          /* Silence: stop listening so the voice can offer the key points. */
-          if (now - lastChange > 13000 && len < 8) return end("quiet");
-          if (now - lastChange > 20000) return end("time");
-        }, 500);
-        done.addEventListener("click", function () { end("done"); }, { once: true });
-        function end(v) { off(); clearInterval(timer); resolve(v); }
-      }));
-      await Mic.stop();
-      said = (said + " " + Mic.text()).trim();
-      if (why !== "quiet" || E.tokens(said).length >= 8) break;
-      note.textContent = "";
-      line = points.length && !usedHint ? "If you are having a hard time remembering, tap the light bulb to see some key points. Then tap the microphone and tell me."
-        : "Take your time. Tap the microphone and tell me one thing that happened.";
-    }
-    if (E.tokens(said).length < 5) { Voice.say("That's okay. We can try retelling another day."); await until(run, pause(2200)); return null; }
-    slot.textContent = ""; hints.textContent = ""; hintBtn.hidden = true; note.textContent = "Thinking about what you said.";
-    const fb = await until(run, Promise.race([Gen.retell(r, storyText(last.story), said), pause(15000).then(function () { return null; })]));
-    if (!fb) { Voice.say("Thank you for telling me about it!"); star(run, 1); await until(run, pause(1800)); return { stars: 1 }; }
-    const stars = usedHint ? Math.min(2, fb.stars) : fb.stars;
-    const next = el("button", { class: "btn", type: "button", text: "Next", "data-primary": true });
-    act([
-      el("div", { class: "bigstars" }, [0, 1, 2].map(function (i) { return el("span", { class: i < stars ? "" : "off", text: "⭐" }); })),
-      el("p", { class: "prompt", text: fb.praise }), fb.tip ? el("p", { class: "hint", text: fb.tip }) : null, next,
-    ]);
+    act([el("p", { class: "prompt", text: "Which of these did you tell?" }), el("p", { class: "hint", text: "Tap each part you said. It is fine if you missed one." }), el("div", { class: "choices col" }, rows), done]);
+    gate(done, Voice.say("Here are the key parts. Tap each one you told."), 50);
+    await click(run, done);
+    const n = picked.filter(Boolean).length, stars = n >= points.length ? 3 : n >= 2 ? 2 : 1;
     star(run, stars);
-    gate(next, Voice.say(fb.praise + (fb.tip ? " " + fb.tip : "")), fb.praise.length + fb.tip.length);
-    await click(run, next);
-    return { stars: stars };
+    const say = n >= points.length ? "You told every key part. That is a full retelling!" : n >= 1 ? "Good retelling. Next time, see if you can tell every part." : "Thank you for telling it. Look at the key parts: next time, try to tell those.";
+    await until(run, Promise.race([Voice.say(say), pause(7000)]));
+    return { n: points.length, c: n };
   };
 
   /* ================= Repeated reading for fluency ================= */
   A.reread = async function (a, run) {
     const r = run.reader, last = run.lastRead, lvl = C.levels[r.level];
     if (!last || last.wcpm == null || lvl.kind !== "grade") return null;
-    const target = E.wcpmTarget(lvl.grade);
-    if (last.wcpm >= target - 10 && last.acc >= 0.95) return null;
+    if (last.wcpm >= E.paceNeed(lvl.grade) && last.acc >= 0.95) return null;
     const res = await readAloud(run, {
       story: last.story, paged: false, timed: true, mini: true,
       heading: "Read it one more time. Aim for smooth, not fast.",
@@ -2800,7 +2801,7 @@
 
   /* ================= The session runner ================= */
   function summarize(run) {
-    const s = { words: { n: 0, c: 0 }, read: { att: 0, c: 0, wcpm: null }, quiz: { n: 0, c: 0 }, stars: 0, fixed: 0, missed: [], title: null, pauses: null, valid: true };
+    const s = { words: { n: 0, c: 0 }, read: { att: 0, c: 0, wcpm: null }, quiz: { n: 0, c: 0 }, taps: null, stars: 0, fixed: 0, missed: [], title: null, pauses: null, valid: true };
     let frac = null, total = null;
     run.res.forEach(function (x) {
       if (!x) return;
@@ -2809,6 +2810,7 @@
       else if (x.type === "read" && !x.skipped) { s.read.att += x.att; s.read.c += x.c; s.read.wcpm = x.wcpm; s.title = x.title; s.missed = (x.missed || []).slice(0, 8); s.pauses = x.pauses; frac = x.frac; total = x.total; }
       else if (x.type === "quiz") { s.quiz.n += x.n || 0; s.quiz.c += x.c || 0; }
       else if (x.type === "fixup") s.fixed += x.fixed || 0;
+      else if (x.type === "soundtap" && !x.skipped) { s.taps = s.taps || { n: 0, c: 0 }; s.taps.n += x.n || 0; s.taps.c += x.c || 0; }
     });
     /* A session only counts toward finishing the trail if the reading was really read. */
     const hadRead = run.acts.some(function (a) { return a.type === "read"; });
@@ -3109,7 +3111,7 @@
      prepared, so Pip greets the reader at once. The same plan is used when the session starts. */
   const PLANS = new WeakMap();
   const EVAL_HI = function (reader) { return "Hi " + reader.name + "! I am Pip. I want to find out what you already know, so I can make a plan just for you."; };
-  const EVAL_LETTERS = "First, letters. I will say a letter. You tap it. If you do not know one, just pick your best guess.";
+  const EVAL_LETTERS = "First, letter sounds. I will show a picture and say its word. You tap the letter for the sound. If you do not know one, just pick your best guess.";
   /* While the app sits on the home screen or a reader's page, Pip makes speech the lessons need
      again and again (the sound-game questions, their picture words, and the "Yes!" after them)
      and keeps it on this computer, so in a lesson it starts at once. It is made only when nothing
@@ -3143,7 +3145,7 @@
         if (!lines.length) return;
         const was = S.reader;
         S.reader = r;
-        try { Voice.prime(lines, { later: true, max: 600 }); } finally { S.reader = was; }
+        try { Voice.prime(lines, { later: true, max: 120 }); } finally { S.reader = was; }
       } catch (e) { /* only a head start */ }
     });
   };
@@ -3323,15 +3325,21 @@
   async function evalLetters(run, ev) {
     const r = run.reader, age = r.age || 5, list = E.evalLetters(age), stopAt = age <= 4 ? 3 : 4;
     const go = el("button", { class: "btn", type: "button", text: "Start", "data-primary": true });
-    act([el("div", { class: "pic", text: "🔤" }), el("p", { class: "prompt", text: "First, letters." }), el("p", { class: "hint", text: "Tap the letter you hear. If you do not know one, just pick your best guess." }), go]);
-    const line = function (l) { const info = C.letters[l]; return "Tap the letter " + l.toUpperCase() + ", " + (info.end ? "as in " : "like ") + info.key + "."; };
+    act([el("div", { class: "pic", text: "🔤" }), el("p", { class: "prompt", text: "First, letter sounds." }), el("p", { class: "hint", text: "Tap the letter that makes the sound. If you do not know one, just pick your best guess." }), go]);
+    /* By its sound, never its name: many children can name letters long before they know the
+       sounds, and the sounds are what reading needs. */
+    const line = function (l) {
+      const info = C.letters[l], q = info.end ? "Tap the letter for the last sound in " + info.key + "." : "Tap the letter for the first sound in " + info.key + ".";
+      return hasSound(l) ? [{ text: q }, { sound: l, gap: 350 }] : q;
+    };
     gate(go, Voice.say(EVAL_LETTERS), 90);
     if (Voice.prime) Voice.prime(line(list[0]));
     await click(run, go);
     let missRun = 0;
     for (let k = 0; k < list.length && missRun < stopAt; k++) {
       const l = list[k], it = E.evalLetterItem(l, age);
-      const asked = ask(run, { assess: true, kind: "letter", prompt: "Tap the letter " + l.toUpperCase(), target: l.toUpperCase(), targetKind: "letter", context: "Letter " + (k + 1) + " of " + list.length,
+      const info = C.letters[l];
+      const asked = ask(run, { assess: true, kind: "letter", prompt: "Which letter?", show: { emoji: info.emoji, word: null }, context: "Letter " + (k + 1) + " of " + list.length,
         say: line(l), choices: it.choices.map(function (x) { return { label: x }; }), answer: it.choices.indexOf(l) });
       if (Voice.prime && list[k + 1]) Voice.prime(line(list[k + 1]));     /* the next question is ready before it is needed */
       const ok = await asked;

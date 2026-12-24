@@ -7,6 +7,8 @@
   const RR = window.RR, C = RR.CURR, E = RR.engine, K = window.EarsCore;
   const P = (RR.platform = {});
   RR.STANDALONE = true;
+  /* Names and rare words from the reading material that the dictionary does not have. */
+  Object.keys(C.morePron || {}).forEach(function (w) { if (!K.lookup(w)) K.addPron(w, C.morePron[w]); });
   /* The version this page was loaded with ("?v=12" on its script address). */
   const VER = (function () { try { const m = /\?v=[\w.-]+/.exec(document.currentScript.src); return m ? m[0] : ""; } catch (e) { return ""; } })();
   P.version = VER.replace("?v=", "");
@@ -37,7 +39,7 @@
     capsReady: false,
     flags: { ttsOff: false, micOff: false, sampleOff: false, ttsCool: 0, sampleCool: 0 },
     readers: [], deleted: [],
-    settings: { voice: "af_heart", mood: 0, fresh: true, gaps: true, strict: "standard", young: true, sayAs: {}, apiKey: "", checks: {}, setup: false },
+    settings: { voice: "af_heart", gaps: true, strict: "standard", young: true, sayAs: {}, setup: false },
     models: { voice: "idle", ears: "idle", voiceP: 0, earsP: 0, voiceErr: "", earsErr: "", rtf: null, device: "" },
     reader: null, run: null, save: "local",
     onChange: null,
@@ -55,17 +57,28 @@
   /* ---------- Saved progress: this browser, plus a backup file ---------- */
   const LS = "storytrail.web.v1";
   P.loadLocal = function () {
+    let moved = false;
     try {
-      const j = JSON.parse(localStorage.getItem(LS) || "null");
-      if (j) { S.readers = (j.readers || []).map(E.migrate); S.deleted = j.deleted || []; Object.assign(S.settings, j.settings || {}); }
+      const raw = localStorage.getItem(LS), j = JSON.parse(raw || "null");
+      if (j) {
+        /* The first time a new shape of saved progress is loaded, the copy from before is set aside
+           (once), so nothing is ever lost to an update. */
+        const old = (j.readers || []).some(function (r) { return r && (r.v || 1) < 3; });
+        if (old) { try { if (!localStorage.getItem(LS + ".before18")) localStorage.setItem(LS + ".before18", raw); } catch (e) { /* no room: carry on */ } moved = true; }
+        S.readers = (j.readers || []).map(E.migrate); S.deleted = j.deleted || []; Object.assign(S.settings, j.settings || {});
+      }
     } catch (e) { /* storage can be missing; the app still works */ }
-    /* One voice: Heart, the warm one. Other voices from older versions are not used. No story key. */
+    /* One voice: Heart, the warm one. Settings from older versions that are no longer used are dropped. */
     S.settings.voice = "af_heart";
-    if (S.settings.apiKey) { S.settings.apiKey = ""; S.settings.freshOk = false; }
+    ["apiKey", "freshOk", "fresh", "mood", "checks"].forEach(function (k) { delete S.settings[k]; });
     /* Version 17: Pip's pace is set per age by the app again. Settings tuned before this version
        were tuned while waits for speech still added to every stop, so they are cleared once. */
-    if (!S.settings.pace17) { delete S.settings.pace; S.settings.mood = 0; S.settings.pace17 = true; }
+    if (!S.settings.pace17) { delete S.settings.pace; S.settings.pace17 = true; }
     P.takeHandover();
+    /* A reader's age moves on by itself, a year at a time. */
+    let grew = false;
+    S.readers.forEach(function (r) { if (E.growUp(r)) grew = true; });
+    if (grew || moved) saveLocal();
   };
   /* Two tabs of Story Trail can be open at once. Before saving, anything another tab has saved
      since (a reader this tab does not have, or a newer copy of one it is not using) is taken in, so
@@ -117,9 +130,17 @@
   P.saveSettings = function () { saveLocal(); };
   P.addReader = function (r) { S.readers.push(r); P.saveReader(r); };
   P.removeReader = function (r) { S.readers = S.readers.filter(function (x) { return x.id !== r.id; }); S.deleted.push(r.id); saveLocal(); };
-  /* A backup a grown-up can download and restore on this or another device. The story key stays out. */
+  /* A backup a grown-up can download and restore on this or another device. The PIN stays out. */
+  /* How long since the last backup, in days (null: never), and whether there is anything to lose. */
+  P.backupDue = function () {
+    const n = S.readers.reduce(function (m, r) { return m + (r.sessionCount || 0); }, 0);
+    if (n < 3) return null;
+    const at = S.settings.backupAt || 0, days = at ? Math.floor((Date.now() - at) / 86400000) : null;
+    return days == null || days >= 14 ? { days: days } : null;
+  };
   P.backup = function () {
-    const settings = Object.assign({}, S.settings); delete settings.apiKey; delete settings.pin;
+    const settings = Object.assign({}, S.settings); delete settings.pin;
+    S.settings.backupAt = Date.now(); saveLocal();
     return JSON.stringify({ app: "story-trail", v: 1, exported: new Date().toISOString(), readers: S.readers, settings: settings }, null, 1);
   };
   P.restore = function (text) {
@@ -1537,158 +1558,16 @@
     return { cases: out, passed: passed, of: cases.length, rtf: S.models.rtf, device: S.models.device, threads: S.models.threads, isolated: S.models.isolated };
   };
 
-  /* ---------- New stories (Claude, with the grown-up's own key) ----------
-     Off until a grown-up adds a Claude API key in Grown-ups. The key stays on this device and is
-     sent only to Anthropic. Story requests carry the reader's age, interests and practice words,
-     never their name. */
-  const Gen = (P.Gen = {});
-  Gen.ok = function () { return !!S.settings.apiKey && S.settings.fresh !== false && !S.flags.sampleOff && Date.now() > S.flags.sampleCool; };
-  Gen.blocker = function () {
-    if (!S.settings.apiKey) return "To turn on new stories and free read, add a Claude API key in Grown-ups.";
-    if (S.settings.fresh === false) return "New stories are switched off in Grown-ups.";
-    if (S.flags.sampleOff) return "The Claude API key was not accepted. Check it in Grown-ups.";
-    if (Date.now() <= S.flags.sampleCool) return "Claude is busy or at its limit. New stories will be tried again in a few minutes.";
-    return "";
-  };
-  function note(code) { S.flags.genLast = { code: code, at: Date.now() }; }
-  Gen.json = async function (prompt, tier, force) {
-    if (!force && !Gen.ok()) return null;
-    if (!S.settings.apiKey) return null;
-    try {
-      const res = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-api-key": S.settings.apiKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-        body: JSON.stringify({ model: tier === "quick" ? "claude-haiku-5-5" : "claude-sonnet-5-5", max_tokens: 2400, messages: [{ role: "user", content: prompt + "\n\nReply with the JSON object only, no other text." }] }),
-      });
-      if (res.status === 401 || res.status === 403) { note("not_granted"); S.flags.sampleOff = true; changed(); return null; }
-      if (res.status === 429 || res.status === 529) { note("rate_limited"); S.flags.sampleCool = Date.now() + 5 * 60000; changed(); return null; }
-      if (!res.ok) { note("error"); return null; }
-      const body = await res.json();
-      const text = (body.content || []).map(function (c) { return c.text || ""; }).join("");
-      const a = text.indexOf("{"), b = text.lastIndexOf("}");
-      if (a < 0 || b < a) { note("bad_shape"); return null; }
-      const j = JSON.parse(text.slice(a, b + 1));
-      note("ok");
-      return j;
-    } catch (e) { note("error"); return null; }
-  };
-  function str(x, max) { return typeof x === "string" ? x.trim().slice(0, max) : ""; }
-  function emo(x) { return typeof x === "string" && x.trim() && x.trim().length <= 8 ? x.trim() : ""; }
-  function normQs(qs, max) {
-    if (!Array.isArray(qs)) return [];
-    return qs.filter(function (q) {
-      return q && typeof q.q === "string" && Array.isArray(q.choices) && q.choices.length >= 3 && q.choices.length <= 4 &&
-        q.choices.every(function (c) { return typeof c === "string" && c.trim(); }) && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < q.choices.length;
-    }).slice(0, max).map(function (q) { return { q: str(q.q, 200), c: q.choices.map(function (c) { return str(c, 120); }), a: q.answer, k: ["detail", "inference", "vocab", "main"].indexOf(q.kind) >= 0 ? q.kind : "" }; });
-  }
-  function topicFor(r) { const list = r.interests && r.interests.length ? r.interests : C.interests; return list[Math.floor(Math.random() * list.length)]; }
-  function namesOf(j) { return Array.isArray(j.names) ? j.names.filter(function (n) { return typeof n === "string"; }).slice(0, 12).map(function (n) { return n.slice(0, 30); }) : []; }
-  function sceneOf(j) { return C.scenes.indexOf(j.scene) >= 0 ? j.scene : ""; }
-  function pointsOf(j) { return Array.isArray(j.points) ? j.points.filter(function (p) { return typeof p === "string" && p.trim(); }).slice(0, 4).map(function (p) { return str(p, 140); }) : []; }
-  const SAFE = "Keep it gentle and suitable for a young child: nothing scary, sad, violent or mature. No brand names and no real people.";
-  const SCENE = 'Also pick the "scene" that best fits where the story happens, one of: ' + C.scenes.join(", ") + ".";
-  Gen.story = async function (r, opt) {
-    opt = opt || {};
-    const lvl = C.levels[r.level];
-    if (lvl.kind === "pre") return null;
-    const focus = E.focus(r), pat = focus && focus.type === "pattern" ? focus.pattern : null;
-    const patWords = pat ? E.shuffle(C.units[E.patternUnit[pat]].words).slice(0, 8).map(E.plain) : [];
-    const due = E.dueWords(r, 6).concat(Object.keys(r.words)).filter(function (w, i, a) { return a.indexOf(w) === i; }).slice(0, 6);
-    const wish = opt.wish ? "The reader asked for this story: a " + opt.wish.kind + " story about " + opt.wish.hero + " " + opt.wish.place + "." : "";
-    if (lvl.kind === "unit") {
-      const ui = lvl.unit, u = C.units[ui], strict = ui < 8, allowed = E.allowed(ui);
-      const fresh = [];
-      for (let k = 0; k < 6; k++) fresh.push(E.plain(u.words[(r.unit.ptrW + k) % u.words.length]));
-      const practice = fresh.concat(due, patWords).filter(function (w) { return !strict || allowed.has(w); });
-      const prompt = [
-        "You are writing a tiny story for a child who is learning to read. Reply with only JSON.",
-        "The reader is about " + r.age + " years old.",
-        "Write " + (ui < 4 ? "4" : ui < 8 ? "5" : "6 to 8") + " sentences. Each sentence has at most " + (ui < 4 ? 6 : ui < 8 ? 9 : 12) + " words.",
-        strict
-          ? "STRICT RULE: use ONLY words from the word list below. You may add s to the end of a listed word and you may capitalise. Do not use any other word at all, not even a name that is missing from the list.\nWORD LIST: " + Array.from(allowed).join(" ")
-          : "Use short, common words that a beginning reader can sound out. The reader has learned these spelling patterns: " + C.units.slice(0, ui + 1).map(function (x) { return x.sub; }).join(", ") + ". Avoid harder patterns, apart from very common words.",
-        "Use as many of these practice words as fit naturally: " + practice.join(", ") + ".",
-        pat && !strict ? "The reader needs extra practice with " + E.patternName[pat] + ", so use several words with that pattern." : "",
-        wish ? wish + (strict ? " Follow it only as far as the word list allows." : "") : "The story must make sense from start to finish and be a little bit funny. Story idea: " + topicFor(r) + (strict ? " (only if the word list allows it; otherwise any simple idea)." : "."),
-        SAFE, SCENE,
-        'JSON shape: {"title": "2 to 4 words", "scene": "meadow", "pages": ["one sentence", "one sentence"], "emoji": ["one emoji per sentence"], "names": ["any names used"], "points": ["3 short key points of the story"], "questions": [{"q": "question", "choices": ["a", "b", "c"], "answer": 0, "kind": "detail"}]}',
-        'Write exactly 2 questions with 3 choices each. Put the right answer at a random position and set "answer" to its index.',
-      ].filter(Boolean).join("\n");
-      const j = await Gen.json(prompt, opt.tier || "default");
-      if (!j || !Array.isArray(j.pages)) return null;
-      const pages = j.pages.filter(function (p) { return typeof p === "string" && p.trim(); }).map(function (p) { return p.trim().slice(0, 220); }).slice(0, 10);
-      if (pages.length < 3) { note("too_short"); return null; }
-      if (strict && !E.decodable(pages.join(" "), ui).ok) { note("off_word_list"); return null; }
-      const em = Array.isArray(j.emoji) ? j.emoji : [];
-      return { id: "gen" + Date.now(), gen: true, level: r.level, title: str(j.title, 60), scene: sceneOf(j), pages: pages.map(function (t, k) { return { t: t, e: emo(em[k]) }; }), questions: normQs(j.questions, 2), focus: [], names: namesOf(j), points: pointsOf(j), pattern: pat };
-    }
-    const g = lvl.grade, kind = opt.wish ? (opt.wish.kind === "true facts" ? "facts" : "story") : r.sessionCount % 2 ? "facts" : "story";
-    const target = { 3: 120, 4: 150, 5: 170, 6: 190, 7: 210, 8: 230 }[g];
-    const comp = focus && focus.type === "comp" ? focus.kind : null;
-    const prompt = [
-      "You are writing an original reading passage for a one-to-one reading lesson. Reply with only JSON.",
-      "The reader reads at a grade " + g + " level and is about " + r.age + " years old. Pitch it at that level, with four or five words that stretch them a little.",
-      "Type: " + (kind === "facts" ? "nonfiction. Use only well-established facts and leave out any figure you are not sure of." : "fiction with a clear problem and a satisfying ending.") + (wish ? " " + wish : " Topic idea: " + topicFor(r) + "."),
-      "Length: about " + target + " words in 3 or 4 paragraphs. Vocabulary and sentence length should suit grade " + g + ".",
-      "Write every number as a word, never as digits. Use first names that are common and easy to say.",
-      due.length ? "Work these words in naturally, because the reader is practicing them: " + due.join(", ") + "." : "",
-      pat ? "The reader needs practice with " + E.patternName[pat] + ". Use at least eight different words with that pattern, such as: " + patWords.join(", ") + "." : "",
-      SAFE, SCENE,
-      'JSON shape: {"title": "...", "scene": "meadow", "paragraphs": ["..."], "names": ["every proper name used"], "points": ["3 short key points a child could use to retell it"], "hard": [{"word": "a challenging word from the passage", "syllables": "chal·leng·ing", "meaning": "short child-friendly meaning"}], "questions": [{"q": "...", "choices": ["...", "...", "...", "..."], "answer": 0, "kind": "detail"}]}',
-      'Give exactly 4 "hard" words and exactly 4 questions: one "detail", one "inference", one "vocab" about a word in the passage, and one "main" about the main idea or theme.' + (comp ? ' Make the questions fair but careful for the "' + comp + '" kind, since the reader is working on it.' : ""),
-    ].filter(Boolean).join("\n");
-    const j = await Gen.json(prompt, opt.tier || "default");
-    if (!j || !Array.isArray(j.paragraphs)) return null;
-    const paras = j.paragraphs.filter(function (p) { return typeof p === "string" && p.trim(); }).map(function (p) { return p.trim().slice(0, 1500); }).slice(0, 6);
-    const n = paras.join(" ").split(/\s+/).length;
-    if (!paras.length || n < 60 || n > 420) { note("bad_length"); return null; }
-    const text = paras.join(" ").toLowerCase();
-    const hard = (Array.isArray(j.hard) ? j.hard : []).filter(function (x) { return x && typeof x.word === "string" && typeof x.meaning === "string" && text.indexOf(x.word.toLowerCase()) >= 0; }).slice(0, 4)
-      .map(function (x) {
-        const w = x.word.toLowerCase().replace(/[^a-z'-]/g, "");
-        const syl = typeof x.syllables === "string" && x.syllables.replace(/[·.\-\s]/g, "").toLowerCase() === w ? x.syllables.toLowerCase().replace(/[.\-\s]/g, "·") : w;
-        return [syl, str(x.meaning, 90)];
-      });
-    return { id: "gen" + Date.now(), gen: true, level: r.level, kind: kind, title: str(j.title, 80), scene: sceneOf(j), emoji: "", pages: paras.map(function (t) { return { t: t }; }), questions: normQs(j.questions, 4), focus: hard, names: namesOf(j), points: pointsOf(j), pattern: pat };
-  };
-  Gen.fix = async function (r, words) {
-    const lvl = C.levels[r.level];
-    const strict = lvl.kind === "unit" && lvl.unit < 8;
-    const allowed = strict ? new Set(Array.from(E.allowed(lvl.unit)).concat(words)) : null;
-    const prompt = [
-      "A child is learning to read and just had trouble with these words: " + words.join(", ") + ".",
-      "Write 3 new short sentences for them to read aloud. Each sentence must use at least one of those words. Reply with only JSON.",
-      lvl.kind === "grade" ? "Write at a grade " + lvl.grade + " reading level, 8 to 14 words per sentence."
-        : strict ? "STRICT RULE: use ONLY words from this list (you may add s to a listed word, and capitalise). At most 8 words per sentence.\nWORD LIST: " + Array.from(allowed).join(" ")
-          : "Use short, common words a beginning reader can sound out. At most 10 words per sentence.",
-      SAFE,
-      'JSON shape: {"sentences": ["...", "...", "..."]}',
-    ].join("\n");
-    const j = await Gen.json(prompt, "quick");
-    if (!j || !Array.isArray(j.sentences)) return null;
-    const out = j.sentences.filter(function (x) { return typeof x === "string" && x.trim(); }).map(function (x) { return x.trim().slice(0, 200); }).slice(0, 3);
-    if (!out.length) return null;
-    if (strict) {
-      const bad = E.plainWords(out.join(" ")).some(function (w) { return !allowed.has(w) && !(w.slice(-1) === "s" && allowed.has(w.slice(0, -1))); });
-      if (bad) return null;
-    }
-    return out;
-  };
-  Gen.retell = async function () { return null; };
-  Gen.ping = async function () {
-    S.flags.sampleOff = false;
-    const j = await Gen.json('Reply with only this JSON: {"ok": true}', "quick", true);
-    const ok = !!(j && j.ok);
-    S.settings.freshOk = ok; P.saveSettings(); changed();
-    return ok;
-  };
-
   /* ---------- Start-up ---------- */
   P.init = function () {
     P.ready = (async function () {
       S.caps.mic = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && typeof Worker !== "undefined";
       S.caps.tts = typeof Worker !== "undefined";
-      S.caps.sample = !!S.settings.apiKey;
+      S.caps.sample = false;
+      /* Ask the browser to keep Story Trail's data (the two models, Pip's kept speech and the
+         readers' progress) even when the disk gets full. Chrome grants this quietly to sites
+         that are used often or installed. */
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(function (ok) { S.persisted = ok; if (!ok) return navigator.storage.persist().then(function (now) { S.persisted = now; }); }).catch(function () {}); } catch (e) { /* not available */ }
       S.capsReady = true;
       /* Once the models have been downloaded, start loading them from the browser's store right away. */
       if (S.settings.setup) { Voice.load(); Ears.load(); }
