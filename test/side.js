@@ -6,13 +6,13 @@
   "use strict";
   const CFG = window.__kidTest || {};
   const BASE = CFG.base, CORE = CFG.core, MODELS = CFG.models;
-  const T = (window.KidTest = { recs: [], lines: [], state: "loading", done: {}, error: "", summary: "" });
+  const T = (window.KidTest = { recs: [], pass: {}, lines: [], state: "loading", done: {}, error: "", summary: "" });
   let K = null;
   const READERS = [
-    { id: "J", name: "James", young: true, words: [
+    { id: "J", name: "James", young: true, passage: "The red hen sat on a big log. A dog can run and hop.", words: [
       ["cat", "cap cut kit"], ["dog", "dig dot log"], ["sun", "sum fun sit"], ["fish", "fist dish fit"], ["red", "bed rid rod"], ["big", "bag bug pig"],
       ["hop", "hot hip hope"], ["ship", "shop sheep"], ["jump", "bump dump jumped"], ["bed", "bad red bid"], ["map", "mop nap mat"], ["tree", "three tea try"]] },
-    { id: "A", name: "Aubrey", young: false, words: [
+    { id: "A", name: "Aubrey", young: false, passage: "In summer, leaves are busy. They use sunlight, water, and air to make food for the tree. The green color inside each leaf helps do this work. That green is so strong that it hides the other colors in the leaf.", words: [
       ["because", "become before became"], ["friend", "fried trend fred"], ["little", "middle litter kettle"], ["water", "waiter wetter wander"], ["school", "skull scale stool"],
       ["people", "purple pebble peep"], ["thought", "taught though that"], ["beautiful", "bountiful beauty"], ["different", "difference differ"], ["animal", "enamel annual animals"],
       ["question", "quest questions session"], ["through", "throw true three"]] },
@@ -25,6 +25,7 @@
   const OLD_VOCAB = { " ": 16, "[PAD]": 41, "[UNK]": 40, "aɪ": 5, "aʊ": 4, "b": 6, "d": 8, "eɪ": 13, "f": 14, "g": 15, "h": 17, "i": 19, "j": 38, "k": 21, "l": 22, "m": 23, "n": 24, "oʊ": 26, "p": 28, "s": 30, "t": 32, "u": 35, "v": 36, "w": 37, "z": 39, "|": 0, "æ": 2, "ð": 9, "ŋ": 25, "ɑ": 1, "ɔɪ": 27, "ə": 3, "ɛ": 11, "ɝ": 12, "ɪ": 18, "ɹ": 29, "ɾ": 10, "ʃ": 31, "ʊ": 34, "ʤ": 20, "ʧ": 7, "θ": 33 };
   const TAUS = [2.5, 4.5, 7, 10, 14];
   const VADCFG = { margin: 8, floor: -62, end: 30, max: 175 };     /* the app's settings for one word from a child */
+  const READCFG = { margin: 8, floor: -62, end: 22, max: 250 };    /* the app's settings while a child reads on */
   const RATE = 16000, FR = 320;
 
   /* ---------- page ---------- */
@@ -33,7 +34,7 @@
     "#kt button.quiet{background:#e3e6ea;color:#1f2a37}#kt button:disabled{opacity:.45;cursor:default}#kt .word{font-size:120px;font-weight:800;letter-spacing:1px;margin:18px 0 6px}#kt .hint{color:#5b6672;min-height:28px}" +
     "#kt .meter{width:420px;max-width:90%;height:16px;border-radius:8px;background:#dfe3e8;margin:16px auto;overflow:hidden}#kt .meter i{display:block;height:100%;width:0;background:#2da44e;transition:width .08s}" +
     "#kt .count{font-weight:700;color:#5b6672}#kt .ok{font-size:90px;color:#2da44e}#kt table{margin:18px auto;border-collapse:collapse;text-align:left}#kt td,#kt th{padding:6px 14px;border-bottom:1px solid #dde1e6}" +
-    "#kt .y{color:#1a7f37;font-weight:700}#kt .n{color:#b42318;font-weight:700}#kt .err{color:#b42318}";
+    "#kt .passage{font-size:32px;line-height:1.55;text-align:left;background:#fff;border-radius:18px;padding:22px 30px;margin:14px auto;max-width:860px}#kt .y{color:#1a7f37;font-weight:700}#kt .n{color:#b42318;font-weight:700}#kt .err{color:#b42318}";
   function el(tag, attrs, kids) {
     const e = document.createElement(tag);
     Object.keys(attrs || {}).forEach(function (k) { if (k === "text") e.textContent = attrs[k]; else if (k === "on") Object.keys(attrs.on).forEach(function (ev) { e.addEventListener(ev, attrs.on[ev]); }); else e.setAttribute(k, attrs[k]); });
@@ -48,14 +49,14 @@
     stage = el("div", { id: "kt-stage" });
     document.body.appendChild(el("div", { id: "kt" }, [
       el("h1", { text: "Listening test" }),
-      el("p", { class: "sub", text: "Each reader says 12 words, one at a time. Nothing is saved or sent anywhere: the sound stays in this tab and is gone when the tab is closed." }),
+      el("p", { class: "sub", text: "Each reader says 12 words, one at a time, then reads a few sentences aloud. Nothing is saved or sent anywhere: the sound stays in this tab and is gone when the tab is closed." }),
       stage,
     ]));
   }
   function show(nodes) { stage.textContent = ""; nodes.forEach(function (n) { stage.appendChild(n); }); }
 
   /* ---------- microphone ---------- */
-  const Mic = { ctx: null, stream: null, node: null, src: null, vad: null, on: false, onSeg: null, level: -99 };
+  const Mic = { ctx: null, stream: null, node: null, src: null, vad: null, on: false, onSeg: null, level: -99, cfg: VADCFG };
   async function micOpen() {
     if (Mic.stream) return;
     Mic.ctx = Mic.ctx || new (window.AudioContext || window.webkitAudioContext)();
@@ -69,7 +70,7 @@
       for (let i = 0; i < data.length; i++) { acc += data[i]; accN++; pos += 1; if (pos >= ratio) { out.push(acc / accN); acc = 0; accN = 0; pos -= ratio; } }
       while (out.length >= FR) {
         const f = Float32Array.from(out.splice(0, FR));
-        const seg = Mic.vad.frame(f, VADCFG);
+        const seg = Mic.vad.frame(f, Mic.cfg);
         Mic.level = Mic.vad.level;
         if (seg && Mic.on && Mic.onSeg) Mic.onSeg(seg);
       }
@@ -102,6 +103,7 @@
   }
   async function turn(r) {
     T.recs = T.recs.filter(function (x) { return x.who !== r.id; });
+    delete T.pass[r.id];
     T.done[r.id] = false; T.error = "";
     try { await micOpen(); } catch (e) { T.error = "The microphone did not open (" + (e && e.name || e) + "). Check that Chrome may use the microphone on this site, then try again."; micClose(); home(); return; }
     T.state = "turn " + r.id;
@@ -114,7 +116,8 @@
     const tick = function () { bar.style.width = Math.max(0, Math.min(100, (Mic.level + 70) * 1.8)) + "%"; raf = requestAnimationFrame(tick); };
     tick();
     function ask() {
-      if (i >= r.words.length) { end(true); return; }
+      if (i >= r.words.length) { if (r.passage) reading(); else end(true); return; }
+      Mic.cfg = VADCFG;
       count.textContent = r.name + ": word " + (i + 1) + " of " + r.words.length;
       word.textContent = r.words[i][0]; word.className = "word"; hint.textContent = "Say this word";
       again.disabled = !T.recs.some(function (x) { return x.who === r.id; });
@@ -139,6 +142,30 @@
       ask();
     }
     function next() { clearTimeout(timer); Mic.on = false; i++; ask(); }
+    /* Last, a few sentences read aloud in one go. Every stretch of speech is kept until "Done". */
+    function reading() {
+      clearTimeout(timer); Mic.on = false;
+      const segs = [], heardNote = el("div", { class: "hint", text: "Read this aloud, then press Done." });
+      const keep = function (seg) {
+        if (!seg || seg.voiced < 6 || seg.frames.length < 10 || seg.peak < seg.noise + 10) return;
+        const audio = new Float32Array(seg.frames.length * FR);
+        seg.frames.forEach(function (fr, k) { audio.set(fr, k * FR); });
+        segs.push({ audio: audio, ms: seg.frames.length * 20, voiced: seg.voiced, peak: Math.round(seg.peak), noise: Math.round(seg.noise), cut: !!seg.cut, out: {} });
+        heardNote.textContent = "Listening\u2026 press Done at the end.";
+      };
+      const finish = function (save) {
+        Mic.on = false;
+        if (save) { keep(Mic.vad.close()); if (segs.length) T.pass[r.id] = { who: r.id, young: r.young, text: r.passage, segs: segs }; }
+        end(true);
+      };
+      const box = el("div", { class: "passage", text: r.passage });
+      if (r.passage.length < 80) box.style.fontSize = "56px";
+      show([el("div", { class: "count", text: r.name + ": last part" }), box, heardNote, meter,
+        el("div", {}, [el("button", { text: "Done", on: { click: function () { finish(true); } } }),
+          el("button", { class: "quiet", text: "Start over", on: { click: function () { segs.length = 0; Mic.vad.reset(); heardNote.textContent = "Read this aloud, then press Done."; } } }),
+          el("button", { class: "quiet", text: "Skip this part", on: { click: function () { finish(false); } } })])]);
+      Mic.cfg = READCFG; Mic.vad.reset(); Mic.onSeg = keep; Mic.on = true;
+    }
     function end(finished) {
       clearTimeout(timer); cancelAnimationFrame(raf); micClose();
       T.done[r.id] = finished || T.recs.some(function (x) { return x.who === r.id; });
@@ -194,6 +221,28 @@
     R.near = rec.near.map(function (w) { const js = TAUS.map(function (tau) { return J(w, tau); }); return { w: w, ok: js.map(function (j) { return j.ok ? 1 : 0; }).join(""), gap: Math.round(js[1].gap * 10) / 10 }; });
     return R;
   }
+  /* A passage read aloud: how many of its sounds, in order, the model heard. */
+  function readAll(P, eng, map, vocab) {
+    const R = { codes: "", ipa: [], ms: 0, sec: 0 };
+    for (const sg of P.segs) {
+      const m = sg.out[eng.name];
+      if (!m || m.error) { R.error = (m && m.error) || "did not run"; return R; }
+      const S = K.prepare(m.logits, m.T, m.V, map);
+      R.codes += K.greedy(S).map(function (h) { return h.c; }).join(""); R.ipa.push(ipaOf(m, vocab)); R.ms += m.ms; R.sec += sg.ms / 1000;
+    }
+    const want = P.text.split(/\s+/).map(function (w) { const p = K.lookup(K.clean(w)); return p ? p[0].ph : ""; }).join("");
+    const cmp = K.compare(want, R.codes, { young: P.young });
+    let same = 0, close = 0, missed = 0, extra = 0;
+    const exp = K.parse(want).ph;
+    cmp.ops.forEach(function (op) {
+      if (op.e < 0) { extra++; return; }
+      if (op.g < 0) { missed++; return; }
+      if (exp[op.e] === R.codes[op.g]) same++;
+      else if (K.benign(exp[op.e], R.codes[op.g], { young: P.young })) close++;
+    });
+    R.want = exp.length; R.heard = R.codes.length; R.same = same; R.close = close; R.missed = missed; R.extra = extra; R.cost = Math.round(cmp.cost * 10) / 10;
+    return R;
+  }
   async function check() {
     T.state = "checking"; T.error = "";
     const note = el("p", { class: "hint" });
@@ -214,9 +263,16 @@
             const m = await M.run(T.recs[i].audio);
             T.recs[i].out[eng.name] = m;
           }
+          const stretches = [];
+          Object.keys(T.pass).forEach(function (k) { T.pass[k].segs.forEach(function (sg) { stretches.push(sg); }); });
+          for (let i = 0; i < stretches.length; i++) {
+            note.textContent = "Listening model " + (e + 1) + " of " + ENGINES.length + ": reading, part " + (i + 1) + " of " + stretches.length;
+            stretches[i].out[eng.name] = await M.run(stretches[i].audio);
+          }
         } catch (err) {
           eng.error = String(err && err.message || err);
           T.recs.forEach(function (r) { if (!r.out[eng.name]) r.out[eng.name] = { error: eng.error, ms: 0 }; });
+          Object.keys(T.pass).forEach(function (k) { T.pass[k].segs.forEach(function (sg) { if (!sg.out[eng.name]) sg.out[eng.name] = { error: eng.error, ms: 0 }; }); });
         }
         if (M) { try { M.w.terminate(); } catch (err) { /* gone */ } }
       }
@@ -225,6 +281,11 @@
         const o = {};
         ENGINES.forEach(function (eng) { o[eng.name] = judgeAll(rec, eng, eng.kid ? maps.kid : maps.old, eng.kid ? kidVocab : OLD_VOCAB); });
         return o;
+      });
+      T.read = {};
+      Object.keys(T.pass).forEach(function (k) {
+        T.read[k] = {};
+        ENGINES.forEach(function (eng) { T.read[k][eng.name] = readAll(T.pass[k], eng, eng.kid ? maps.kid : maps.old, eng.kid ? kidVocab : OLD_VOCAB); });
       });
       report(); results();
       T.state = "done";
@@ -250,7 +311,16 @@
         sum.push(eng.name + " " + r.id + " n=" + idx.length + " right@" + TAUS.join("/") + "=" + right.join("/") + " nearOK=" + wrong.join("/") + " of " + nNear + " none=" + none + " x" + (ms / 1000 / Math.max(0.1, sec)).toFixed(2));
       });
     });
+    Object.keys(T.read || {}).forEach(function (k) {
+      ENGINES.forEach(function (eng) {
+        const R = T.read[k][eng.name];
+        sum.push(eng.name + " " + k + " reading: " + (R.error ? "ERR " + R.error : R.same + "+" + R.close + " of " + R.want + " sounds, missed " + R.missed + ", extra " + R.extra + ", cost " + R.cost + ", x" + (R.ms / 1000 / Math.max(0.1, R.sec)).toFixed(2)));
+        T.lines.push("READ " + k + " " + eng.name + " " + (R.error ? "ERR" : (eng.kid ? R.ipa.join(" / ") : K.spell(R.codes)) + " (" + R.codes + ")"));
+      });
+      T.lines.push("READ " + k + " parts " + T.pass[k].segs.map(function (sg) { return sg.ms + "ms pk" + sg.peak + " nz" + sg.noise + (sg.cut ? " cut" : ""); }).join(", "));
+    });
     T.summary = sum.join("\n") + "\n" + ENGINES.map(function (e) { return e.name + (e.info ? " load " + e.info.ms + "ms thr " + e.info.threads : ""); }).join("; ");
+    const readLines = T.lines.splice(0);
     T.recs.forEach(function (rec, i) {
       T.lines.push(rec.who + rec.n + " " + rec.word + " " + rec.ms + "ms v" + rec.voiced + " pk" + rec.peak + " nz" + rec.noise + (rec.cut ? " cut" : ""));
       ENGINES.forEach(function (eng) {
@@ -259,6 +329,7 @@
         T.lines.push(" " + eng.name + " " + (R.none ? "nothing" : R.spell + "(" + R.codes + ")" + (eng.kid ? " " + R.ipa : "") + " " + R.ok + " g" + R.gap + " " + R.why + " | " + R.near.map(function (n) { return n.w + " " + n.ok + " g" + n.gap; }).join(", ")) + " " + R.ms + "ms");
       });
     });
+    readLines.forEach(function (l) { T.lines.push(l); });
   }
   function results() {
     const rows = [el("tr", {}, [el("th", { text: "Reader" }), el("th", { text: "Word" }), el("th", { text: "Today's model heard" }), el("th", { text: "Children's model heard" })])];
@@ -271,7 +342,13 @@
       const who = READERS.filter(function (r) { return r.id === rec.who; })[0].name;
       rows.push(el("tr", {}, [el("td", { text: who }), el("td", { text: rec.word }), cell(T.res[i].old), cell(T.res[i].kid8)]));
     });
-    show([el("h2", { text: "Done. Thank you!" }), el("p", { class: "sub", text: "A first look at what each model heard. Claude reads the full numbers from here. Please leave this tab open until Claude says it is finished; closing it throws the recordings away." }), el("table", {}, rows)]);
+    const reads = [];
+    Object.keys(T.read || {}).forEach(function (k) {
+      const who = READERS.filter(function (r) { return r.id === k; })[0].name, a = T.read[k].old, b = T.read[k].kid8;
+      const pct = function (R) { return !R || R.error ? "did not run" : Math.round(100 * (R.same + R.close) / Math.max(1, R.want)) + "% of the sounds"; };
+      reads.push(el("p", { text: who + " reading aloud: today's model heard " + pct(a) + "; the children's model heard " + pct(b) + "." }));
+    });
+    show([el("h2", { text: "Done. Thank you!" }), el("p", { class: "sub", text: "A first look at what each model heard. Claude reads the full numbers from here. Please leave this tab open until Claude says it is finished; closing it throws the recordings away." }), el("table", {}, rows)].concat(reads));
   }
 
   /* ---------- start ---------- */
@@ -283,7 +360,10 @@
       for (const f of ["prons.js", "ears-core.js"]) { const src = await (await fetch(CORE + f)).text(); (0, eval)(src); }
       K = window.EarsCore;
       const missing = [];
-      READERS.forEach(function (r) { r.words.forEach(function (w) { [w[0]].concat(w[1].split(" ")).forEach(function (x) { if (!K.lookup(x)) missing.push(x); }); }); });
+      READERS.forEach(function (r) {
+        r.words.forEach(function (w) { [w[0]].concat(w[1].split(" ")).forEach(function (x) { if (!K.lookup(x)) missing.push(x); }); });
+        (r.passage || "").split(/\s+/).forEach(function (x) { if (x && !K.lookup(K.clean(x))) missing.push(x); });
+      });
       if (!K.KID || missing.length) throw new Error("setup: " + (missing.join(",") || "sound code"));
       if (!self.crossOriginIsolated) T.note = "not isolated";
       home();
@@ -291,5 +371,6 @@
   })();
   /* For checks without a microphone: put a made-up recording in the list. */
   T.fake = function (who, n, audio) { const r = READERS.filter(function (x) { return x.id === who; })[0], w = r.words[n - 1]; T.recs.push({ who: who, n: n, word: w[0], near: w[1].split(" "), young: r.young, audio: audio, ms: Math.round(audio.length / 16), voiced: 0, peak: 0, noise: 0, cut: false, out: {} }); T.done[who] = true; };
+  T.fakeRead = function (who, clips) { const r = READERS.filter(function (x) { return x.id === who; })[0]; T.pass[who] = { who: who, young: r.young, text: r.passage, segs: clips.map(function (a) { return { audio: a, ms: Math.round(a.length / 16), voiced: 0, peak: 0, noise: 0, cut: false, out: {} }; }) }; };
   T.home = home; T.check = check;
 })();
