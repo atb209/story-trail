@@ -645,7 +645,7 @@
       const bare = function (w) { return w.replace(/^[^A-Za-z']+|[^A-Za-z']+$/g, ""); };
       const read = el("button", { class: "btn big", type: "button", text: "I read it. Hide some words", "data-primary": true });
       const hear = el("button", { class: "btn quiet", type: "button", text: "🔊 Read it to me", onclick: function () { Sfx.wake(); Voice.say(st.text, { quiet: true }); } });
-      kit.act([lead(st), el("p", { class: "muted", text: "Memory verse. Read it out loud two times." }), el("p", { class: "versetext", text: st.text }), refNode, el("div", { class: "row center" }, [hear, read])]);
+      kit.act([lead(st), el("p", { class: "muted", text: "Read it out loud two times." }), el("p", { class: "versetext", text: st.text }), refNode, el("div", { class: "row center" }, [hear, read])]);
       if (auto) kit.gate(read, Voice.say(st.text, { quiet: true }), st.text.length);
       else { read.disabled = true; setTimeout(function () { read.disabled = false; }, 2500); }
       run.expect = { t: "verse", read: read };
