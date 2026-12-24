@@ -354,17 +354,87 @@
     return out;
   };
 
+  /* ---------- The children's model ----------
+     A second listening model, taught on children's voices (drivendata/pasketti-phonetic), writes
+     sounds in a wider alphabet. Three things differ from the first model:
+     - a two-part vowel is written as its two parts with a tie bar between them ("ɑ͡ɪ" for the vowel
+       of "ride"), so one of the app's sounds can be three of the model's symbols in a row;
+     - it has plain "e", plain "o" and open "o" (ɔ), which the app's sounds do not tell apart from
+       their neighbours unless they are part of a two-part vowel;
+     - it has symbols for ways children say things (a slushy "s", a throaty "r"), which count here as
+       the sound the child was aiming for.
+     Its classes are the app's 38 sounds followed by four of its own: tie bar "^", plain e "3",
+     plain o "0", open o "c". */
+  K.KID = {
+    codes: K.CODES + "^30c",
+    tok: {
+      "ɑ": "A", "æ": "@", "ə": "x", "ʌ": "x", "ɐ": "x", "ɛ": "E", "ɚ": "R", "i": "i", "ɪ": "I", "ʊ": "U", "u": "u", "e": "3", "o": "0", "ɔ": "c", "͡": "^",
+      "b": "b", "ʧ": "C", "d": "d", "ð": "D", "ɾ": "F", "f": "f", "g": "g", "ɟ": "g", "h": "h", "ç": "h", "χ": "h", "ʤ": "J", "k": "k", "c": "k", "x": "k",
+      "l": "l", "ɫ": "l", "m": "m", "n": "n", "ŋ": "G", "p": "p", "ɹ": "r", "r": "r", "ʁ": "r", "s": "s", "ɬ": "s", "ʃ": "S", "ʒ": "S", "t": "t", "ʔ": "t",
+      "θ": "T", "v": "v", "w": "w", "j": "y", "ʝ": "y", "z": "z",
+    },
+    /* How each of the app's sounds may be written in the model's alphabet. */
+    alts: { Y: ["A^I"], W: ["A^U"], e: ["3^I", "3"], o: ["0^U", "0"], O: ["c^I", "0^I"], A: ["A", "c"] },
+    lone: { "3": "e", "0": "o", "c": "A" },
+    /* Two of the model's sounds joined by a tie bar: which of the app's sounds that is ("" if none). */
+    pair: function (a, b) {
+      const front = "IiE3", back = "Uu0";
+      if ("A@".indexOf(a) >= 0) return front.indexOf(b) >= 0 ? "Y" : back.indexOf(b) >= 0 ? "W" : "";
+      if (a === "x") return front.indexOf(b) >= 0 ? "Y" : back.indexOf(b) >= 0 ? "o" : "";
+      if (a === "3" || a === "E") return "Ii".indexOf(b) >= 0 ? "e" : "";
+      if (a === "0" || a === "c") return "Ii".indexOf(b) >= 0 ? "O" : back.indexOf(b) >= 0 ? "o" : "";
+      if (a === "t" && b === "S") return "C";
+      if (a === "d" && b === "S") return "J";
+      return "";
+    },
+    /* The model's sounds, as heard, in the app's sounds: joined pairs become one sound. */
+    collapse: function (raw) {
+      const out = [], n = raw.length;
+      for (let i = 0; i < n; i++) {
+        const a = raw[i];
+        if (a.c === "^") continue;                          /* a tie bar with nothing to join */
+        if (i + 2 < n && raw[i + 1].c === "^" && raw[i + 2].c !== "^") {
+          const d = K.KID.pair(a.c, raw[i + 2].c);
+          if (d) { out.push({ c: d, f0: a.f0, f1: raw[i + 2].f1 }); i += 2; continue; }
+        }
+        out.push({ c: K.KID.lone[a.c] || a.c, f0: a.f0, f1: a.f1 });
+      }
+      return out;
+    },
+    /* Every way of writing a string of the app's sounds in the model's alphabet (at most 24):
+       [{ s: the model's symbols, own: for each symbol, which of the app's sounds it belongs to }] */
+    expand: function (codes) {
+      let out = [{ s: "", own: [] }];
+      for (let i = 0; i < codes.length; i++) {
+        const al = K.KID.alts[codes[i]] || [codes[i]], use = out.length * al.length > 24 ? al.slice(0, 1) : al, next = [];
+        out.forEach(function (v) { use.forEach(function (a) { next.push({ s: v.s + a, own: v.own.concat(a.split("").map(function () { return i; })) }); }); });
+        out = next;
+      }
+      return out;
+    },
+    /* A line of the model's own writing (IPA) in the app's sounds, one string per spoken word. */
+    read: function (ipa) {
+      return String(ipa || "").split(/\s+/).filter(Boolean).map(function (w) {
+        const raw = [];
+        for (const ch of w) { const c = K.KID.tok[ch]; if (c) raw.push({ c: c, f0: 0, f1: 0 }); }
+        return K.KID.collapse(raw).map(function (h) { return h.c; }).join("");
+      });
+    },
+  };
+
   /* ---------- The model's scores ---------- */
   /* Turn raw model output (T frames x V symbols) into log-probabilities over 39 classes: class 0 is
      "no new sound" (the model's blank and its word gaps), classes 1..38 follow K.CODES. */
-  K.makeMap = function (vocab) {
-    const ids = new Int32Array(K.CODES.length).fill(-1), blanks = [];
+  K.makeMap = function (vocab, kid) {
+    const codes = kid ? K.KID.codes : K.CODES, toks = kid ? K.KID.tok : K.TOK;
+    const ids = new Int32Array(codes.length).fill(-1), sets = [], blanks = [];
+    for (let c = 0; c < codes.length; c++) sets.push([]);
     Object.keys(vocab).forEach(function (tok) {
-      const id = vocab[tok], code = K.TOK[tok];
-      if (code) ids[K.CODES.indexOf(code)] = id;
+      const id = vocab[tok], code = toks[tok];
+      if (code) { const k = codes.indexOf(code); sets[k].push(id); if (ids[k] < 0) ids[k] = id; }
       else blanks.push(id);
     });
-    return { ids: ids, blanks: blanks, NC: K.CODES.length + 1 };
+    return { ids: ids, sets: sets, blanks: blanks, NC: codes.length + 1, codes: codes, kid: !!kid };
   };
   K.prepare = function (logits, T, V, map) {
     const NC = map.NC, lp = new Float32Array(T * NC);
@@ -378,30 +448,42 @@
       let bs = 0;
       for (let k = 0; k < map.blanks.length; k++) bs += Math.exp(logits[o + map.blanks[k]] - lse);
       lp[t * NC] = Math.log(Math.max(bs, 1e-30));
-      for (let c = 0; c < K.CODES.length; c++) lp[t * NC + 1 + c] = map.ids[c] >= 0 ? logits[o + map.ids[c]] - lse : -30;
+      for (let c = 0; c < NC - 1; c++) {
+        const set = map.sets ? map.sets[c] : null;
+        if (!set || set.length < 2) { lp[t * NC + 1 + c] = map.ids[c] >= 0 ? logits[o + map.ids[c]] - lse : -30; continue; }
+        let s2 = 0;                                       /* several of the model's symbols count as this one sound */
+        for (let k = 0; k < set.length; k++) s2 += Math.exp(logits[o + set[k]] - lse);
+        lp[t * NC + 1 + c] = Math.log(Math.max(s2, 1e-30));
+      }
     }
-    return { lp: lp, T: T, NC: NC };
+    return { lp: lp, T: T, NC: NC, codes: map.codes || K.CODES, kid: !!map.kid };
   };
   /* The single most likely string of sounds, with the frames each sound covers. */
   K.greedy = function (S, t0, t1) {
-    const lp = S.lp, NC = S.NC, out = [];
+    const lp = S.lp, NC = S.NC, out = [], codes = S.codes || K.CODES;
     t0 = t0 || 0; t1 = t1 == null ? S.T - 1 : t1;
     let prev = 0;
     for (let t = t0; t <= t1; t++) {
       let best = 0, bv = lp[t * NC];
       for (let k = 1; k < NC; k++) if (lp[t * NC + k] > bv) { bv = lp[t * NC + k]; best = k; }
-      if (best !== 0 && best !== prev) out.push({ c: K.CODES[best - 1], f0: t, f1: t });
+      if (best !== 0 && best !== prev) out.push({ c: codes[best - 1], f0: t, f1: t });
       else if (best !== 0 && best === prev && out.length) out[out.length - 1].f1 = t;
       prev = best;
     }
-    return out;
+    return S.kid ? K.KID.collapse(out) : out;
   };
   function lse2(a, b) { if (a === -Infinity) return b; if (b === -Infinity) return a; return a > b ? a + Math.log1p(Math.exp(b - a)) : b + Math.log1p(Math.exp(a - b)); }
   /* How well frames t0..t1 fit a string of sounds (CTC log-likelihood). */
   K.fit = function (S, t0, t1, codes) {
-    const lp = S.lp, NC = S.NC, L = codes.length, N = 2 * L + 1;
+    if (!S.kid) return fitRaw(S, t0, t1, codes);
+    let best = -Infinity;
+    K.KID.expand(codes).forEach(function (v) { const f = fitRaw(S, t0, t1, v.s); if (f > best) best = f; });
+    return best;
+  };
+  function fitRaw(S, t0, t1, codes) {
+    const lp = S.lp, NC = S.NC, L = codes.length, N = 2 * L + 1, all = S.codes || K.CODES;
     const lab = new Int32Array(N);
-    for (let s = 0; s < N; s++) lab[s] = s % 2 ? K.CODES.indexOf(codes[(s - 1) >> 1]) + 1 : 0;
+    for (let s = 0; s < N; s++) lab[s] = s % 2 ? all.indexOf(codes[(s - 1) >> 1]) + 1 : 0;
     let prev = new Float64Array(N).fill(-Infinity), cur = new Float64Array(N);
     prev[0] = lp[t0 * NC];
     if (L) prev[1] = lp[t0 * NC + lab[1]];
@@ -415,15 +497,33 @@
       const tmp = prev; prev = cur; cur = tmp;
     }
     return L ? lse2(prev[N - 1], prev[N - 2]) : prev[0];
-  };
+  }
   /* Which frames went to which sound when the frames are made to fit a given string (best path).
      Returns for each sound the frames [f0, f1] and how far its score falls below the strongest
      other sound in those frames (0 means it was the model's first choice), plus that other sound. */
   K.force = function (S, t0, t1, codes) {
-    const lp = S.lp, NC = S.NC, L = codes.length, N = 2 * L + 1, T = t1 - t0 + 1;
+    if (!S.kid) return forceRaw(S, t0, t1, codes);
+    /* The children's model: line the frames up with the best-fitting way of writing the word in its
+       alphabet, then put the pieces of each two-part vowel back together. */
+    let v = null, bf = -Infinity;
+    K.KID.expand(codes).forEach(function (x) { const f = fitRaw(S, t0, t1, x.s); if (!v || f > bf) { bf = f; v = x; } });
+    if (!v) return [];
+    const al = forceRaw(S, t0, t1, v.s);
+    if (!al.length) return [];
+    return codes.split("").map(function (c, i) {
+      const parts = al.filter(function (a, k) { return v.own[k] === i && a.c !== "^" && a.f0 >= 0; });
+      if (!parts.length) return { c: c, f0: -1, f1: -1, gop: -9, other: null };
+      let gop = 0;
+      parts.forEach(function (a) { gop += a.gop; });
+      const o = parts.length === 1 ? parts[0].other : null;
+      return { c: c, f0: parts[0].f0, f1: parts[parts.length - 1].f1, gop: gop / parts.length, other: o ? (K.KID.lone[o] || o) : null };
+    });
+  };
+  function forceRaw(S, t0, t1, codes) {
+    const lp = S.lp, NC = S.NC, L = codes.length, N = 2 * L + 1, T = t1 - t0 + 1, all = S.codes || K.CODES, tie = S.kid ? all.indexOf("^") + 1 : -1;
     if (!L || T < 1) return [];
     const lab = new Int32Array(N);
-    for (let s = 0; s < N; s++) lab[s] = s % 2 ? K.CODES.indexOf(codes[(s - 1) >> 1]) + 1 : 0;
+    for (let s = 0; s < N; s++) lab[s] = s % 2 ? all.indexOf(codes[(s - 1) >> 1]) + 1 : 0;
     const V = new Float64Array(T * N).fill(-Infinity), BP = new Int8Array(T * N);
     V[0] = lp[t0 * NC]; V[1] = lp[t0 * NC + lab[1]];
     for (let t = 1; t < T; t++) for (let s = 0; s < N; s++) {
@@ -442,19 +542,19 @@
     return codes.split("").map(function (c, i) {
       const fr = frames[i].sort(function (a, b) { return a - b; });
       if (!fr.length) return { c: c, f0: -1, f1: -1, gop: -9, other: null };
-      const k = K.CODES.indexOf(c) + 1;
+      const k = all.indexOf(c) + 1;
       let gop = 0;
       const votes = {};
       fr.forEach(function (t) {
         let mx = -Infinity, arg = 0;
-        for (let q = 1; q < NC; q++) if (q !== k && lp[t * NC + q] > mx) { mx = lp[t * NC + q]; arg = q; }
+        for (let q = 1; q < NC; q++) if (q !== k && q !== tie && lp[t * NC + q] > mx) { mx = lp[t * NC + q]; arg = q; }
         gop += Math.min(0, lp[t * NC + k] - mx);
         votes[arg] = (votes[arg] || 0) + 1;
       });
       const other = Object.keys(votes).sort(function (a, b) { return votes[b] - votes[a]; })[0];
-      return { c: c, f0: fr[0], f1: fr[fr.length - 1], gop: gop / fr.length, other: K.CODES[other - 1] };
+      return { c: c, f0: fr[0], f1: fr[fr.length - 1], gop: gop / fr.length, other: all[other - 1] };
     });
-  };
+  }
 
   /* ---------- Judging one word ----------
      prons: the ways the word may be said; heard: the sounds the model heard for it; frames t0..t1.
