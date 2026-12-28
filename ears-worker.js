@@ -7,13 +7,23 @@
    family's laptop, with the two children who read (Dec 28, 2026), it took 10 and 9 of their 12
    words where the model taught on grown-ups took 4 and 5, and heard 94% of the sounds of a passage
    read aloud against 67% and 83%.
-   It is tried three ways, in this order, and the first that works is used:
-     1. the children's model on the graphics chip (4-bit weights, 327 MB): about 0.6 s of work for
-        a second of speech on that laptop;
-     2. the children's model on the processor (8-bit weights, 356 MB): about as long as the speech;
-     3. the model from before (taught on grown-ups), so that listening never just stops.
-   The page is told which one it got ("ready": model, device), because each writes sounds down in
-   its own alphabet and is held to its own strictness. */
+   It can run three ways, and the first that works is used:
+     - the children's model on the processor (8-bit weights, 356 MB);
+     - the children's model on the graphics chip (4-bit weights, 327 MB);
+     - the model from before (taught on grown-ups), so that listening never just stops.
+   Processor first, wherever it has three or more threads to work with. Measured on the family's
+   laptop (Dec 28, 2026), for a word of about a second:
+                                           listening     Pip's voice (work per second of speech)
+     graphics chip, voice idle              0.7 s         0.8
+     graphics chip, voice being made        1.9 s (up to 7 s)   1.3 (one line took 12 s)
+     processor, voice idle                  1.3 s         0.9
+     processor, voice being made            1.4 s (up to 1.5 s) 0.9
+   Pip's voice is made on the graphics chip, and it is nearly always at work while a child answers
+   (the reply is being got ready). Sharing the chip made both of them slow and jumpy; on the
+   processor the listening is steady and the voice is left alone. A computer with a weak processor
+   and a graphics chip gets the graphics chip.
+   The page is told which one it got ("ready": model, device), because each model writes sounds down
+   in its own alphabet and is held to its own strictness. */
 import { AutoModelForCTC, Tensor, env } from "./vendor/transformers.min.js";
 import { phonemize } from "./vendor/phonemizer.js";
 
@@ -21,11 +31,11 @@ import { phonemize } from "./vendor/phonemizer.js";
    kid-model-test holds it; it must be kept). The browser keeps them after the first download. */
 const KID = { id: "pasketti-phonetic", host: "https://raw.githubusercontent.com/", path: "atb209/story-trail/7023576a784c148fe8bc748b16ae7a3f3922b2e1/models/{model}/" };
 const GROWN = { id: "robg/speako-phoneme-recognizer", host: env.remoteHost, path: env.remotePathTemplate };
-const WAYS = [
-  { model: "kid", from: KID, device: "webgpu", dtype: "q4", parts: 4, size: 327e6 },
-  { model: "kid", from: KID, device: "wasm", dtype: "q8", parts: 4, size: 356e6 },
-  { model: "grown", from: GROWN, device: "wasm", dtype: "q8", parts: 0, size: 0 },
-];
+const WAYS = {
+  "kid-cpu": { model: "kid", from: KID, device: "wasm", dtype: "q8", parts: 4, size: 356e6 },
+  "kid-gpu": { model: "kid", from: KID, device: "webgpu", dtype: "q4", parts: 4, size: 327e6 },
+  "grown": { model: "grown", from: GROWN, device: "wasm", dtype: "q8", parts: 0, size: 355e6 },
+};
 env.allowLocalModels = false;
 env.backends.onnx.wasm.wasmPaths = new URL("./vendor/", import.meta.url).href;
 env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, (self.navigator.hardwareConcurrency || 2) - 1)) : 1;
@@ -63,19 +73,20 @@ async function open(way) {
   if (!fine) { try { await m.dispose(); } catch (e) { /* nothing to free */ } throw new Error("the model gave no usable answer"); }
   return { m: m, rtf: (performance.now() - w0) / 1000 };
 }
-/* only: "kid-gpu" | "kid-cpu" | "grown" picks one way (for checks); otherwise the first that works. */
+/* only: "kid-cpu" | "kid-gpu" | "grown" picks one way (for checks); otherwise the first that works. */
 function load(only) {
   if (loading) return loading;
   loading = (async function () {
-    const t0 = performance.now(), gpu = await hasGpu(), tried = [];
-    for (const way of WAYS) {
-      const name = way.model === "kid" ? (way.device === "webgpu" ? "kid-gpu" : "kid-cpu") : "grown";
-      if (only && only !== name) continue;
+    const t0 = performance.now(), gpu = await hasGpu(), threads = env.backends.onnx.wasm.numThreads, tried = [];
+    const order = only ? [only] : threads >= 3 || !gpu ? ["kid-cpu", "kid-gpu", "grown"] : ["kid-gpu", "kid-cpu", "grown"];
+    for (const name of order) {
+      const way = WAYS[name];
+      if (!way) continue;
       if (way.device === "webgpu" && !gpu) { tried.push(name + ": no graphics chip the browser can use"); continue; }
       try {
         const r = await open(way);
         model = r.m; used = way;
-        post({ type: "ready", ms: Math.round(performance.now() - t0), rtf: r.rtf, threads: way.device === "wasm" ? env.backends.onnx.wasm.numThreads : 0, isolated: !!self.crossOriginIsolated, model: way.model, device: way.device, tried: tried });
+        post({ type: "ready", ms: Math.round(performance.now() - t0), rtf: r.rtf, threads: way.device === "wasm" ? threads : 0, isolated: !!self.crossOriginIsolated, model: way.model, device: way.device, tried: tried });
         return;
       } catch (e) { tried.push(name + ": " + String(e && e.message || e).slice(0, 160)); }
     }
