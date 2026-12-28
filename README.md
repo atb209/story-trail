@@ -32,6 +32,7 @@ A static site with no server code.
 - `letterart.js`: the Letter Friends. Each lowercase letter is drawn so its shape is a picture of its key word (s is a snake), with stroke paths for writing, a mouth picture and a body action for each sound.
 - `curriculum.js`, `passages.js`, `engine.js`, `lessons.js`, `app.js`: the scope and sequence, the grade 3 to 8 passages, the per-reader plan, the lessons and the screens.
 - `tests/`: `node tests/engine.test.js` checks the content and the planning rules (about 27,000 checks); `node tests/browser.test.js` (needs Playwright and Chrome) runs whole sessions for a three-, a five- and a nine-year-old with stand-ins for the two models; `node tests/timing.js` reports how long planned sessions take with realistic speech lengths.
+- `tests/ears.browser.js` (version 22, needs Playwright and Chrome): the page with a stand-in listening worker that answers in the children's model's alphabet, so the alphabet, the strictness numbers, the judging of single words and of reading aloud, the fall-back to the model from before, and the one-time fresh start of each reader's hearing record are all checked in the real page.
 
 ## How Pip speaks
 
