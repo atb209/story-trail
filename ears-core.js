@@ -565,6 +565,12 @@
      words said right came out 0 to 1.2 from a perfect fit and look-alike wrong words 3 or more, and
      with computer voices 2.5 still let through 6 wrong words in 100. So its numbers sit lower. */
   K.STRICT_KID = { gentle: 3, standard: 2, strict: 1.5 };
+  /* Reading aloud runs the words together, and a word read right then fits a little less well than
+     the same word said alone. The numbers above come from single words; no child has yet been
+     recorded misreading a passage, so for reading aloud the children's model is given more room:
+     with computer voices it accepted 93% of right words at 4.5 against 88% at 2.5, and let through
+     9 wrong words in 100 against 6. A reader marked wrong on words read right is the worse fault. */
+  K.STRICT_KID_READ = { gentle: 4.5, standard: 3.5, strict: 2.5 };
   K.judge = function (S, t0, t1, prons, heard, opt) {
     opt = opt || {};
     const tau = opt.tau == null ? K.STRICT.standard : opt.tau;

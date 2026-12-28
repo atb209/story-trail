@@ -1451,12 +1451,13 @@
       this.running = false; Mic.busy = 0;
       const w = this.idle.splice(0); w.forEach(function (f) { f(); });
     },
-    opt: function () {
+    /* mode: "read" for a passage read aloud; anything else is one word. */
+    opt: function (mode) {
       const r = S.reader, lvl = r ? C.levels[r.level] : null;
       /* A beginner reads word by word, sounding out as they go: nothing is skipped on their behalf. */
       const beginner = !!lvl && (lvl.kind === "pre" || (lvl.kind === "unit" && lvl.unit < 10));
       /* Each model is held to its own numbers (the children's model's sit lower: see K.STRICT_KID). */
-      const strict = S.models.earsModel === "kid" ? K.STRICT_KID : K.STRICT;
+      const strict = S.models.earsModel !== "kid" ? K.STRICT : mode === "read" ? K.STRICT_KID_READ : K.STRICT_KID;
       return { tau: strict[S.settings.strict] || strict.standard, young: S.settings.young !== false && (!r || (r.age || 9) <= 7), noSkip: beginner };
     },
     handle: async function (job) {
@@ -1502,7 +1503,7 @@
       if (job.gen !== (Mic.gen || 0)) return;
       const Sx = K.prepare(m.logits, m.T, m.V, MAP), heard = K.greedy(Sx);
       if (S.models.rtf == null || m.seconds > 0.6) S.models.rtf = m.ms / 1000 / Math.max(0.3, m.seconds);
-      const opt = this.opt(), took = Math.round(m.ms);
+      const opt = this.opt(job.mode), took = Math.round(m.ms);
       /* (Before version 21 a young reader's stretch was listened to a second time with the voice
          lowered. Tried on recordings of a five-year-old at four different amounts, it never changed
          a word from wrong to right, and it doubled the wait. It is gone.) */

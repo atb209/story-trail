@@ -398,6 +398,7 @@ for (let age = 3; age <= 13; age++) {
   const passed = o.segs.reduce(function (m, x) { return m + x.frames.length; }, 0);
   ok(passed >= 560 && o.segs.every(function (s) { return s.frames.length <= 250; }), "reading aloud in the same room is still passed on whole, in pieces of 5 s or less (" + passed * 20 + " ms of 12 s)");
   /* the children's model has its own, lower strictness numbers */
+  ok(K.STRICT_KID_READ && ["gentle", "standard", "strict"].every(function (k) { return K.STRICT_KID_READ[k] > K.STRICT_KID[k] && K.STRICT_KID_READ[k] <= K.STRICT[k]; }), "reading aloud is given more room than single words, and no more than the grown-ups' model had");
   ok(K.STRICT_KID && K.STRICT_KID.standard < K.STRICT.strict && K.STRICT_KID.strict < K.STRICT_KID.standard && K.STRICT_KID.standard < K.STRICT_KID.gentle, "the children's model is held to lower numbers than the grown-ups' model");
 })();
 
