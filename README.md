@@ -23,7 +23,7 @@ Open the site in Chrome or Edge on a computer, press **Set up Pip's voice and li
 A static site with no server code.
 
 - `ears-core.js`: sound-level judging. It lines the model's heard sounds up with the expected words and compares them sound by sound, so made-up words like "shaddy" for "shady" are caught.
-- `ears-worker.js`: the phoneme recognizer ([robg/speako-phoneme-recognizer](https://huggingface.co/robg/speako-phoneme-recognizer), Apache-2.0) via [Transformers.js](https://github.com/huggingface/transformers.js) (Apache-2.0).
+- `ears-worker.js`: the listening model, via [Transformers.js](https://github.com/huggingface/transformers.js) (Apache-2.0). Since version 22 it is [pasketti-phonetic](https://huggingface.co/drivendata/pasketti-phonetic) by DrivenData, taught on children's speech, converted for the browser (the converted files, the model's own card, its BigCode Open RAIL-M licence and a note of what was changed are in `models/pasketti-phonetic` on the branch `kid-model-test`; the app downloads them from there, so that branch must be kept). If it cannot be loaded, the model from before ([robg/speako-phoneme-recognizer](https://huggingface.co/robg/speako-phoneme-recognizer), Apache-2.0, taught on grown-ups) is used.
 - `voice-worker.js`: Pip's voice ([Kokoro-82M](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX), Apache-2.0) via [kokoro-js](https://github.com/hexgrad/kokoro) (Apache-2.0).
 - `prons.js`: pronunciations from the CMU Pronouncing Dictionary (public domain).
 - `vendor/phonemizer.js`: the phonemizer package (Apache-2.0, see `vendor/LICENSE-phonemizer.txt`), which contains eSpeak NG compiled to WebAssembly (GPL-3.0), for names and rare words.
@@ -47,6 +47,17 @@ A static site with no server code.
 ## Listening to the youngest readers
 
 Speech recognizers learn from grown-ups' voices and do poorly on young children, whose speech is still developing. So for readers Pip cannot make out, Pip does not judge words sound by sound: a quarter second of voice counts as a try, Pip praises it and says the word back, and the word is neither marked right nor wrong. What the child knows is checked by tapping instead: the letter for a sound, the word Pip says among words that look like it. This is always so at 4 and under, and is where 5- and 6-year-olds start (see version 21 below for how Pip decides after that).
+
+## What changed in version 22: a listening taught on children, and a word finder for a lived-in room
+
+Two children on one family's laptop each said twelve words and read a short passage; the same sound went to the model from before and to a model taught on children's voices. The sound stayed in one browser tab and was gone when the tab closed; only the sounds each model reported, how each word was judged, and loudness numbers were looked at.
+
+- **The children's model hears them.** At the old standard strictness it accepted 10 and 9 of the 12 words where the model from before accepted 4 and 5, and it heard 94% of the sounds of each passage against 67% and 83%. A word that was read as a different word was refused by both.
+- **It is held to its own, lower numbers** (`K.STRICT_KID`): words said right came out 0 to 1.2 from a perfect fit, look-alike wrong words 3 or more.
+- **It runs on the processor.** On the graphics chip it is faster on its own, but Pip's voice is made there and is nearly always at work while a child answers; sharing the chip made a one-second word take 1.9 s (and up to 7 s) and slowed the voice by half. On the processor it takes a steady 1.4 s and the voice is left alone. (`ears-worker.js` has the measurements.)
+- **One word is now found by the level averaged over a tenth of a second.** In that room 20 of the 24 single words ran on to the 3.5-second limit: a bare laptop microphone jumps about from one 20 ms frame to the next, stray frames counted as voice, and a stretch began before the word and never found its pause, so Pip would have answered seconds late. Averaged, the room stays within a couple of dB of itself. Tried on the same recordings, every word came out as its own stretch of 0.6 to 1.6 seconds and the room alone gave none. More of the pause after a word is kept, so a quiet ending is not trimmed off. Reading aloud is found as before: the averaged level dropped quiet words between louder ones.
+- **The first second of listening** no longer passes the room off as a voice while its level is being learned.
+- What had been learned about how well the old model heard each reader (judged by ear, or tries) is gathered afresh for the new one. A grown-up's own choice is kept.
 
 ## What changed in version 21: listening that does not hold a reader back
 
