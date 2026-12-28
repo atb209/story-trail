@@ -561,6 +561,10 @@
      opt: { tau (how much worse the expected sounds may fit before it counts as wrong), young }.
      Returns { ok, why, heard, pron, gap, diffs: [{ i, exp, got }] } */
   K.STRICT = { gentle: 7, standard: 4.5, strict: 2.5 };
+  /* The children's model is surer of itself: with two children on the family's laptop (Dec 28, 2026)
+     words said right came out 0 to 1.2 from a perfect fit and look-alike wrong words 3 or more, and
+     with computer voices 2.5 still let through 6 wrong words in 100. So its numbers sit lower. */
+  K.STRICT_KID = { gentle: 3, standard: 2, strict: 1.5 };
   K.judge = function (S, t0, t1, prons, heard, opt) {
     opt = opt || {};
     const tau = opt.tau == null ? K.STRICT.standard : opt.tau;
@@ -720,27 +724,57 @@
      - Inside a stretch, a frame far below its loudest point is a pause too, whatever the room does.
      - A stretch that reaches its longest length is cut at its quietest recent moment, not mid-sound,
        and what follows carries on as the next stretch.
-     cfg: { margin (dB over the room), floor (dB), end (quiet frames that end a stretch), max (frames) }.
+     Version 22, from a test with two children in the same room (Dec 28, 2026): 20 of their 24 single
+     words ran on to the 3.5-second limit. A bare laptop microphone in a lived-in room jumps about
+     from one 20 ms frame to the next (from -55 to -40 dB there), so the quietest twentieth sat 6 dB
+     under the usual frame and stray frames kept counting as voice: a stretch began before the word
+     and never found its pause. For one word (cfg.smooth) the level is therefore averaged over five
+     frames (100 ms) before it is compared, and the room's level is taken from the averaged levels:
+     the room then stays within a couple of dB of itself, and a word stands clear of it. Tried on the
+     same recordings, every word came out as its own stretch of 0.6 to 1.6 seconds and the room on
+     its own gave none. A quiet ending ("wa-ter") used to be trimmed away with the pause, so more of
+     the pause is kept (cfg.tail frames). Reading aloud is left as it was: there the averaged level
+     dropped the quiet words between louder ones.
+     cfg: { margin (dB over the room), floor (dB), end (quiet frames that end a stretch), max (frames),
+            smooth (compare the level averaged over 100 ms), tail (quiet frames kept at the end; 8) }.
      frame() returns null or a finished stretch: { frames, voiced, peak, noise, cut }. */
-  K.Vad = function () { this.noise = -60; this.level = -99; this.hist = []; this.n = 0; this.reset(); };
-  K.Vad.prototype.reset = function () { this.on = false; this.count = 0; this.quiet = 0; this.seg = []; this.lv = []; this.fl = []; this.pre = []; this.preLv = []; this.voiced = 0; this.peak = -99; };
-  K.Vad.prototype.loud = function (db, cfg) { return db > Math.max(this.noise + cfg.margin, cfg.floor) && (!this.on || db > this.peak - 28); };
+  const VAD_AVG = 5;
+  K.Vad = function () { this.noise = -60; this.noiseAvg = -60; this.level = -99; this.hist = []; this.histAvg = []; this.pw = []; this.n = 0; this.tail = 8; this.need = 6; this.reset(); };
+  K.Vad.prototype.reset = function () { this.on = false; this.count = 0; this.quiet = 0; this.seg = []; this.lv = []; this.fl = []; this.pre = []; this.preLv = []; this.voiced = 0; this.peak = -99; this.pw = []; };
+  K.Vad.prototype.loud = function (db, cfg) { return db > Math.max((cfg.smooth ? this.noiseAvg : this.noise) + cfg.margin, cfg.floor) && (!this.on || db > this.peak - 28); };
   K.Vad.prototype.frame = function (f, cfg) {
     let e = 0;
     for (let i = 0; i < f.length; i++) e += f[i] * f[i];
-    const db = 10 * Math.log10(e / (f.length || 1) + 1e-12);
-    this.level = db; this.n++;
-    this.hist.push(db); if (this.hist.length > 300) this.hist.shift();
-    if (this.n % 5 === 0) {
-      const s = this.hist.slice().sort(function (a, b) { return a - b; }), p = s[Math.floor(s.length * 0.05)];
-      this.noise = Math.max(-80, Math.min(-35, this.noise * 0.7 + p * 0.3));
+    e /= f.length || 1;
+    const raw = 10 * Math.log10(e + 1e-12);
+    this.pw.push(e); if (this.pw.length > VAD_AVG) this.pw.shift();
+    let sum = 0;
+    for (let i = 0; i < this.pw.length; i++) sum += this.pw[i];
+    const avg = 10 * Math.log10(sum / this.pw.length + 1e-12);
+    this.level = raw; this.n++;
+    /* Both levels of the room are always kept up, so that going from reading to one word (or back)
+       never starts from a level learned the other way. */
+    this.hist.push(raw); if (this.hist.length > 300) this.hist.shift();
+    this.histAvg.push(avg); if (this.histAvg.length > 300) this.histAvg.shift();
+    /* The very first second of listening: the room is not known yet, so it is learned outright
+       (before version 22 it was crept up on from -60 dB, and until it got there the room itself
+       passed for a voice: a stretch of nothing at the start of the first listen). */
+    const fresh = this.n <= 50;
+    if (fresh || this.n % 5 === 0) {
+      const low = function (h) { const s = h.slice().sort(function (a, b) { return a - b; }); return s[Math.floor(s.length * 0.05)]; }, k = fresh ? 1 : 0.3;
+      this.noise = Math.max(-80, Math.min(-35, this.noise * (1 - k) + low(this.hist) * k));
+      this.noiseAvg = Math.max(-80, Math.min(-35, this.noiseAvg * (1 - k) + low(this.histAvg) * k));
     }
+    const db = cfg.smooth ? avg : raw, room = cfg.smooth ? this.noiseAvg : this.noise;
+    /* A sound has to last: six loud frames, or eight when the level is averaged (averaging spreads
+       a 40 ms tap on the table over five frames, and a tap is not a word). */
+    this.tail = cfg.tail || 8; this.need = cfg.smooth ? 8 : 6; this.room = room;
     const loud = this.loud(db, cfg);
     if (!this.on) {
       this.pre.push(f); this.preLv.push(db);
       if (this.pre.length > 12) { this.pre.shift(); this.preLv.shift(); }
       this.count = loud ? this.count + 1 : 0;
-      if (this.count >= 3) {
+      if (this.count >= 3 && this.n > 10) {              /* (not in the first fifth of a second: the room comes first) */
         this.on = true; this.seg = this.pre; this.lv = this.preLv; this.fl = this.lv.map(function (_, i, a) { return i >= a.length - 3; });
         this.pre = []; this.preLv = []; this.quiet = 0; this.voiced = this.count; this.peak = Math.max.apply(null, this.lv.slice(-3));
       }
@@ -755,21 +789,23 @@
       const from = Math.max(25, this.seg.length - 60);
       let at = this.seg.length - 1, low = Infinity;
       for (let i = from; i < this.seg.length; i++) if (this.lv[i] < low) { low = this.lv[i]; at = i; }
-      const head = { frames: this.seg.slice(0, at + 1), voiced: this.fl.slice(0, at + 1).filter(Boolean).length, peak: this.peak, noise: this.noise, cut: true };
+      const head = { frames: this.seg.slice(0, at + 1), voiced: this.fl.slice(0, at + 1).filter(Boolean).length, peak: this.peak, noise: room, cut: true };
       this.seg = this.seg.slice(at + 1); this.lv = this.lv.slice(at + 1); this.fl = this.fl.slice(at + 1);
       this.voiced = this.fl.filter(Boolean).length; this.peak = this.lv.length ? Math.max.apply(null, this.lv) : -99;
       let q = 0; for (let i = this.fl.length - 1; i >= 0 && !this.fl[i]; i--) q++;
       this.quiet = q;
-      return head.voiced >= 6 && head.frames.length >= 10 ? head : null;
+      return head.voiced >= this.need && head.frames.length >= 10 ? head : null;
     }
     return null;
   };
   /* End the stretch now (the microphone was stopped or hushed). Null for a click or a bump. */
   K.Vad.prototype.close = function () {
     if (!this.on) return null;
-    const out = { frames: this.seg.slice(0, Math.max(0, this.seg.length - Math.max(0, this.quiet - 8))), voiced: this.voiced, peak: this.peak, noise: this.noise, cut: false };
+    const out = { frames: this.seg.slice(0, Math.max(0, this.seg.length - Math.max(0, this.quiet - this.tail))), voiced: this.voiced, peak: this.peak, noise: this.room == null ? this.noise : this.room, cut: false };
+    const pw = this.pw;
     this.reset();
-    return out.voiced >= 6 && out.frames.length >= 10 ? out : null;
+    this.pw = pw;                 /* the room has not changed: only a fresh start (reset) forgets the last frames */
+    return out.voiced >= this.need && out.frames.length >= 10 ? out : null;
   };
 
   root.EarsCore = K;

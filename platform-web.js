@@ -1,6 +1,6 @@
 /* Story Trail, standalone: storage, Pip's voice, listening, sounds and story writing.
    Everything runs on this device. The voice and the listening are two small models that download
-   once (about 450 MB together) and are then kept by the browser. A child's audio never leaves the
+   once (about 650 MB together) and are then kept by the browser. A child's audio never leaves the
    device; progress is saved in this browser, with a backup file a grown-up can keep. */
 (function () {
   "use strict";
@@ -40,7 +40,7 @@
     flags: { ttsOff: false, micOff: false, sampleOff: false, ttsCool: 0, sampleCool: 0 },
     readers: [], deleted: [],
     settings: { voice: "af_heart", gaps: true, strict: "standard", young: true, sayAs: {}, setup: false },
-    models: { voice: "idle", ears: "idle", voiceP: 0, earsP: 0, voiceErr: "", earsErr: "", rtf: null, device: "" },
+    models: { voice: "idle", ears: "idle", voiceP: 0, earsP: 0, voiceErr: "", earsErr: "", rtf: null, device: "", earsModel: "", earsDevice: "" },
     reader: null, run: null, save: "local",
     onChange: null,
   });
@@ -85,6 +85,13 @@
     /* Version 17: Pip's pace is set per age by the app again. Settings tuned before this version
        were tuned while waits for speech still added to every stop, so they are cleared once. */
     if (!S.settings.pace17) { delete S.settings.pace; S.settings.pace17 = true; }
+    /* Version 22: the listening model is now one taught on children's voices. What had been learned
+       about how well the old model heard each reader (E.earMode: judged by ear, or tries) says
+       nothing about the new one, so it is gathered afresh. A grown-up's own choice is kept. */
+    if (!S.settings.ears22) {
+      S.readers.forEach(function (r) { if (r && r.ear) { delete r.ear.n; delete r.ear.ok; delete r.ear.auto; } });
+      S.settings.ears22 = true; moved = true;
+    }
     P.takeHandover();
     /* A reader's age moves on by itself, a year at a time. */
     let grew = false;
@@ -1348,6 +1355,10 @@
         /* One word never takes long, and reading is sent on in pieces short enough for the
            listening to keep up: nothing is ever held for 8 seconds, as it was before version 21. */
         max: word ? 175 : 250,                              /* 3.5 s for a word, 5 s while reading */
+        /* One word (version 22): the level is averaged over 100 ms before it is compared with the
+           room, so a lived-in room no longer keeps a stretch open to its 3.5-second limit, and the
+           quiet end of a word is kept (0.4 s after the last loud frame instead of 0.16 s). */
+        smooth: word, tail: word ? 20 : 8,
       };
     },
     frame: function (f) {
@@ -1381,7 +1392,11 @@
       this.worker.onmessage = function (e) {
         const m = e.data || {};
         if (m.type === "progress") { S.models.earsP = m.total ? m.loaded / m.total : 0; modelsMoved(); }
-        else if (m.type === "ready") { S.models.ears = "ready"; S.models.earsP = 1; S.models.rtf = m.rtf; S.models.threads = m.threads; S.models.isolated = m.isolated; modelsMoved(true); }
+        else if (m.type === "ready") {
+          MAP = MAPS[m.model] || MAPS.grown;
+          S.models.earsModel = MAPS[m.model] ? m.model : "grown"; S.models.earsDevice = m.device || "wasm"; S.models.earsTried = m.tried || [];
+          S.models.ears = "ready"; S.models.earsP = 1; S.models.rtf = m.rtf; S.models.threads = m.threads; S.models.isolated = m.isolated; modelsMoved(true);
+        }
         else if (m.type === "error") { S.models.ears = "failed"; S.models.earsErr = m.message; changed(); }
         else if (m.type === "result") { const w = Ears.waiters[m.id]; if (w) { delete Ears.waiters[m.id]; w(m); } }
         else if (m.type === "g2p") { const w = Ears.g2pWait[m.id]; if (w) { delete Ears.g2pWait[m.id]; w(m.ipa || {}); } }
@@ -1440,7 +1455,9 @@
       const r = S.reader, lvl = r ? C.levels[r.level] : null;
       /* A beginner reads word by word, sounding out as they go: nothing is skipped on their behalf. */
       const beginner = !!lvl && (lvl.kind === "pre" || (lvl.kind === "unit" && lvl.unit < 10));
-      return { tau: K.STRICT[S.settings.strict] || K.STRICT.standard, young: S.settings.young !== false && (!r || (r.age || 9) <= 7), noSkip: beginner };
+      /* Each model is held to its own numbers (the children's model's sit lower: see K.STRICT_KID). */
+      const strict = S.models.earsModel === "kid" ? K.STRICT_KID : K.STRICT;
+      return { tau: strict[S.settings.strict] || strict.standard, young: S.settings.young !== false && (!r || (r.age || 9) <= 7), noSkip: beginner };
     },
     handle: async function (job) {
       /* Said to an earlier question, or left waiting too long to still be an answer to this one. */
@@ -1602,7 +1619,12 @@
     return s;
   }
   const VOCAB = { " ": 16, "[PAD]": 41, "[UNK]": 40, "aɪ": 5, "aʊ": 4, "b": 6, "d": 8, "eɪ": 13, "f": 14, "g": 15, "h": 17, "i": 19, "j": 38, "k": 21, "l": 22, "m": 23, "n": 24, "oʊ": 26, "p": 28, "s": 30, "t": 32, "u": 35, "v": 36, "w": 37, "z": 39, "|": 0, "æ": 2, "ð": 9, "ŋ": 25, "ɑ": 1, "ɔɪ": 27, "ə": 3, "ɛ": 11, "ɝ": 12, "ɪ": 18, "ɹ": 29, "ɾ": 10, "ʃ": 31, "ʊ": 34, "ʤ": 20, "ʧ": 7, "θ": 33 };
-  const MAP = K.makeMap(VOCAB);
+  /* The children's model (version 22) writes sounds down in its own alphabet (plain IPA, with a
+     tie bar inside two-part vowels). Which model the listening worker ended up with decides which
+     alphabet a result is read in and which strictness numbers it is held to. */
+  const KID_VOCAB = { "<blank>": 0, "|": 1, "b": 2, "c": 3, "d": 4, "e": 5, "f": 6, "g": 7, "h": 8, "i": 9, "j": 10, "k": 11, "l": 12, "m": 13, "n": 14, "o": 15, "p": 16, "r": 17, "s": 18, "t": 19, "u": 20, "v": 21, "w": 22, "x": 23, "z": 24, "æ": 25, "ç": 26, "ð": 27, "ŋ": 28, "ɐ": 29, "ɑ": 30, "ɔ": 31, "ə": 32, "ɚ": 33, "ɛ": 34, "ɟ": 35, "ɪ": 36, "ɫ": 37, "ɬ": 38, "ɹ": 39, "ɾ": 40, "ʁ": 41, "ʃ": 42, "ʊ": 43, "ʌ": 44, "ʒ": 45, "ʔ": 46, "ʝ": 47, "ʤ": 48, "ʧ": 49, "ː": 50, "̃": 51, "͡": 52, "θ": 53, "χ": 54 };
+  const MAPS = { grown: K.makeMap(VOCAB), kid: K.makeMap(KID_VOCAB, true) };
+  let MAP = MAPS.grown;
 
   /* Check the whole chain with Pip's own voice: say words right and wrong, and see whether the
      listening tells them apart. Used by the grown-up check and to tune how strict it is. */
@@ -1660,7 +1682,7 @@
     const passed = out.filter(function (r) { return r.pass; }).length;
     S.settings.selfTest = { at: Date.now(), passed: passed, of: cases.length };
     P.saveSettings();
-    return { cases: out, passed: passed, of: cases.length, rtf: S.models.rtf, device: S.models.device, threads: S.models.threads, isolated: S.models.isolated };
+    return { cases: out, passed: passed, of: cases.length, rtf: S.models.rtf, device: S.models.device, threads: S.models.threads, isolated: S.models.isolated, earsModel: S.models.earsModel, earsDevice: S.models.earsDevice };
   };
 
   /* ---------- Start-up ---------- */

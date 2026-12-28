@@ -347,5 +347,59 @@ for (let age = 3; age <= 13; age++) {
   ok(o.segs.length === 0, "a knock is not a word");
 })();
 
+/* ---------- 13. Version 22: one word in a lived-in room ---------- */
+/* The room is made to the measure of the family's (Dec 28, 2026): single 20 ms frames anywhere from
+   -56 to -40 dB around -47, a loud child whose words peak near -20 dB and a quiet one near -33. */
+(function () {
+  const K = globalThis.EarsCore;
+  const FR = 320, R = seeded(22);
+  const gauss = function () { return (R() + R() + R() + R() - 2) * 1.73; };
+  const at = function (db, tag) { const a = Math.sqrt(3) * Math.pow(10, db / 20), f = new Float32Array(FR); for (let i = 0; i < FR; i++) f[i] = (R() * 2 - 1) * a; if (tag) f.tag = tag; return f; };
+  const room = function () { return at(Math.max(-56, Math.min(-40, -47 + gauss() * 3.5))); };
+  const oldWord = { margin: 8, floor: -62, end: 30, max: 175 }, word = { margin: 8, floor: -62, end: 30, max: 175, smooth: true, tail: 20 }, read = { margin: 8, floor: -62, end: 22, max: 250 };
+  /* plan: [frames, dB or "room", tag] */
+  const feed = function (v, plan, cfg, out) { plan.forEach(function (p) { for (let k = 0; k < p[0]; k++) { const s = v.frame(p[1] === "room" ? room() : at(p[1], p[2]), cfg); if (s) out.push(s); } }); };
+  const run = function (plan, cfg, v) { v = v || new K.Vad(); const out = []; feed(v, plan, cfg, out); const last = v.close(); if (last) out.push(last); return { segs: out, vad: v }; };
+  const loudWord = [[2, -36], [3, -26], [6, -21], [2, -30], [2, -38]];                  /* "cat": 0.3 s */
+  const six = [[200, "room"]];
+  for (let k = 0; k < 6; k++) { loudWord.forEach(function (p) { six.push(p); }); six.push([75, "room"]); }
+  let o = run(six, oldWord);
+  ok(o.segs.some(function (s) { return s.cut; }), "the made-up room is as hard as the real one: the way of version 21 runs words on to the limit");
+  o = run(six, word);
+  ok(o.segs.length === 6 && !o.segs.some(function (s) { return s.cut; }), "six words in a lived-in room are six stretches, none run on (" + o.segs.length + ": " + o.segs.map(function (s) { return s.frames.length * 20 + (s.cut ? " cut" : ""); }).join(", ") + " ms)");
+  ok(o.segs.every(function (s) { return s.frames.length >= 30 && s.frames.length <= 60; }), "each is the word with its lead-in and 0.4 s after it (" + o.segs.map(function (s) { return s.frames.length * 20; }).join(", ") + " ms)");
+  /* the room alone, for a minute */
+  o = run([[3000, "room"]], word);
+  ok(o.segs.length === 0, "the room on its own gives no stretch in a minute (" + o.segs.length + ")");
+  /* a quiet child: "wa-ter", the second half hardly above the room */
+  const quietWord = [[9, -32, "a"], [5, -42, "a"], [8, -38, "b"], [6, -42, "b"]];
+  o = run([[200, "room"]].concat(quietWord).concat([[100, "room"]]), word);
+  const has = function (s, tag) { return s.frames.filter(function (f) { return f.tag === tag; }).length; };
+  ok(o.segs.length === 1 && has(o.segs[0], "a") === 14 && has(o.segs[0], "b") === 14, "a quiet child's word is one stretch and keeps its quiet ending (" + o.segs.map(function (s) { return has(s, "a") + "+" + has(s, "b"); }).join(", ") + " of 14+14 frames)");
+  /* a tap on the table, loud and short */
+  o = run([[200, "room"], [2, -15], [100, "room"]], word);
+  ok(o.segs.length === 0, "a tap on the table is not a word (" + o.segs.length + ")");
+  /* from reading to one word: the room is already known the new way */
+  let v = new K.Vad(), out = [];
+  feed(v, [[500, "room"]], read, out); v.reset(); out = [];
+  feed(v, [[500, "room"]], word, out);
+  ok(out.length === 0 && !v.on, "going from reading to one word, the room is not taken for a voice");
+  /* Pip has just spoken over the reader: listening starts afresh and the last loud frames are forgotten */
+  v = new K.Vad(); out = [];
+  feed(v, [[300, "room"], [10, -20]], word, out); v.reset(); out = [];
+  feed(v, [[60, "room"]], word, out);
+  ok(out.length === 0 && !v.on, "after Pip has spoken, what was heard before is not carried into the next listen");
+  /* someone speaks before the word ("no, okay ... map"): two stretches, the word in its own */
+  o = run([[200, "room"], [18, -32, "x"], [45, "room"]].concat(loudWord.map(function (p) { return [p[0], p[1], "w"]; })).concat([[80, "room"]]), word);
+  ok(o.segs.length === 2 && has(o.segs[0], "w") === 0 && has(o.segs[1], "w") === 15 && has(o.segs[1], "x") === 0, "talk before the word and the word are told apart (" + o.segs.length + " stretches)");
+  /* reading aloud is found as before */
+  const talk = [[200, "room"]]; for (let k = 0; k < 600; k += 15) { talk.push([12, -30]); talk.push([3, -44]); }
+  o = run(talk, read);
+  const passed = o.segs.reduce(function (m, x) { return m + x.frames.length; }, 0);
+  ok(passed >= 560 && o.segs.every(function (s) { return s.frames.length <= 250; }), "reading aloud in the same room is still passed on whole, in pieces of 5 s or less (" + passed * 20 + " ms of 12 s)");
+  /* the children's model has its own, lower strictness numbers */
+  ok(K.STRICT_KID && K.STRICT_KID.standard < K.STRICT.strict && K.STRICT_KID.strict < K.STRICT_KID.standard && K.STRICT_KID.standard < K.STRICT_KID.gentle, "the children's model is held to lower numbers than the grown-ups' model");
+})();
+
 console.log(pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

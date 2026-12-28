@@ -8,7 +8,7 @@ Story Trail hears a child read out loud, catches the exact sounds they get wrong
 
 Everything runs in the browser on the reader's own computer.
 
-- The listening model and Pip's voice download once (about half a gigabyte) and are kept by the browser.
+- The listening model and Pip's voice download once (about 650 megabytes) and are kept by the browser.
 - A child's voice is never uploaded or recorded anywhere.
 - Progress is saved in the browser. Grown-ups can download a backup file and restore it on another computer. Nothing about the readers is stored in this repository.
 - New stories are made on the device (`storymaker.js`): the reader picks who, where and what kind, and Pip fills a story frame using only words the reader's stop has taught (checked by the tests for every choice). No account or key is needed, and nothing in the app talks to a server.

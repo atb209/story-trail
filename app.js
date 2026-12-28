@@ -100,7 +100,7 @@
     if (S.models.voice === "loading" || S.models.ears === "loading") { go.disabled = true; go.textContent = "Downloading…"; bars.appendChild(modelBars()); }
     return el("section", { class: "card setup" }, [
       el("h2", { text: "One-time setup" }),
-      el("p", { text: "Pip's voice and the listening run on this computer, so a child's voice never leaves it. They download once, about half a gigabyte, and the browser keeps them. Use Wi-Fi; it takes a few minutes." }),
+      el("p", { text: "Pip's voice and the listening run on this computer, so a child's voice never leaves it. They download once, about 650 megabytes, and the browser keeps them. Use Wi-Fi; it takes a few minutes." }),
       el("p", { class: "muted small", text: "Works best in Chrome or Edge on a computer. Keep this tab open until both bars are full." }),
       go, bars,
     ]);
@@ -608,7 +608,7 @@
         table.appendChild(el("tr", { class: row.pass ? "pass" : "fail" }, [row.word, row.expect ? "right" : "wrong", row.expect ? "accepted" : "caught", row.ok ? "accepted" : "caught", row.heard || "–", row.pass ? "✓" : "✗"].map(function (t) { return el("td", { text: t }); })));
       });
       testBtn.disabled = false;
-      testNote.textContent = res.error ? res.error : res.passed + " of " + res.of + " correct" + (res.rtf ? ". Listening speed: " + (Math.round(1 / res.rtf * 10) / 10) + "× real time" + (res.threads > 1 ? " on " + res.threads + " threads" : "") : "") + ".";
+      testNote.textContent = res.error ? res.error : res.passed + " of " + res.of + " correct" + (res.rtf ? ". Listening speed: " + (Math.round(1 / res.rtf * 10) / 10) + "× real time" + (res.threads > 1 ? " on " + res.threads + " threads" : "") : "") + "." + (res.earsModel ? " In use: the listening taught on " + (res.earsModel === "kid" ? "children's voices" : "grown-ups' voices (the children's one did not load on this computer)") + ", on the " + (res.earsDevice === "webgpu" ? "graphics chip" : "processor") + "." : "");
     });
 
     /* 4. How strict the listening is */
@@ -762,7 +762,8 @@
           "Sounding out is welcome. Sounds said one at a time light the letter tiles and are never marked wrong; the word counts once it is said together.",
           "Beginners are never skipped ahead: the highlight stays on the word they are working on.",
           "Readers past the early stops are not marked down for little words like \"the\", \"of\" and \"it\" inside a story. Those run together in fluent speech, and no listening program hears them reliably.",
-          "It was checked against recordings of real people saying single words: 40 of 43 right words were accepted and all 30 wrong words were caught. Children's voices are harder than adults', so expect some mistakes.",
+          "The listening was taught on children's voices: about 1,700 children, from age three up. It hears young readers far better than listening taught on grown-ups, and it still makes mistakes, most of them with children under five.",
+          "It needs to hear the child, not the room: a quiet room, and the child close to the computer, help more than any setting.",
           "If a word is marked wrong that was read right, use \"Grown-up: change what was marked\" on the results screen, or choose Gentle in Settings.",
           "Pause stops the listening during a story. The listening also goes quiet while Pip is talking.",
         ]),
@@ -789,6 +790,11 @@
           item("Reading out loud with feedback,", "with pace compared to published norms.", link("https://www.readingrockets.org/article/fluency-norms-chart-2017-update", "Hasbrouck and Tindal fluency norms")),
           item("Older readers:", "long words, word parts and meaning.", link("https://ies.ed.gov/ncee/wwc/PracticeGuide/29", "IES grades 4 to 9 guide")),
           item("Short and often.", "Five-to-ten-minute tutoring bursts showed real gains for young children.", link("https://ed.stanford.edu/news/short-bursts-tutoring-improves-young-readers-skills-only-minutes-day-stanford-study-finds", "Stanford short-burst tutoring study")),
+        ]),
+        el("p", { class: "muted small" }, [
+          "The listening model is ", link("https://huggingface.co/drivendata/pasketti-phonetic", "pasketti-phonetic by DrivenData"), ", made for children's speech and converted here to run in a browser. It is used under the ",
+          link("https://github.com/atb209/story-trail/blob/7023576a784c148fe8bc748b16ae7a3f3922b2e1/models/pasketti-phonetic/LICENSE.md", "BigCode Open RAIL-M licence"), ", whose use restrictions apply to any copy of it. Pip's voice is ",
+          link("https://huggingface.co/hexgrad/Kokoro-82M", "Kokoro"), ". Both run on this computer.",
         ]),
         el("p", { class: "muted small", text: "Letter sounds: a speech voice adds a vowel when it says a sound alone (\"suh\" for s), so Pip cuts each sound out of a word it says well and holds it the way a teacher would (\"sss\", \"mmm\"). Pip only uses a letter's sound where the word really has it: the y in \"my\" and the s in \"is\" are named instead. You can hear every sound, and record your own if you prefer, in Grown-ups, Letter sounds." }),
       ]),
