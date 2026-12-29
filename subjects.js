@@ -586,6 +586,7 @@
           if (pos < st.boxes.length) return;
           over = true;
           cheer(run, slots[slots.length - 1].parentNode, miss === 0);
+          { const q = document.querySelector("#stage .act .prompt"); if (q) q.textContent = "Yes! You spelled " + word + "!"; }
           Promise.race([Voice.say(cap(word) + ".", { quiet: true }), pause(4000)]).then(function () { setTimeout(function () { resolve({ ok: miss === 0, key: st.key }); }, 500); });
         };
         run.expect = { t: "boxes", tap: function () { const g = st.boxes[pos], i = pool.findIndex(function (x, k) { return x === g && !tiles[k].disabled; }); tiles[i].click(); } };

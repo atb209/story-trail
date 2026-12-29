@@ -1002,18 +1002,28 @@
         });
         return btn;
       });
+      const askLine = el("p", { class: "prompt", text: "Build the word you hear." }), under = el("div", { class: "tiles" }, tiles);
       act([
         C.pics[w] ? el("div", { class: "pic", text: C.pics[w] }) : null,
-        el("p", { class: "prompt", text: "Build the word you hear." }),
-        el("div", { class: "boxes" }, slots), el("div", { class: "tiles" }, tiles),
+        askLine,
+        el("div", { class: "boxes" }, slots), under,
         el("button", { class: "btn quiet", type: "button", text: "Hear the word", onclick: function () { Voice.say(line, { quiet: true }); } }),
       ]);
       Coach.show("Build the word you hear. Tap the letters in order.");
       Voice.say(line, { quiet: true });
+      ahead("You built " + w + ".", { pri: 2 });
+      if (a.words[k + 1]) ahead("Build the word " + a.words[k + 1] + ".", { pri: 1 });
       await until(run, done);
       out.n++; if (!errs) { out.c++; star(run); }
-      P.burst(slots[0].parentNode, 12); Coach.cheer();
-      await until(run, Promise.race([Voice.say("You built " + w + ".", { quiet: true }), pause(4000)]));
+      P.burst(slots[0].parentNode, 12); Coach.hide(); Coach.cheer(); Sfx.win();
+      /* The screen itself says it is right, at once, and a button leads on (version 25: a
+         five-year-old spelled "sit" and nothing seemed to happen; the praise was still being made). */
+      slots.forEach(function (x) { x.classList.add("good"); });
+      askLine.textContent = "Yes! You spelled " + w + "!";
+      const next = el("button", { class: "btn green big", type: "button", text: "Next ▶", "data-primary": true });
+      under.textContent = ""; under.appendChild(next);
+      const on = new Promise(function (res) { next.addEventListener("click", res, { once: true }); });
+      await until(run, Promise.race([on, Voice.say("You built " + w + ".", { quiet: true }).then(function () { return pause(1500); }), pause(9000)]));
     }
     return out;
   };
@@ -2295,9 +2305,14 @@
           for (let k = 0; k < sents.length; k++) {
             const sw = sents[k], line = sw.map(function (i) { return Lay.words[i].text; }).join(" ");
             const point = function (j) { spans.forEach(function (sp) { sp.classList.remove("saying"); }); if (sw[j] != null) spans[sw[j]].classList.add("saying"); };
+            /* Slowly, about two words a second, so a beginner can follow each word as it lights up
+               (version 25; it was read at Pip's talking speed, three words a second). It is made
+               while the child reads. */
+            const slowLine = [{ text: line, follow: point, speed: 0.64 }];
+            ahead(slowLine, { pri: 3 });
             const pipReads = async function () {
               note.textContent = "Listen.";
-              await until(run, Promise.race([Voice.say([{ text: line, follow: point }], { quiet: true }), pause(20000)]));
+              await until(run, Promise.race([Voice.say(slowLine, { quiet: true }), pause(40000)]));
               spans.forEach(function (sp) { sp.classList.remove("saying"); });
             };
             const echo = async function () {
@@ -2313,13 +2328,14 @@
             else {
               sw.forEach(function (i) { spans[i].classList.add("echo"); });
               note.textContent = "Your turn. Read it out loud.";
-              /* The whole sentence: a voice, and then quiet for a moment (a beginner stops between
-                 words, so Pip waits a little). The reader can also say so: "I read it". */
+              /* The child takes as long as it takes, and says so: "I read it". Pip goes on alone only
+                 after twelve seconds of quiet, or a minute with nothing said. (It was 2.2 seconds: a
+                 beginner working out the next word was cut off. Version 25.) */
               const readBtn = el("button", { class: "btn green big", type: "button", text: "I read it ✓", "data-primary": true });
               ctl.textContent = ""; ctl.appendChild(readBtn);
               const tapped = new Promise(function (res) { readBtn.addEventListener("click", function () { res(true); }, { once: true }); });
               if (first) await until(run, Promise.race([Voice.say("Your turn. Read it out loud. Then tap the green button.", { quiet: true }), pause(7000), tapped]));
-              said = await until(run, Promise.race([waitSaid(run, 14000, 2200), tapped]));
+              said = await until(run, Promise.race([waitSaid(run, 60000, 12000), tapped]));
               ctl.textContent = "";
               sw.forEach(function (i) { spans[i].classList.remove("echo"); });
               await pipReads();

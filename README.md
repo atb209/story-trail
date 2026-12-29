@@ -54,6 +54,8 @@ Speech recognizers learn from grown-ups' voices and do poorly on young children,
 - **A sign on every lesson screen**: "Listen to Pip" from the moment Pip is asked to speak until she has finished, "Your turn" the rest of the time, at once on pages she does not read.
 - **Going over a word, from age 8**: the reader goes first, with the microphone already on. Only a word not read right is sounded out, once, and said back. Its parts are made while the reader is busy with something else.
 - **Easy words are no longer gone over.** A word counts as plainly misread only when the sounds heard are another real word near it ("hoping" for "hopping"). In versions 23 and 24, "stopped" run into the next word ("stoppoosh") counted too. Words listed that way are cleared once.
+- **Beginners are given time.** In "You read it. Then I read it" Pip went on after 2.2 seconds of quiet; now the child's own button, or twelve seconds of quiet. Pip then reads at about two words a second (speed 0.64, was 0.97).
+- **Spelling a word right shows it at once**, with a button to go on. The praise was spoken only, and was often still being made.
 - **Words to know, from age 8**: the page is the reader's own; a tap says a word.
 - **Grade stories in large print** (1.85rem, was 1.3) in a wider, taller frame with smaller buttons. The larger print of version 23 had missed them.
 
