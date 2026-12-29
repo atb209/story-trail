@@ -83,6 +83,217 @@
       qs: [["What is a mistake in a computer program called?", [["🐞", "A bug"], ["🐟", "A fish"], ["🐦", "A bird"]], "A mistake in a program is called a bug."],
         ["What is fixing a bug called?", [["🔧", "Debugging"], ["🧁", "Baking"], ["🎨", "Painting"]], "Fixing bugs is called debugging."],
         ["What should you do when a plan does not work?", [["🔁", "Fix it, try again"], ["😭", "Cry and quit"], ["🙈", "Hide"]], "Find the mistake, fix it, and try again."]] },
+    /* Version 23: twenty-six more lessons for little learners: simple machines, building, flight,
+       robots and the ideas of coding (clear steps, loops, if and then), each with something to make
+       or to sort. */
+    { id: "lt11", t: "Levers", p: "⚖️", cards: [
+      ["⚖️", "A lever is a simple machine. It is a stiff bar that rests on a point and tips up and down. A seesaw is a lever!"],
+      ["⬆️", "A lever helps you lift heavy things. Push down on one end, and the other end goes up."],
+      ["🔨", "Levers are all around. A spoon that opens a paint can is a lever. So is a hammer pulling out a nail, and a shovel digging up dirt."]],
+      qs: [["Which one is a lever?", [["⚖️", "A seesaw"], ["⚽", "A ball"], ["🧦", "A sock"]], "A seesaw is a bar that tips on a point. It is a lever."],
+        ["What does a lever help you do?", [["🏋️", "Lift heavy things"], ["🎨", "Paint pictures"], ["😴", "Fall asleep"]], "A lever makes lifting easier."],
+        ["Push one end of a lever down. What does the other end do?", [["⬆️", "It goes up"], ["⬇️", "It goes down"], ["🛑", "It stays still"]], "One end down, the other end up."]],
+      do: { t: "Ruler lever", p: "📏", need: ["a ruler", "a marker", "a small toy"], steps: ["Lay the ruler across the marker, like a seesaw.", "Put the toy on one end.", "Press the other end down. The toy goes up!", "Move the marker closer to the toy. Is it easier to lift?"] } },
+    { id: "lt12", t: "Pulleys", p: "🏗️", cards: [
+      ["🎡", "A pulley is a wheel with a rope around it. Pull down on the rope, and the thing on the other end goes up."],
+      ["🚩", "A flagpole has a pulley at the top. You pull the rope down, and the flag climbs up. You never have to climb the pole!"],
+      ["🏗️", "Cranes use pulleys to lift heavy things up high. Window blinds use pulleys too."]],
+      qs: [["What is a pulley?", [["🎡", "A wheel with a rope"], ["📦", "A box with a lid"], ["🥄", "A spoon"]], "A pulley is a wheel with a rope around it."],
+        ["What lifts a flag up a pole?", [["🚩", "A pulley"], ["🦅", "A bird"], ["🧲", "A magnet"]], "A pulley at the top lifts the flag."],
+        ["Which machine uses pulleys?", [["🏗️", "A crane"], ["🔔", "A bell"], ["📻", "A radio"]], "Cranes lift heavy things with pulleys."]],
+      do: { t: "Doorknob pulley", p: "🧺", need: ["a long string", "a small bag with a handle", "a toy"], steps: ["Tie the string to the bag. Put the toy inside.", "Loop the string over a doorknob.", "Pull down on the string. Watch the bag go up!", "Which is easier: lifting by hand, or pulling the string?"] } },
+    { id: "lt13", t: "Tall Towers", p: "🗼", cards: [
+      ["🗼", "Engineers build towers that stand very tall. How do they keep a tower from tipping over?"],
+      ["🧱", "A tower needs a wide, strong bottom. The bottom is called the base. Big, heavy things go on the bottom. Small, light things go on top."],
+      ["🦶", "Try standing on one foot. Wobbly! Now stand with your feet apart. A wide base keeps you steady, and it keeps a tower steady too."]],
+      qs: [["What is the bottom of a tower called?", [["⬇️", "The base"], ["🎩", "The hat"], ["🚪", "The door"]], "The bottom of a tower is its base."],
+        ["Where should the big, heavy blocks go?", [["⬇️", "On the bottom"], ["⬆️", "On the top"], ["↔️", "On the side"]], "Heavy blocks on the bottom keep a tower steady."],
+        ["Which tower stands best?", [["🔺", "Wide at the bottom"], ["🔻", "Wide at the top"], ["〰️", "A wiggly one"]], "A wide base keeps a tower from tipping."]],
+      do: { t: "Tallest tower", p: "🗼", need: ["blocks, cups or boxes"], steps: ["Build a tower as tall as you can.", "When it falls, look: where did it tip?", "Build again with a wider base.", "How many blocks tall did you get?"] } },
+    { id: "lt14", t: "Bridges", p: "🌉", cards: [
+      ["🌉", "A bridge lets people cross over water, roads or deep valleys. Engineers design bridges to be strong and safe."],
+      ["➖", "The simplest bridge is a beam: a flat board that rests on its two ends. A log across a stream is a beam bridge."],
+      ["🌈", "An arch bridge has a curve underneath. The curve pushes the weight out to the sides. Some stone arch bridges are thousands of years old!"]],
+      qs: [["What is a bridge for?", [["🌉", "Crossing over things"], ["🍳", "Cooking eggs"], ["🛏️", "Sleeping"]], "A bridge lets you cross over water or roads."],
+        ["What is a flat board bridge called?", [["➖", "A beam bridge"], ["🎀", "A ribbon bridge"], ["🍌", "A banana bridge"]], "A flat board on two ends is a beam bridge."],
+        ["What shape is under an arch bridge?", [["🌈", "A curve"], ["⬛", "A square"], ["⭐", "A star"]], "An arch is a curve."]],
+      do: { t: "Bridge for a toy car", p: "🚗", need: ["two stacks of books", "paper", "tape", "a toy car"], steps: ["Set the book stacks one hand apart.", "Lay paper across them. Can the car cross?", "Make it stronger: fold the edges of the paper up.", "Move the books farther apart. Does it still hold?"] } },
+    { id: "lt15", t: "Balance", p: "⚖️", cards: [
+      ["🧍", "When something is balanced, it stays steady and does not tip over. Stand on one foot. You are balancing!"],
+      ["⚖️", "A seesaw balances when both sides weigh the same. If one side is heavier, that side goes down."],
+      ["🏗️", "Engineers think about balance when they build cranes, bikes and tall buildings. If the weight is not balanced, things fall over."]],
+      qs: [["What does a balanced seesaw do?", [["➖", "It stays level"], ["🌀", "It spins around"], ["🚀", "It flies away"]], "A balanced seesaw stays level."],
+        ["Which side of a seesaw goes down?", [["🐘", "The heavier side"], ["🐭", "The lighter side"], ["❌", "Neither side"]], "The heavier side goes down."],
+        ["What happens when weight is not balanced?", [["💥", "Things tip over"], ["🌈", "Things turn colors"], ["🎵", "Things sing"]], "Things that are not balanced tip over."]],
+      do: { t: "Hanger balance", p: "⚖️", need: ["a clothes hanger", "two paper cups", "string", "coins"], steps: ["Tie a cup to each end of the hanger.", "Hang the hanger on a doorknob.", "Put coins in one cup. Which side goes down?", "Add coins to the other cup until it is level."] } },
+    { id: "lt16", t: "What Is a Robot?", p: "🤖", cards: [
+      ["🤖", "A robot is a machine that does jobs by following instructions. People build robots and tell them what to do."],
+      ["📷", "Robots can sense the world. Some have cameras for eyes. Some have bumpers that feel when they touch a wall."],
+      ["🔴", "Robots do jobs that are boring, hard or not safe for people. Some build cars. Some vacuum floors. Some explore the planet Mars!"]],
+      qs: [["What does a robot follow?", [["📋", "Instructions"], ["🦋", "Butterflies"], ["🎈", "Balloons"]], "A robot follows instructions."],
+        ["Who tells a robot what to do?", [["🧑", "People"], ["🐱", "Cats"], ["☁️", "Clouds"]], "People build robots and tell them what to do."],
+        ["Where are some robots exploring?", [["🔴", "On Mars"], ["🧦", "In your sock drawer"], ["🍕", "Inside a pizza"]], "Robot rovers explore the planet Mars."]],
+      sort: { q: "Is it a job for a robot or for you?", bins: ["Robot", "Me"], items: [["Explore Mars", 0, "🔴"], ["Hug Grandma", 1, "🤗"], ["Build cars", 0, "🚗"], ["Pick a snack", 1, "🍎"], ["Vacuum floors", 0, "🧹"], ["Tell a joke", 1, "😄"]] } },
+    { id: "lt17", t: "Clear Instructions", p: "📋", cards: [
+      ["💻", "A computer does exactly what you tell it. It cannot guess what you mean. So your instructions must be very clear."],
+      ["🥪", "If you say, put the jelly on the bread, a robot might put the whole jar on top! You must say every little step."],
+      ["📋", "A list of clear steps in the right order has a special name. It is called an algorithm. A recipe is an algorithm for making food."]],
+      qs: [["What does a computer do?", [["✅", "Exactly what you say"], ["💭", "What you are thinking"], ["🎲", "Whatever it likes"]], "A computer does exactly what it is told."],
+        ["What is a list of clear steps called?", [["📋", "An algorithm"], ["🐊", "An alligator"], ["🎂", "A birthday"]], "A list of steps in order is an algorithm."],
+        ["Which one is like an algorithm?", [["🍪", "A cookie recipe"], ["☁️", "A cloud"], ["🛏️", "A bed"]], "A recipe is a list of steps in order."]],
+      do: { t: "Robot grown-up", p: "🤖", need: ["a grown-up or a friend", "a cup", "a table"], steps: ["Your grown-up is the robot. You are the programmer.", "Tell the robot how to pick up the cup, one tiny step at a time.", "The robot does only what you say, nothing more!", "Did it work? Fix your steps and try again."] } },
+    { id: "lt18", t: "Loops: Do It Again", p: "🔁", cards: [
+      ["🦷", "Sometimes you do the same thing again and again. Brushing your teeth is brush, brush, brush. Climbing stairs is step, step, step."],
+      ["🔁", "In coding, doing something again and again is called a loop. You do not have to say jump, jump, jump, jump. You can say: jump four times."],
+      ["⏱️", "Loops save time. A loop makes your instructions shorter, and the computer does the repeating for you."]],
+      qs: [["What is doing something again and again called?", [["🔁", "A loop"], ["🛑", "A stop"], ["❓", "A question"]], "Doing something again and again is a loop."],
+        ["Which is shorter to say?", [["4️⃣", "Clap four times"], ["👏", "Clap, clap, clap, clap"], ["📜", "A long story"]], "A loop says it in fewer words."],
+        ["Who does the repeating in a loop?", [["💻", "The computer"], ["🐶", "A puppy"], ["🌙", "The moon"]], "The computer repeats the steps for you."]],
+      do: { t: "Loop dance", p: "💃", need: ["room to move", "a grown-up or a friend"], steps: ["Make up a dance with two moves, like clap and stomp.", "Say it as a loop: clap and stomp, three times!", "Do the dance together.", "Make a new loop with a new move and a new number."] } },
+    { id: "lt19", t: "If and Then", p: "🚦", cards: [
+      ["☂️", "Every day you make choices with if and then. If it is raining, then I take an umbrella. If I am hungry, then I eat a snack."],
+      ["🎮", "Computers use if and then too. If you tap the button, then the game starts. If the robot touches a wall, then it turns."],
+      ["🚦", "A traffic light uses if and then. If the light is red, then cars stop. If the light is green, then cars go."]],
+      qs: [["If it is raining, then what do you take?", [["☂️", "An umbrella"], ["🕶️", "Sunglasses"], ["🏖️", "A beach towel"]], "If it rains, then you take an umbrella."],
+        ["If the light is red, then what do cars do?", [["🛑", "Stop"], ["🏎️", "Go fast"], ["🎺", "Honk"]], "If the light is red, then cars stop."],
+        ["If the light is green, then what do cars do?", [["🟢", "Go"], ["🛑", "Stop"], ["😴", "Sleep"]], "If the light is green, then cars go."]],
+      do: { t: "If-then game", p: "🎮", need: ["a grown-up or a friend"], steps: ["One person is the computer. The other makes the rules.", "Rule one: if I clap, then you jump.", "Rule two: if I touch my nose, then you spin.", "Play, then swap. Make up new if-then rules!"] } },
+    { id: "lt20", t: "Materials", p: "🧱", cards: [
+      ["🧱", "Everything is made of something. What a thing is made of is called its material. Wood, metal, glass, plastic and cloth are materials."],
+      ["🥃", "Each material is good at different jobs. Glass is see-through, so it makes good windows. Rubber is bouncy, so it makes good balls."],
+      ["☂️", "Engineers pick the best material for each job. Would a paper umbrella work? Would a glass hammer? No! The material matters."]],
+      qs: [["What are windows made of?", [["🥃", "Glass"], ["🧶", "Wool"], ["📄", "Paper"]], "Glass is see-through, so it makes good windows."],
+        ["Why are rain boots made of rubber?", [["💧", "It keeps water out"], ["✨", "It is shiny"], ["🍬", "It tastes sweet"]], "Rubber keeps water out."],
+        ["Which would make the best hammer?", [["🔩", "Metal"], ["🍞", "Bread"], ["📄", "Paper"]], "Metal is hard and strong."]],
+      sort: { q: "What is it made of?", bins: ["Wood", "Metal"], items: [["Pencil", 0, "✏️"], ["Key", 1, "🔑"], ["Door", 0, "🚪"], ["Spoon", 1, "🥄"], ["Log", 0, "🌲"], ["Paper clip", 1, "📎"]] } },
+    { id: "lt21", t: "Tools", p: "🧰", cards: [
+      ["🔨", "A tool is something that helps you do a job. A hammer pounds nails. A saw cuts wood. A screwdriver turns screws."],
+      ["✂️", "Tools make hard jobs easier. Try cutting paper with just your hands. Now use scissors. Much better!"],
+      ["🧰", "Engineers pick the right tool for each job, and they use tools safely. Some tools are sharp or heavy, so always ask a grown-up first."]],
+      qs: [["Which tool pounds a nail?", [["🔨", "A hammer"], ["✂️", "Scissors"], ["🖌️", "A paintbrush"]], "A hammer pounds nails."],
+        ["Which tool cuts paper?", [["✂️", "Scissors"], ["🔨", "A hammer"], ["📏", "A ruler"]], "Scissors cut paper."],
+        ["What should you do before using a sharp tool?", [["🙋", "Ask a grown-up"], ["🏃", "Run with it"], ["🙈", "Close your eyes"]], "Always ask a grown-up before using a sharp tool."]],
+      sort: { q: "Is the tool for building or for drawing?", bins: ["Building", "Drawing"], items: [["Hammer", 0, "🔨"], ["Crayon", 1, "🖍️"], ["Wrench", 0, "🔧"], ["Pencil", 1, "✏️"], ["Nut and bolt", 0, "🔩"], ["Paintbrush", 1, "🖌️"]] } },
+    { id: "lt22", t: "Gears", p: "⚙️", cards: [
+      ["⚙️", "A gear is a wheel with teeth around the edge. The teeth of one gear fit between the teeth of the next gear."],
+      ["🔄", "When one gear turns, it pushes the next gear and makes it turn too. The second gear spins the other way!"],
+      ["🚲", "Gears are inside clocks, cars and wind-up toys. When you pedal a bike, gears and a chain turn the back wheel."]],
+      qs: [["What does a gear have around its edge?", [["⚙️", "Teeth"], ["🧶", "Fur"], ["🍃", "Leaves"]], "A gear is a wheel with teeth."],
+        ["One gear turns. What does the next gear do?", [["🔄", "It turns too"], ["🛑", "It stops"], ["💤", "It sleeps"]], "One gear turns the next."],
+        ["Where can you find gears?", [["🚲", "On a bike"], ["🍌", "In a banana"], ["📚", "In a book"]], "A bike has gears and a chain."]],
+      do: { t: "Gear hunt", p: "🚲", need: ["a bike", "a grown-up"], steps: ["Ask a grown-up to turn the bike upside down.", "Turn the pedals slowly by hand. Keep fingers away from the chain.", "Watch the chain move and the back wheel spin.", "Find the wheels with teeth. Those are the gears!"] } },
+    { id: "lt23", t: "Wind Power", p: "💨", cards: [
+      ["⛵", "Moving air can push things. Wind pushes sailboats across the water. Wind lifts kites into the sky."],
+      ["🌾", "A windmill has big blades. When the wind blows, the blades spin around. Long ago, windmills ground wheat into flour."],
+      ["⚡", "Today, giant wind turbines spin in the wind to make electricity. Wind is clean energy, and it never runs out."]],
+      qs: [["What makes a windmill spin?", [["💨", "The wind"], ["🌧️", "The rain"], ["🌙", "The moon"]], "Wind pushes the blades around."],
+        ["What do wind turbines make?", [["⚡", "Electricity"], ["🍞", "Bread"], ["🧊", "Ice"]], "Wind turbines make electricity."],
+        ["What does wind do to a sailboat?", [["⛵", "Pushes it along"], ["⚓", "Sinks it"], ["🎨", "Paints it"]], "Wind pushes on the sail and moves the boat."]],
+      do: { t: "Make a pinwheel", p: "🎡", need: ["a square of paper", "scissors", "a pin", "a pencil with an eraser", "a grown-up"], steps: ["Cut from each corner halfway to the middle.", "Bend every other point into the middle.", "Ask your grown-up to pin the points to the eraser.", "Blow on it! Which way does it spin?"] } },
+    { id: "lt24", t: "Paper Airplanes", p: "✈️", cards: [
+      ["✈️", "How does a heavy airplane stay up in the sky? Its wings! As the plane moves fast, air pushes up on the wings. That push is called lift."],
+      ["💪", "Engines push the plane forward. That push is called thrust. When you throw a paper airplane, your arm gives the thrust."],
+      ["📐", "The shape of a plane matters. Long, wide wings glide far. A pointed nose cuts through the air. Engineers test many shapes."]],
+      qs: [["What holds an airplane up?", [["✈️", "Its wings"], ["🎈", "Balloons"], ["🧵", "A string"]], "Air pushes up on the wings."],
+        ["What is the push up on the wings called?", [["⬆️", "Lift"], ["⬇️", "Drop"], ["🔄", "Spin"]], "The push up on the wings is lift."],
+        ["What gives a paper airplane its push?", [["💪", "Your arm"], ["🔋", "A battery"], ["🔥", "A fire"]], "Your arm gives the push when you throw."]],
+      do: { t: "Paper airplane test", p: "✈️", need: ["paper", "tape to mark a start line", "a paper clip"], steps: ["Fold a paper airplane.", "Throw it from the start line. Mark where it lands.", "Change one thing: put a paper clip on the nose.", "Throw again. Did it fly farther?"] } },
+    { id: "lt25", t: "Rockets", p: "🚀", cards: [
+      ["🚀", "A rocket flies up into space. Hot gas shoots out of the bottom very fast, and that pushes the rocket up."],
+      ["🎈", "Let go of a blown-up balloon. The air rushes out one way, and the balloon zooms the other way. A rocket works the same way!"],
+      ["🛰️", "Rockets carry astronauts and satellites into space. Engineers test each rocket many times to make sure it is safe."]],
+      qs: [["Which way does a rocket's hot gas shoot?", [["⬇️", "Down"], ["⬆️", "Up"], ["↔️", "Sideways"]], "The gas shoots down, and the rocket goes up."],
+        ["What can a rocket carry to space?", [["🛰️", "Satellites"], ["🐘", "Elephants"], ["🏠", "Houses"]], "Rockets carry satellites and astronauts."],
+        ["What zooms like a rocket when you let it go?", [["🎈", "A balloon"], ["🧱", "A brick"], ["🥄", "A spoon"]], "Air rushes out and the balloon zooms away."]],
+      do: { t: "Balloon rocket", p: "🎈", need: ["a balloon", "a long string", "a straw", "tape", "two chairs"], steps: ["Thread the string through the straw. Tie it between the chairs.", "Blow up the balloon. Pinch it shut. Do not tie it.", "Tape the balloon to the straw.", "Let go! How far did your rocket fly?"] } },
+    { id: "lt26", t: "Parachutes", p: "☂️", cards: [
+      ["☂️", "A parachute helps things fall slowly and land softly. It is a big piece of cloth that opens up wide in the air."],
+      ["💨", "As a parachute falls, it catches lots of air. The air pushes up on it and slows it down."],
+      ["🚀", "A bigger parachute catches more air, so it falls more slowly. Space capsules use giant parachutes to land safely."]],
+      qs: [["What does a parachute do?", [["🐢", "Slows a fall"], ["🚀", "Speeds things up"], ["💡", "Makes light"]], "A parachute slows a fall."],
+        ["What does a parachute catch?", [["💨", "Air"], ["🐟", "Fish"], ["⚽", "Balls"]], "A parachute catches air."],
+        ["Which parachute falls more slowly?", [["🔵", "A big one"], ["🔹", "A tiny one"], ["🕳️", "One full of holes"]], "A bigger parachute catches more air."]],
+      do: { t: "Toy parachute", p: "☂️", need: ["a napkin or a plastic bag", "four strings", "tape", "a small toy"], steps: ["Tape a string to each corner of the napkin.", "Tie the four strings to the toy.", "Drop it from up high with a grown-up.", "Try a bigger parachute. Does it fall more slowly?"] } },
+    { id: "lt27", t: "Electricity", p: "⚡", cards: [
+      ["⚡", "Electricity is a kind of energy. It makes lights shine, fans spin and tablets work."],
+      ["💡", "Electricity flows along a path of wires called a circuit. If the path is complete, the light turns on. A switch opens and closes the path."],
+      ["🔋", "A battery stores electricity so you can carry it with you. Be safe: never touch wall outlets or wires. Ask a grown-up for help."]],
+      qs: [["What is the path electricity flows along called?", [["⭕", "A circuit"], ["🛣️", "A highway"], ["🌊", "A river"]], "Electricity flows around a circuit."],
+        ["What stores electricity?", [["🔋", "A battery"], ["🧺", "A basket"], ["🥛", "A cup"]], "A battery stores electricity."],
+        ["What should you never touch?", [["🔌", "Wall outlets"], ["🧸", "Your teddy bear"], ["📚", "Your books"]], "Wall outlets are dangerous. Never touch them."]],
+      sort: { q: "Does it need electricity?", bins: ["Yes", "No"], items: [["Lamp", 0, "💡"], ["Book", 1, "📕"], ["TV", 0, "📺"], ["Ball", 1, "⚽"], ["Phone", 0, "📱"], ["Crayon", 1, "🖍️"]] } },
+    { id: "lt28", t: "Maps and Directions", p: "🗺️", cards: [
+      ["🗺️", "A map is a picture of a place from above, the way a bird would see it. Maps help us find our way."],
+      ["⬅️", "To follow a map, you need direction words: forward, back, left and right."],
+      ["🤖", "Programmers use directions to tell robots where to go: forward two steps, turn left, forward one step. You do this in the robot puzzles!"]],
+      qs: [["What is a map?", [["🗺️", "A picture of a place"], ["🎵", "A kind of song"], ["🥪", "A sandwich"]], "A map is a picture of a place from above."],
+        ["Which is a direction word?", [["⬅️", "Left"], ["🍎", "Apple"], ["😀", "Happy"]], "Left is a direction."],
+        ["Who needs directions to move?", [["🤖", "A robot"], ["🧱", "A brick"], ["☁️", "A cloud"]], "A robot follows directions to move."]],
+      do: { t: "Treasure map", p: "🗺️", need: ["paper", "crayons", "a small toy to hide"], steps: ["Hide the toy somewhere in a room.", "Draw a map of the room from above.", "Mark the treasure with an X.", "Give the map to someone. Can they find it?"] } },
+    { id: "lt29", t: "Shapes That Roll and Stack", p: "📦", cards: [
+      ["⚽", "Shapes you can hold are called solid shapes. A ball is a sphere. A box is a cube. A can is a cylinder. A party hat is a cone."],
+      ["🥫", "Round shapes roll. A sphere rolls every way. A cylinder rolls on its side, but it stands still on its flat end."],
+      ["🧱", "Flat sides are good for stacking. Cubes stack well, so builders use bricks with flat sides. Try stacking balls. They roll away!"]],
+      qs: [["What shape is a ball?", [["⚽", "A sphere"], ["📦", "A cube"], ["🎉", "A cone"]], "A ball is a sphere."],
+        ["Which shape stacks best?", [["📦", "A cube"], ["⚽", "A sphere"], ["🥚", "An egg"]], "A cube has flat sides, so it stacks."],
+        ["Which shape rolls every way?", [["⚽", "A sphere"], ["📦", "A cube"], ["📕", "A book"]], "A sphere is round all over."]],
+      sort: { q: "Does it roll or stack?", bins: ["Rolls", "Stacks"], items: [["Ball", 0, "⚽"], ["Box", 1, "📦"], ["Orange", 0, "🍊"], ["Book", 1, "📕"], ["Marble", 0, "🔮"], ["Brick", 1, "🧱"]] } },
+    { id: "lt30", t: "Counting and Charts", p: "📊", cards: [
+      ["🔎", "Scientists and engineers collect information. The information they collect is called data. Counting is one way to collect data."],
+      ["✏️", "Tally marks help you count. Make one line for each thing. The fifth line goes across the other four, like a gate."],
+      ["📊", "A chart is a picture of your data. In a bar chart, the tallest bar shows the most. Charts make data easy to understand."]],
+      qs: [["What is information you collect called?", [["📊", "Data"], ["🍝", "Pasta"], ["🎈", "Balloons"]], "Information you collect is data."],
+        ["What do tally marks help you do?", [["🔢", "Count"], ["😴", "Sleep"], ["🏊", "Swim"]], "Tally marks help you count."],
+        ["In a bar chart, what does the tallest bar show?", [["⬆️", "The most"], ["⬇️", "The least"], ["0️⃣", "Nothing"]], "The tallest bar shows the most."]],
+      do: { t: "Color count", p: "🖍️", need: ["paper", "a crayon", "a pile of toys, blocks or socks"], steps: ["Sort the pile by color.", "Make a tally mark for each thing of each color.", "Count the tallies.", "Which color has the most? Which has the least?"] } },
+    { id: "lt31", t: "Inventions", p: "💡", cards: [
+      ["💡", "An invention is something new that someone thought up and made. Wheels, zippers, light bulbs and crayons were all invented by someone."],
+      ["❓", "Every invention starts with a problem. It was hard to see at night, so someone invented the light bulb."],
+      ["🔁", "Inventors try again and again. Most ideas do not work the first time, and that is okay. Kids can be inventors too!"]],
+      qs: [["What is an invention?", [["💡", "Something new you make"], ["🌳", "A very old tree"], ["🌧️", "A rainy day"]], "An invention is something new that someone made."],
+        ["What does every invention start with?", [["❓", "A problem"], ["🎂", "A cake"], ["🏆", "A prize"]], "Inventions start with a problem to fix."],
+        ["What do inventors do when an idea fails?", [["🔁", "Try again"], ["🛑", "Give up"], ["😴", "Take a nap"]], "Inventors try again and again."]],
+      do: { t: "Invent it", p: "💡", need: ["paper", "crayons", "boxes, tubes and tape"], steps: ["Think of a small problem at home, like lost socks.", "Draw an invention that could fix it.", "Build a model from boxes and tubes.", "Tell someone how your invention works."] } },
+    { id: "lt32", t: "Test and Improve", p: "🔧", cards: [
+      ["🔧", "Engineers almost never get it right the first time. They build, test, and then make it better. Making it better is called improving."],
+      ["1️⃣", "A good test is fair. Change only one thing at a time. Then you know what made the difference."],
+      ["🙂", "When a test fails, engineers are not sad. A failed test shows them exactly what to fix next."]],
+      qs: [["What is making something better called?", [["📈", "Improving"], ["💤", "Snoozing"], ["🙈", "Hiding"]], "Making something better is improving it."],
+        ["In a fair test, how many things do you change?", [["1️⃣", "One at a time"], ["🔟", "Ten at once"], ["0️⃣", "None, ever"]], "Change one thing at a time."],
+        ["What does a failed test show you?", [["🔧", "What to fix"], ["🏁", "When to quit"], ["🍦", "Where ice cream is"]], "A failed test shows what to fix."]],
+      do: { t: "Cup tower challenge", p: "🥤", need: ["ten paper or plastic cups", "a small toy"], steps: ["Build a tower of cups that can hold the toy on top.", "Test it. Does it stand?", "Change one thing to make it taller or stronger.", "Test again. Did your change help?"] } },
+    { id: "lt33", t: "Wedges and Screws", p: "🔩", cards: [
+      ["🔺", "A wedge is a simple machine with a thick end and a thin, sharp end. It pushes things apart. An ax is a wedge that splits wood."],
+      ["🦷", "Your front teeth are wedges! So are knives, forks and the tip of a nail. A doorstop is a wedge that holds a door open."],
+      ["🔩", "A screw is a simple machine too. It is like a ramp that winds around and around. Screws hold things together. A jar lid is a screw!"]],
+      qs: [["What does a wedge do?", [["↔️", "Pushes things apart"], ["🎵", "Plays music"], ["💧", "Holds water"]], "A wedge pushes things apart."],
+        ["Which part of you is a wedge?", [["🦷", "Your front teeth"], ["👂", "Your ears"], ["🦵", "Your knees"]], "Your front teeth are wedges for biting."],
+        ["Which one is a screw?", [["🍯", "A jar lid"], ["⚽", "A ball"], ["🧦", "A sock"]], "A jar lid twists on like a screw."]],
+      sort: { q: "Is it a wedge or a screw?", bins: ["Wedge", "Screw"], items: [["Ax", 0, "🪓"], ["Jar lid", 1, "🍯"], ["Doorstop", 0, "🚪"], ["Bottle cap", 1, "🍼"], ["Front teeth", 0, "🦷"], ["Light bulb", 1, "💡"]] } },
+    { id: "lt34", t: "Warm and Cold", p: "🧤", cards: [
+      ["🧥", "A coat keeps you warm in winter. It does not make heat. It keeps your body's heat from getting away!"],
+      ["🧤", "Things that keep heat in or out are called insulators. Fluffy things full of air, like wool, feathers and foam, are good insulators."],
+      ["🍲", "Engineers use insulators everywhere. A lunch box keeps food cold. A thermos keeps soup hot. The walls of a house keep warm air in."]],
+      qs: [["What does a coat do?", [["🧥", "Keeps your heat in"], ["🔥", "Makes its own heat"], ["❄️", "Makes you colder"]], "A coat keeps your body's heat from getting away."],
+        ["What are things that keep heat in called?", [["🧤", "Insulators"], ["🧲", "Magnets"], ["⚙️", "Gears"]], "Things that keep heat in or out are insulators."],
+        ["What keeps soup hot?", [["🍲", "A thermos"], ["🧊", "An ice cube"], ["🍽️", "An open plate"]], "A thermos keeps the heat in."]],
+      do: { t: "Keep the ice", p: "🧊", need: ["two ice cubes", "two cups", "a sock or a small towel"], steps: ["Put one ice cube in each cup.", "Wrap one cup in the sock. Leave the other cup bare.", "Predict: which ice cube will last longer?", "Check after twenty minutes. What kept the cold in?"] } },
+    { id: "lt35", t: "Computers", p: "💻", cards: [
+      ["💻", "A computer is a machine that follows instructions very, very fast. Tablets, phones and laptops are all computers."],
+      ["👆", "You tell a computer things by typing, tapping or talking. That is called input. The computer shows or says things back. That is called output."],
+      ["⌨️", "A computer cannot think for itself. People called programmers write its instructions. The instructions are called code."]],
+      qs: [["Which one is a computer?", [["📱", "A phone"], ["🥄", "A spoon"], ["🧦", "A sock"]], "A phone is a small computer."],
+        ["What is tapping the screen called?", [["👆", "Input"], ["🍪", "A cookie"], ["🚪", "A door"]], "Telling a computer something is input."],
+        ["What are a computer's instructions called?", [["💻", "Code"], ["🎵", "Songs"], ["🍝", "Noodles"]], "Programmers write code."]],
+      sort: { q: "Is it input or output?", bins: ["Input", "Output"], items: [["Keyboard", 0, "⌨️"], ["Screen", 1, "🖥️"], ["Mouse", 0, "🖱️"], ["Speaker", 1, "🔊"], ["Microphone", 0, "🎤"], ["Printer", 1, "🖨️"]] } },
+    { id: "lt36", t: "Secret Codes", p: "🔐", cards: [
+      ["🔐", "A code swaps one thing for another. In a secret code, a picture or a number can stand for a letter. Only people who know the code can read it."],
+      ["💻", "Computers use a code with only two symbols: 1 and 0. They mean on and off. Every picture, song and game is stored as ones and zeros!"],
+      ["📡", "Long ago, people sent messages with dots and dashes, called Morse code. Short beep, long beep. Each letter has its own pattern."]],
+      qs: [["What two symbols do computers use?", [["🔢", "1 and 0"], ["🔤", "A and B"], ["❤️", "Hearts and stars"]], "Computers store everything as ones and zeros."],
+        ["What is Morse code made of?", [["➖", "Dots and dashes"], ["🌼", "Flowers"], ["🧱", "Bricks"]], "Morse code uses dots and dashes."],
+        ["Who can read a secret code?", [["🔑", "People who know it"], ["👀", "Everybody"], ["🚫", "Nobody at all"]], "Only people who know the code can read it."]],
+      do: { t: "Secret message", p: "🔐", need: ["paper", "crayons", "a friend or a grown-up"], steps: ["Make a code: draw a little shape for each letter of your name.", "Write your name using only the shapes.", "Give your friend the code key.", "Can they read your secret message?"] } },
   ];
 
   const big = [
@@ -219,6 +430,7 @@
      Big: tapping an arrow in the plan makes it repeat 2 or 3 times (a loop), and there are only
      just enough cards, so loops are needed. */
   const L = function (w, h, start, goal, walls, gems) { return { w: w, h: h, start: start, goal: goal, walls: walls || [], gems: gems || [] }; };
+  const LOOP = function (w, h, start, goal, walls, gems) { return Object.assign(L(w, h, start, goal, walls, gems), { repeat: true }); };
   const puzzles = {
     little: [
       L(3, 1, [0, 0], [2, 0]),
@@ -233,6 +445,29 @@
       L(4, 4, [0, 3], [3, 0], [[1, 2], [2, 1]]),
       L(4, 4, [1, 3], [2, 0], [[1, 2], [2, 2], [2, 1]]),
       L(4, 4, [0, 0], [0, 3], [[0, 1], [1, 1]]),
+      /* Version 23: twelve more with walls to plan around and gems to fetch, five to seven steps. */
+      L(4, 3, [0, 2], [3, 0], [[1, 1], [2, 1]], [[0, 0]]),
+      L(4, 4, [0, 0], [3, 3], [[1, 0], [1, 1], [2, 2]]),
+      L(5, 3, [0, 1], [4, 1], [[2, 0], [2, 1]]),
+      L(4, 4, [3, 3], [0, 0], [[2, 3], [1, 1]], [[3, 0]]),
+      L(5, 3, [0, 0], [4, 2], [[1, 0], [3, 2]], [[2, 1]]),
+      L(5, 3, [4, 0], [0, 2], [[3, 0], [1, 2]], [[2, 1]]),
+      L(4, 4, [1, 1], [2, 2], [[2, 1], [1, 2]], [[3, 0]]),
+      L(5, 4, [0, 3], [4, 0], [[1, 3], [2, 1], [3, 2]]),
+      L(5, 4, [0, 0], [4, 3], [[1, 1], [3, 2]], [[4, 0]]),
+      L(5, 4, [2, 3], [2, 0], [[1, 2], [2, 2], [3, 2]]),
+      L(5, 4, [2, 0], [2, 3], [[1, 1], [2, 1], [3, 1], [2, 2]], [[0, 3]]),
+      L(5, 4, [0, 3], [4, 1], [[1, 2], [2, 2], [3, 0]], [[2, 3]]),
+      /* Then eight first loops: a tap on an arrow in the plan makes the robot do it again, and the
+         longer paths no longer fit in the plan without it. */
+      LOOP(5, 1, [0, 0], [4, 0]),
+      LOOP(4, 4, [0, 3], [3, 0]),
+      LOOP(5, 3, [0, 0], [4, 2], [[2, 0], [2, 1]]),
+      LOOP(4, 4, [0, 0], [3, 0], [[1, 0], [1, 1], [1, 2]]),
+      LOOP(5, 4, [0, 3], [4, 3], [[2, 3], [2, 2], [2, 1]]),
+      LOOP(5, 4, [0, 0], [4, 3], [], [[4, 0]]),
+      LOOP(5, 4, [4, 3], [0, 0], [[3, 3], [3, 2], [1, 0], [1, 1]]),
+      LOOP(5, 4, [0, 0], [0, 3], [[0, 1], [1, 1], [2, 1], [3, 1]], [[4, 3]]),
     ],
     big: [
       L(5, 1, [0, 0], [4, 0]),
@@ -254,11 +489,14 @@
 
   const def = SUB.addContent({
     id: "stem", name: "STEM", icon: "🛠️", lessons: { little: little, big: big },
-    about: little.length + " lessons for little learners and " + big.length + " for readers on how engineers and programmers think, " + (puzzles.little.length + puzzles.big.length) + " robot puzzles that teach steps, loops and debugging, and build challenges that use things found at home.",
+    about: little.length + " lessons for little learners and " + big.length + " for readers on how engineers and programmers think: simple machines, building, flight, robots and the ideas of coding. " + (puzzles.little.length + puzzles.big.length) + " robot puzzles teach steps, loops and debugging, and the build challenges use things found at home. A young child who finishes the little lessons goes on to the big ones.",
+    moveUp: true,
     extra: function (r, l, st) {
-      const band = def.bandOf(r), list = puzzles[band], n = (st.pz || 0) % list.length;
-      return [{ t: "robot", level: list[n], key: "r:" + band + n, lead: "Robot puzzle " + (n + 1) + " of " + list.length, q: band === "big" ? "Plan a path to the star" + (list[n].gems.length ? ", picking up every gem" : "") + ". You have " + list[n].max + " cards." : "Help the robot get to the star" + (list[n].gems.length ? ". Pick up the gem on the way!" : "."),
-        say: "Help the robot get to the star" + (list[n].gems.length ? ", and pick up the gem on the way" : "") + ". Tap the arrows to make a plan. Then tap Go." }];
+      /* A child who has moved up from the little lessons starts the big puzzles at the first one. */
+      const band = def.bandOf(r), list = puzzles[band], n = Math.max(0, (st.pz || 0) - (band === "big" && st.up ? st.up.pz || 0 : 0)) % list.length;
+      const lv = list[n], gem = lv.gems.length, loop = band !== "big" && lv.repeat;
+      return [{ t: "robot", level: lv, key: "r:" + band + n, lead: "Robot puzzle " + (n + 1) + " of " + list.length, q: band === "big" ? "Plan a path to the star" + (gem ? ", picking up every gem" : "") + ". You have " + lv.max + " cards." : "Help the robot get to the star" + (gem ? ". Pick up the gem on the way!" : "."),
+        say: "Help the robot get to the star" + (gem ? ", and pick up the gem on the way" : "") + ". Tap the arrows to make a plan. " + (loop ? "Here is a trick. Tap an arrow in your plan, and the robot does it two times. " : "") + "Then tap Go." }];
     },
     onFinish: function (r, plan, res, now, st) { plan.steps.forEach(function (s, i) { if (s.t === "robot" && res[i]) st.pz = (st.pz || 0) + 1; }); },
   });

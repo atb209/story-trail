@@ -95,13 +95,27 @@
     const def = {
       id: o.id, name: o.name, icon: o.icon, about: o.about, content: o,
       init: function () { return { done: {}, band: null, verses: {} }; },
-      bandOf: function (r) { const st = SUB.state(r, o.id); return st.band || ((r.age || 7) <= 6 ? "little" : "big"); },
+      /* The level goes by age unless a grown-up has set it. Where the subject says so (moveUp:
+         science and STEM), a child of five or six who has finished every lesson for little learners,
+         and answered them well, goes on to the lessons for big learners by themselves. Pip still
+         reads everything aloud, because that goes by age (SUB.speaks). */
+      shaky: function (d) { return !!d && d.of >= 2 && d.ok / d.of < 0.6; },
+      movedUp: function (r) {
+        if (!o.moveUp || (r.age || 7) < 5 || (r.age || 7) > 6) return false;
+        const st = SUB.state(r, o.id), L = o.lessons.little || [];
+        return L.length > 0 && (o.lessons.big || []).length > 0 && L.every(function (l) { return st.done[l.id] && !def.shaky(st.done[l.id]); });
+      },
+      bandOf: function (r) { const st = SUB.state(r, o.id); return st.band || ((r.age || 7) <= 6 ? (def.movedUp(r) ? "big" : "little") : "big"); },
       lessons: function (r) { return o.lessons[def.bandOf(r)] || []; },
       find: function (id) { return (o.lessons.little || []).concat(o.lessons.big || []).filter(function (l) { return l.id === id; })[0] || null; },
       next: function (r) {
         const st = SUB.state(r, o.id), all = def.lessons(r);
         const fresh = all.filter(function (l) { return !st.done[l.id]; });
         if (fresh.length) return { lesson: fresh[0], again: false };
+        /* Before the old ones come round, or the child moves up: a lesson whose questions went
+           badly is taught again, cards and all. */
+        const weak = o.moveUp ? all.filter(function (l) { return def.shaky(st.done[l.id]) && (st.done[l.id].n || 0) < 4; }).sort(function (a, b) { return st.done[a.id].at - st.done[b.id].at; }) : [];
+        if (weak.length) return { lesson: weak[0], again: true, reteach: true };
         const old = all.slice().sort(function (a, b) { return st.done[a.id].at - st.done[b.id].at; });
         return { lesson: old[0], again: true };
       },
@@ -117,7 +131,7 @@
           if (q) steps.push(Object.assign(q, { lead: "Do you remember?", review: true }));
         });
         const qs = l.qs.map(function (q, i) { return def.qStep(l, i); });
-        if (nx.again) qs.forEach(function (q, i) { steps.push(i ? q : Object.assign(q, { lead: "Do you remember this one?" })); });
+        if (nx.again && !nx.reteach) qs.forEach(function (q, i) { steps.push(i ? q : Object.assign(q, { lead: "Do you remember this one?" })); });
         else {
           let qi = 0;
           const keep = little ? 0 : Math.min(2, Math.max(0, qs.length - 2));
@@ -132,7 +146,7 @@
         if (l.sort) steps.push({ t: "sort", q: l.sort.q, bins: l.sort.bins, items: l.sort.items, key: l.id + ":s" });
         if (o.extra) (o.extra(r, l, st, nx.again, rng) || []).forEach(function (s) { steps.push(s); });
         if (l.do && !nx.again) steps.push({ t: "do", title: l.do.t, need: l.do.need || [], steps: l.do.steps || [], pic: l.do.p || "🧪" });
-        return { title: l.t, pic: l.p, steps: steps, minutes: little ? 5 : 8, lesson: l.id, again: nx.again, note: l.note || null };
+        return { title: l.t, pic: l.p, steps: steps, minutes: little ? 5 : 8, lesson: l.id, again: nx.again, note: l.note || (nx.reteach ? "Let's look at this one again." : null) };
       },
       finish: function (r, plan, res, now) {
         const st = SUB.state(r, o.id);
@@ -145,8 +159,11 @@
         });
         const d = st.done[plan.lesson] || { n: 0 };
         d.n++; d.at = now; d.ok = ok; d.of = of;
+        const was = st.band ? null : def.bandOf(r);
         st.done[plan.lesson] = d;
         if (o.onFinish) o.onFinish(r, plan, res, now, st);
+        /* The day a child moves up is kept, with the count of robot puzzles done by then. */
+        if (was === "little" && !st.up && def.bandOf(r) === "big") st.up = { at: now, pz: st.pz || 0 };
         return { ok: ok, of: of };
       },
       status: function (r) {
@@ -155,7 +172,7 @@
         return {
           level: def.bandOf(r) === "little" ? "Little learners" : "Big learners", pic: nx.lesson.p,
           title: nx.lesson.t,
-          sub: nx.again ? "Every lesson here is done. Today one comes back, so it stays remembered." : "Lesson " + (doneN + 1) + " of " + all.length,
+          sub: nx.reteach ? "Every lesson here is done. Today one comes back for another look." : nx.again ? "Every lesson here is done. Today one comes back, so it stays remembered." : (st.up && !st.band && !doneN ? "Every lesson for little learners is done. Moving up! " : "") + "Lesson " + (doneN + 1) + " of " + all.length,
           minutes: def.bandOf(r) === "little" ? 5 : 8,
           trail: all.map(function (l) { return { name: l.t, pic: l.p, state: st.done[l.id] ? (nx.again && l === nx.lesson ? "now" : "done") : l === nx.lesson ? "now" : "next" }; }),
         };

@@ -164,6 +164,8 @@ function checkStep(s, tag) {
   });
   [4, 6, 9, 12].forEach(function (age) {
     const r = reader(age), rng = SUB.rng(age * 17 + id.length), n = D.lessons(r).length, tag = id + " age " + age;
+    /* In science and STEM a child of five or six who has finished the little lessons moves up. */
+    const up = !!C.moveUp && age >= 5 && age <= 6;
     let now = T0;
     const seenTitles = {};
     for (let d = 0; d < n + 6; d++) {
@@ -171,14 +173,98 @@ function checkStep(s, tag) {
       const real = g.plan.steps.length;
       ok(real >= 3 && real <= 22, tag + " lesson length " + real);
       if (d < n) { ok(!seenTitles[g.plan.lesson] && !g.plan.again, tag + " new lesson each day until all are done"); seenTitles[g.plan.lesson] = 1; }
-      else ok(g.plan.again, tag + " after the last lesson, old ones come back");
+      else ok(g.plan.again || (up && D.levelOf(r) === "big" && !seenTitles[g.plan.lesson]), tag + " after the last lesson, old ones come back" + (up ? ", or the child moves up" : ""));
       if (d > 0 && d < n) ok(g.plan.steps.some((s) => s.review), tag + " yesterday's questions come back on day " + d);
       now += DAY;
     }
-    ok(Object.keys(r.subj[id].done).length === n, tag + " every lesson was reached");
-    ok(D.status(r).trail.length === n && D.levels().length === 2, tag + " status");
+    ok(up ? Object.keys(r.subj[id].done).length >= n : Object.keys(r.subj[id].done).length === n, tag + " every lesson was reached");
+    ok(D.status(r).trail.length === D.lessons(r).length && (up || D.lessons(r).length === n) && D.levels().length === 2, tag + " status");
   });
 });
+
+/* ---------- Version 23: science and STEM grow with a young child ---------- */
+["science", "stem"].forEach(function (id) {
+  const D = SUB.by[id], C = D.content, little = C.lessons.little, big = C.lessons.big;
+  ok(C.moveUp === true, id + ": a young child can move up");
+  ok(little.length >= (id === "science" ? 40 : 34), id + ": " + little.length + " lessons for little learners");
+  ok(little.filter((l) => l.do || l.sort || l.order).length >= little.length * 0.7, id + ": most little lessons have something to do with the hands");
+  const run = function (r, days, p, from) { let now = from || T0, last = null; for (let d = 0; d < days; d++) { last = play(D, r, now, SUB.rng(d + 3), p); now += DAY; } return { last: last, now: now }; };
+  /* Five years old, every answer right: the little lessons, then the big ones, no repeats between. */
+  (function () {
+    const r = reader(5), n = little.length;
+    ok(D.levelOf(r) === "little" && D.lessons(r).length === n, id + " age 5 starts with the little lessons");
+    const a = run(r, n - 1, 1);
+    ok(D.levelOf(r) === "little" && !r.subj[id].up, id + " age 5: still little with one lesson to go");
+    const b = run(r, 1, 1, a.now);
+    ok(D.levelOf(r) === "big" && r.subj[id].up && r.subj[id].up.at, id + " age 5: every little lesson done and answered well, so the big lessons begin");
+    const st = D.status(r);
+    ok(st.level === "Big learners" && /Moving up/.test(st.sub) && st.title === big[0].t, id + " age 5: the status says so: " + st.sub);
+    const plan = D.plan(r, b.now, SUB.rng(1));
+    ok(plan.lesson === big[0].id && !plan.again && plan.steps.some((x) => x.t === "card"), id + " age 5: the next lesson is the first big one, taught in full");
+    ok(SUB.speaks(r), id + " age 5: Pip still reads everything aloud");
+    if (id === "stem") {
+      const rb = plan.steps.filter((x) => x.t === "robot")[0];
+      ok(rb && rb.key === "r:big0" && /^Robot puzzle 1 of/.test(rb.lead) && rb.level.repeat, "stem age 5: the big robot puzzles start at the first one");
+      const c = run(r, 2, 1, b.now), p3 = D.plan(r, c.now, SUB.rng(1)).steps.filter((x) => x.t === "robot")[0];
+      ok(p3.key === "r:big2", "stem age 5: and go on in order: " + p3.key);
+    }
+    D.setLevel(r, "little");
+    ok(D.levelOf(r) === "little" && D.plan(r, b.now + 9 * DAY, SUB.rng(1)).again, id + " age 5: a grown-up can set the level back, and it stays");
+  })();
+  /* One lesson goes badly: it is taught again, in full, before anything else, and then the child moves up. */
+  (function () {
+    const r = reader(6), n = little.length;
+    let now = T0;
+    for (let d = 0; d < n; d++) { play(D, r, now, SUB.rng(d), d === 2 ? 0 : 1); now += DAY; }
+    const weak = little[2];
+    ok(D.shaky(r.subj[id].done[weak.id]) && D.levelOf(r) === "little", id + " age 6: a lesson answered badly holds the move up");
+    const plan = D.plan(r, now, SUB.rng(1));
+    ok(plan.lesson === weak.id && plan.again && plan.steps.filter((x) => x.t === "card").length === weak.cards.length && /again/.test(plan.note || ""), id + " age 6: that lesson is taught again, cards and all");
+    ok(/another look/.test(D.status(r).sub), id + " age 6: the status says it comes back for another look");
+    play(D, r, now, SUB.rng(5), 1);
+    ok(!D.shaky(r.subj[id].done[weak.id]) && D.levelOf(r) === "big", id + " age 6: answered well the second time, and the child moves up");
+  })();
+  /* A lesson that keeps going badly is not taught for ever: after four goes the old ones take turns. */
+  (function () {
+    const r = reader(5), n = little.length;
+    let now = T0, taught = 0;
+    for (let d = 0; d < n + 8; d++) { const g = play(D, r, now, SUB.rng(d), 0); if (d >= n && g.plan.steps.some((x) => x.t === "card")) taught++; now += DAY; }
+    ok(D.levelOf(r) === "little" && taught >= 1 && taught <= 8, id + " age 5, nothing right: stays with the little lessons");
+    const seen = {}; for (let d = 0; d < 3 * n; d++) { const g = play(D, r, now, SUB.rng(d), 0); seen[g.plan.lesson] = 1; now += DAY; }
+    ok(Object.keys(seen).length >= n * 0.9, id + " age 5, nothing right: every lesson still comes round (" + Object.keys(seen).length + " of " + n + ")");
+  })();
+  /* Three and four: no move up. Seven and over: the big lessons from the start, as before. */
+  (function () {
+    const r = reader(4); run(r, little.length + 3, 1);
+    ok(D.levelOf(r) === "little" && !r.subj[id].up && D.plan(r, T0 + 90 * DAY, SUB.rng(1)).again, id + " age 4: the little lessons come round again");
+    const r7 = reader(7);
+    ok(D.levelOf(r7) === "big" && D.lessons(r7).length === big.length, id + " age 7: big lessons from the start");
+  })();
+});
+/* History and the Bible lessons do not move a child up by themselves. */
+["history", "bible"].forEach(function (id) {
+  const D = SUB.by[id]; if (!D) return;
+  const r = reader(6); let now = T0;
+  for (let d = 0; d < D.content.lessons.little.length + 2; d++) { play(D, r, now, SUB.rng(d), 1); now += DAY; }
+  ok(D.levelOf(r) === "little" && D.plan(r, now, SUB.rng(1)).again, id + " age 6: stays with the little lessons");
+});
+/* The robot puzzles for little learners: all can be done, they get longer, and the last ones teach the loop. */
+(function () {
+  const P = SUB.by.stem.puzzles.little, steps = (s) => s.reduce((a, p) => a + (p.n || 1), 0);
+  ok(P.length >= 30, "stem: " + P.length + " robot puzzles for little learners");
+  let loops = 0, need = 0;
+  P.forEach(function (lv, i) {
+    const s = SUB.robotSolve(lv);
+    ok(s && SUB.robotRun(lv, s).ok && lv.max === s.length + 2 && lv.max <= 9, "stem little puzzle " + (i + 1) + " can be done in " + (s ? s.length : "?") + " cards of " + lv.max);
+    ok(lv.w <= 5 && lv.h <= 4, "stem little puzzle " + (i + 1) + " fits the board for small hands");
+    if (lv.repeat) { loops++; if (steps(s) > lv.max) need++; ok(i >= P.length - 8, "stem little puzzle " + (i + 1) + ": loops come last"); }
+    else ok(s.length <= 7, "stem little puzzle " + (i + 1) + " is at most seven steps");
+  });
+  ok(loops === 8 && need >= 5, "stem: eight first loop puzzles, " + need + " of which cannot be done without a loop");
+  const r = reader(5); r.subj = { stem: { done: {}, band: null, verses: {}, rev: {}, pz: P.length - 8 } };
+  const rb = SUB.by.stem.plan(r, T0, SUB.rng(1)).steps.filter((x) => x.t === "robot")[0];
+  ok(rb.level.repeat && /two times/.test(rb.say) && !/cards/.test(rb.q), "stem: Pip tells a little learner the loop trick: " + rb.say);
+})();
 
 /* ---------- Spelling ---------- */
 (function () {
