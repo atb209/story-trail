@@ -1030,7 +1030,7 @@
   async function soundOut(run, w, parts, opt) {
     opt = opt || {};
     const boxes = parts.boxes, light = function (k) { boxes.forEach(function (b, i) { b.classList.toggle("lit", i === k); if (i < k) b.classList.add("done"); }); };
-    const lines = soundLines(w, parts, opt.lead, function (i) { light(i); });
+    const lines = soundLines(w, parts, null, function (i) { light(i); });
     let sweepT = null;
     Voice.lineCb = function (e) {
       if (!e || !e.id) return;
@@ -1041,7 +1041,18 @@
     /* Every part is ready before the first is said (version 23: going back over "vibration", the
        parts were still being made as Pip spoke, and the stops between them ran long). The parts
        are asked for when the word comes up (see drill), so this seldom has anything to wait for. */
-    if (Voice.primeAll) await until(run, Promise.race([Voice.primeAll(lines), pause(4500)]));
+    /* What Pip says first ("I heard ... The word is ... Let's sound it out.") is said while the
+       parts are made. */
+    if (opt.lead) { ahead(lines, { pri: 3, max: 24 }); await until(run, Voice.say(opt.lead, { quiet: true })); }
+    if (Voice.primeAll) {
+      /* (Only the parts are waited for: the whole word comes after them, and is ready by then.
+         On the family's laptop one new piece of speech took 2.5 to 4.5 seconds to make, whatever
+         its length, so a three-part word needs up to nine.) */
+      const partsOnly = lines.filter(function (l) { return l && typeof l !== "string" && l.id !== "whole" && (l.ipa || (l.id && /^s\d+$/.test(l.id))); });
+      const think = setTimeout(function () { if (Coach.think) Coach.think(true); }, 350);
+      try { if (partsOnly.length) await until(run, Promise.race([Voice.primeAll(partsOnly), pause(9000)])); }
+      finally { clearTimeout(think); if (Coach.think) Coach.think(false); }
+    }
     await until(run, Voice.say(lines, { quiet: true }));
     clearTimeout(sweepT);
     Voice.lineCb = null;
@@ -1080,14 +1091,18 @@
       parts.forEach(function (p) { p.classList.remove("lit", "done", "good"); });
       note.textContent = "Listen first.";
       ahead(soundLines(w, pb, null, null), { pri: 3, max: 24 });      /* made while Pip introduces the word */
-      const intro = [(first && lead ? lead + " " : "") + (first ? heardLine : "")];
+      /* Pip begins with words it has said before (they are kept, so there is nothing to wait
+         for) while the new ones are made. "The word is ..." is the same sentence that ends the
+         sounding out, so it is made once. */
+      const intro = [first && !lead ? "Let's look at this word." : "", (first && lead ? lead + " " : "") + (first ? heardLine : "")];
       /* A vowel mix-up: name the vowel with its key word (and its real sound when recorded). */
       if (first && kind === "vowel" && span) {
         const v = w.slice(span[0], span[1]).toLowerCase().split("").filter(function (ch) { return "aeiou".indexOf(ch) >= 0; })[0];
         const tm = v && E.graphemes(w).filter(function (g) { return g.g.length === 1 && g.g === v; })[0];
         if (tm && C.letters[v]) intro.push({ text: "This vowel is " + v.toUpperCase() + ", like " + C.letters[v].key + ".", gap: 350 }, { sound: v, gap: 300 });
       }
-      intro.push({ text: "This word is " + w + ". Let's sound it out.", gap: 350 });
+      intro.push({ text: "The word is " + w + ". Let's sound it out.", gap: 350 });
+      ahead("Say it with me: " + w + "." + (item.meaning ? " It means " + item.meaning + "." : ""), { pri: 1 });
       await until(run, Voice.say(intro.filter(function (x) { return x && (typeof x !== "string" || x.trim()); })));
       note.textContent = syl.length > 1 ? "Read each part as it lights up." : "Say each sound as it lights up.";
       await soundOut(run, w, pb);
@@ -1232,7 +1247,7 @@
     for (let k = 0; k < items.length; k++) {
       const node = show(k), target = E.tokens(items[k].w)[0];
       if (Mic.expect) Mic.expect([items[k].w], "word", { sounding: calm });
-      if (o.coach && useMic) ahead(soundLines(items[k].w, partBoxes(items[k].w, items[k].marked), "This word is " + items[k].w + ". Let's sound it out.").concat(["Now you. Tap the microphone and say " + items[k].w + "."]));
+      if (o.coach && useMic) ahead(soundLines(items[k].w, partBoxes(items[k].w, items[k].marked), "The word is " + items[k].w + ". Let's sound it out.").concat(["Now you. Tap the microphone and say " + items[k].w + "."]));
       let said = null;
       foot.textContent = "";
       if (useMic) {
@@ -1285,8 +1300,8 @@
           /* Sound it out together: the word splits into its parts and Pip says each one as it lights up. */
           const pb = partBoxes(items[k].w, items[k].marked);
           slot.textContent = ""; slot.appendChild(el("div", { class: "boxes" }, pb.boxes));
-          note.textContent = "This word is " + items[k].w + ". Let's sound it out.";
-          await soundOut(run, items[k].w, pb, { lead: (said ? "I heard " + said + ". " : "") + "This word is " + items[k].w + ". Let's sound it out." });
+          note.textContent = "The word is " + items[k].w + ". Let's sound it out.";
+          await soundOut(run, items[k].w, pb, { lead: (said ? "I heard " + said + ". " : "") + "The word is " + items[k].w + ". Let's sound it out." });
           await until(run, Promise.race([Voice.say("Now you. Tap the microphone and say " + items[k].w + ".", { quiet: true }), pause(9000)]));
           const mb = micButton();
           foot.textContent = ""; foot.appendChild(mb);
@@ -1465,8 +1480,13 @@
       const out = [{ text: lead || "Watch me sound it out.", id: "lead" }];
       real.forEach(function (g, k) { out.push({ sound: g, id: "t" + k, gap: 450 }); });
       out.push({ text: "Now I slide the sounds together.", id: "sweep0", gap: 500 });
-      out.push({ blend: real, word: T.w, slow: true, id: "blend", gap: 350, follow: function (k) { T.point(k); } });
-      out.push({ blend: real, word: T.w, slow: false, id: "blend2", gap: 450, follow: function (k) { T.point(k); } });
+      /* Said in one go by the voice (version 23), the slow slide is followed by the word itself:
+         a second, faster slide would be one more thing for the voice to make while the child
+         waits. Put together from separate sounds (a word the voice has no sounds for), both
+         passes are kept, as before. */
+      const oneGo = !!(Voice.ipaOf && Voice.ipaOf(T.w));
+      out.push({ blend: real, word: T.w, slow: true, id: "blend", gap: oneGo ? 450 : 350, follow: function (k) { T.point(k); } });
+      if (!oneGo) out.push({ blend: real, word: T.w, slow: false, id: "blend2", gap: 450, follow: function (k) { T.point(k); } });
       out.push({ text: "The word is " + T.w + ".", id: "whole", gap: 400 });
       return out;
     }
