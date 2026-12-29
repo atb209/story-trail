@@ -92,6 +92,12 @@
       S.readers.forEach(function (r) { if (r && r.ear) { delete r.ear.n; delete r.ear.ok; delete r.ear.auto; } });
       S.settings.ears22 = true; moved = true;
     }
+    /* Version 23: the record gathered on version 22 counted every sound as a failed word (see
+       Ears.evNote), so it is gathered once more. A grown-up's own choice is kept. */
+    if (!S.settings.ears23) {
+      S.readers.forEach(function (r) { if (r && r.ear) { delete r.ear.n; delete r.ear.ok; delete r.ear.auto; } });
+      S.settings.ears23 = true; moved = true;
+    }
     P.takeHandover();
     /* A reader's age moves on by itself, a year at a time. */
     let grew = false;
@@ -1214,6 +1220,7 @@
       this.ptr = 0; this.carry = null;
       /* Anything said before this moment was said to an earlier question: it must never be judged
          against this one (when the listening ran behind, a late answer used to land on the next word). */
+      Ears.evFlush(); this.expectAt = Date.now();
       this.gen = (this.gen || 0) + 1;
       Ears.forget();
       /* opt.known: Pip has just said this word and the reader is saying it back, so what the
@@ -1248,6 +1255,7 @@
        behind, and nobody should sit waiting for it. With opt.drop, nothing more is judged at all
        (the reader pressed Back or Home, or moved on). */
     stop: function (opt) {
+      Ears.evFlush();
       const self = this;
       if (this.state === "idle") return Promise.resolve();
       this.state = "finishing";
@@ -1451,6 +1459,26 @@
       this.running = false; Mic.busy = 0;
       const w = this.idle.splice(0); w.forEach(function (f) { f(); });
     },
+    /* How well Pip hears a reader whose words are tries is learned from the words Pip has just
+       said and the reader says back (E.noteEar). Version 23: one result for each word asked, not
+       one for each sound. On the first day with version 22 a five-year-old's record read 17 said
+       back, 1 matched, and Pip gave up on hearing him: the 17 were a noise before he spoke, halves
+       of a word being sounded out, talk in the room, and the next words said while Pip was still
+       getting their card ready. Now the stretches that follow one asking are taken together: the
+       word counts as heard if any of them matched, and only stretches with two sounds or more,
+       ending within ten seconds of the asking, are answers at all. */
+    ev: null,
+    evNote: function (job, reader, match) {
+      if (!this.ev || this.ev.gen !== job.gen) { this.evFlush(); this.ev = { gen: job.gen, rid: reader.id, any: false, ok: false }; }
+      if ((job.at || Date.now()) - (Mic.expectAt || 0) > 10000) return;
+      this.ev.any = true; if (match) this.ev.ok = true;
+    },
+    evFlush: function () {
+      const e = this.ev; this.ev = null;
+      if (!e || !e.any) return;
+      const r = S.readers.filter(function (x) { return x.id === e.rid; })[0];
+      if (r) E.noteEar(r, e.ok);
+    },
     /* mode: "read" for a passage read aloud; anything else is one word. */
     opt: function (mode) {
       const r = S.reader, lvl = r ? C.levels[r.level] : null;
@@ -1475,23 +1503,32 @@
       const reader = S.reader, meta = job.meta || {}, waited = Date.now() - job.at;
       const note = function (e) { P.hearLog(reader, Object.assign({ d: meta.ms || Math.round(audio.length / 16), p: meta.peak, n: meta.noise, q: waited }, e)); };
       if (Mic.mode === "word" && Mic.little() && Mic.words.length) {
-        /* A reader Pip cannot judge by ear: a quarter second of voice is a try, answered at once. */
+        /* A reader Pip cannot judge by ear: a voice is a try, never marked wrong.
+           Version 23, from the first day children used version 22: a faint noise in a quiet room
+           (0.6 s, 14 dB over the room, nothing in it) was cheered as a try before the child had
+           spoken. The listening now takes about half as long as the sound, so it listens first:
+           a try is a stretch it heard a speech sound in, or one that is plainly a voice by its
+           loudness (a three-year-old's word, which the model may not make out, still counts).
+           When the listening cannot be asked (not ready, busy, failed), every stretch is a try,
+           as before: the listening never holds a reader up. */
         if (audio.length < 4000) return;
         const w0 = Mic.words[0], word = K.clean(w0.text), known = Mic.known;
-        VAD.heardSegs++; Mic.heardAt = Date.now();
-        Mic.put(word, { word: word, ok: true, effort: true, index: 0 });
-        /* The answer is given. Now, with nobody waiting, see what the listening model makes of the
-           try: it goes in the record, and when Pip had just said the word (so it was very likely
-           said right) it counts as evidence of how well Pip can hear this reader (E.earMode). */
-        if (this.queue.length || !w0.prons) { note({ m: "t", w: word, h: "", ok: null }); return; }
+        const accept = function () { VAD.heardSegs++; Mic.heardAt = Date.now(); Mic.put(word, { word: word, ok: true, effort: true, index: 0 }); };
+        if (S.models.ears !== "ready" || this.queue.length || !w0.prons) { accept(); note({ m: "t", w: word, h: "", ok: null }); return; }
         const m0 = await this.run(audio);
-        let match = false, as = "";
+        if (job.gen !== Mic.gen) return;
+        let match = false, as = "", sounds = 0;
         if (m0 && m0.logits) {
           const S0 = K.prepare(m0.logits, m0.T, m0.V, MAP), h0 = K.greedy(S0);
+          sounds = h0.length;
           if (h0.length) { const j0 = K.judge(S0, Math.max(0, h0[0].f0 - 3), Math.min(S0.T - 1, h0[h0.length - 1].f1 + 3), w0.prons, h0, Object.assign({ alone: true }, this.opt())); match = j0.ok; as = K.spell(j0.heard); }
         }
-        note({ m: "t", w: word, h: as, ok: match ? 1 : 0, x: m0 ? Math.round(m0.ms) : null, k: known ? 1 : 0 });
-        if (known && reader) E.noteEar(reader, match);
+        const plain = meta.peak != null && meta.noise != null && meta.peak >= -40 && meta.peak - meta.noise >= 20;
+        const tried = !m0 || !m0.logits || sounds >= 1 || plain;
+        if (tried) accept();
+        note({ m: "t", w: word, h: as, ok: match ? 1 : 0, x: m0 ? Math.round(m0.ms) : null, k: known ? 1 : 0, z: tried ? null : 1 });
+        /* Evidence of how well Pip hears this reader (E.earMode): see evNote. */
+        if (known && reader && sounds >= 2) this.evNote(job, reader, match);
         return;
       }
       /* When, on the page's clock, a frame of this audio was said: used to measure stops at periods. */

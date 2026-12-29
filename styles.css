@@ -1012,7 +1012,8 @@ body[data-subject="stem"] #scene .hill.near { height: 126px; }
 @media (min-width: 1160px) { #stage.subrun { padding-bottom: 14px; } }
 /* ---------- Reading at your own pace: pages that fit, turned by the reader ---------- */
 .book.flow { overflow: hidden; padding: 14px 28px; max-width: 900px; }
-.book.flow p { line-height: 1.7; margin-bottom: 0.45em; }
+/* (Version 23: the story's words a little larger for a fluent reader, 1.45rem before. The pages are cut to fit the window, so there are simply a few more of them.) */
+.book.flow p { font-size: 1.65rem; line-height: 1.7; margin-bottom: 0.45em; }
 .book.flow h2 { margin-bottom: 4px; font-size: 1.3rem; }
 /* The grades' passages: the size of print in a chapter book, so most of a passage is on one page. */
 .book.flow.dense p { font-size: 1.3rem; line-height: 1.62; }

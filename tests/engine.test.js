@@ -114,7 +114,11 @@ for (let age = 3; age <= 13; age++) {
 /* The youngest: letters and taps come first every day. */
 (function () {
   const r = reader(3, 1);
-  for (let day = 0; day < 6; day++) { r.sessionCount = day; const p = E.plan(r, {}); ok(p.acts.some(function (a) { return a.type === "soundtap" && !a.optional; }), "age 3: letter taps every day"); ok(!p.acts.some(function (a) { return a.type === "rule" || a.type === "quiz"; }), "age 3: no rule lessons or quizzes"); p.acts.forEach(function (a) { if (a.type === "letter") a.letters.forEach(function (l) { r.unit.intro.push(l); }); }); }
+  for (let day = 0; day < 6; day++) { r.sessionCount = day; const p = E.plan(r, {});
+    /* (Version 23: with one letter met there is nothing to tell it apart from, so the taps start with the second.) */
+    const met = (r.unit.intro || []).length + p.acts.filter(function (a) { return a.type === "letter" && a.introduce; }).reduce(function (m, a) { return m + a.letters.length; }, 0);
+    ok(met < 2 ? !p.acts.some(function (a) { return a.type === "soundtap"; }) : p.acts.some(function (a) { return a.type === "soundtap" && !a.optional; }), "age 3: letter taps every day once there are two letters (day " + day + ", " + met + " met)");
+    p.acts.forEach(function (a) { if (a.type === "letter" && a.introduce) a.letters.forEach(function (l) { if (r.unit.intro.indexOf(l) < 0) r.unit.intro.push(l); }); }); ok(!p.acts.some(function (a) { return a.type === "rule" || a.type === "quiz"; }), "age 3: no rule lessons or quizzes"); p.acts.forEach(function (a) { if (a.type === "letter") a.letters.forEach(function (l) { r.unit.intro.push(l); }); }); }
 })();
 
 /* ---------- 4. Letter practice ---------- */
@@ -400,6 +404,35 @@ for (let age = 3; age <= 13; age++) {
   /* the children's model has its own, lower strictness numbers */
   ok(K.STRICT_KID_READ && ["gentle", "standard", "strict"].every(function (k) { return K.STRICT_KID_READ[k] > K.STRICT_KID[k] && K.STRICT_KID_READ[k] <= K.STRICT[k]; }), "reading aloud is given more room than single words, and no more than the grown-ups' model had");
   ok(K.STRICT_KID && K.STRICT_KID.standard < K.STRICT.strict && K.STRICT_KID.strict < K.STRICT_KID.standard && K.STRICT_KID.standard < K.STRICT_KID.gentle, "the children's model is held to lower numbers than the grown-ups' model");
+})();
+
+/* ---------- 14. Version 23: sessions filled to the reader's own pace ---------- */
+(function () {
+  const acts = function (p) { return p.acts.map(function (a) { return a.type; }).join(" "); };
+  /* A three-year-old who has met one letter: more than a letter and a game. */
+  let r = reader(3, 1); r.unit.intro = ["s"]; r.sessionCount = 1;
+  let p = E.plan(r, {});
+  ok(p.acts.length >= 5 && p.acts.some(function (a) { return a.type === "letter" && a.introduce; }) && p.acts.some(function (a) { return a.type === "soundtap"; }), "age 3, second letter: a full session (" + acts(p) + ")");
+  ok(p.total <= 5 * 1.12 + 0.01, "and still planned inside her five minutes at her pace (" + p.total + ")");
+  /* She took 1.4 minutes over what was guessed at 5: the pace is learned, within bounds. */
+  ok(E.speed(r) === 0.6, "the youngest start at a quicker pace than the guesses (" + E.speed(r) + ")");
+  E.noteSpeed(r, 1.4, 5); const s1 = E.speed(r);
+  E.noteSpeed(r, 1.4, 5); E.noteSpeed(r, 1.4, 5); E.noteSpeed(r, 1.4, 5);
+  ok(s1 < 0.6 && s1 > 0.35 && E.speed(r) === 0.35, "a reader who races through is planned more, down to a floor (" + s1 + " then " + E.speed(r) + ")");
+  const more = E.plan(r, {});
+  ok(more.acts.length >= p.acts.length, "and then gets at least as many activities (" + acts(more) + ")");
+  /* An older reader keeps the guesses until sessions say otherwise; a slow one is planned less. */
+  r = reader(9, 1 + C.units.length);
+  ok(E.speed(r) === 1, "a nine-year-old starts at the guessed pace");
+  const before = E.plan(r, {}).acts.length;
+  for (let k = 0; k < 5; k++) E.noteSpeed(r, 20, 12);
+  ok(E.speed(r) === 1.3 && E.plan(r, {}).acts.length <= before, "a reader who takes longer is planned no more than before, up to a ceiling (" + E.speed(r) + ")");
+  E.noteSpeed(r, 0.2, 5); ok(E.speed(r) === 1.3, "a session of a few seconds teaches nothing");
+  /* finishing a session records the pace */
+  r = reader(5, 1);
+  const plan = E.plan(r, {}), guess = plan.acts.reduce(function (m, a) { return m + E.cost(a, r); }, 0);
+  E.finish(r, { words: { n: 0, c: 0 }, read: { att: 0, c: 0, wcpm: null }, quiz: { n: 0, c: 0 }, taps: null, stars: 3, missed: [], valid: true, ms: guess * 60000 * 0.5, guess: guess });
+  ok(r.speed === 0.75, "a finished session at half the guessed time moves the pace halfway (" + r.speed + ")");
 })();
 
 console.log(pass + " passed, " + fail + " failed");

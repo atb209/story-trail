@@ -2314,6 +2314,7 @@
       layOut();
       const V = P.VAD || {}, v0 = V.voicedMs || 0, t0 = Date.now(), seq = run.navSeq;
       let firstAt = 0, pausedAt = 0, lost = 0, reached = 0, lastVoice = Date.now(), resume = null, ended = false;
+      let lastSaid = 0, lostThen = 0;          /* the last moment a voice was heard, and the time out of play up to then */
       const onResize = function () { if (!ended) layOut(); };
       window.addEventListener("resize", onResize);
       const gone = function () { return run.cancelled || run.navSeq !== seq; };
@@ -2326,7 +2327,7 @@
             if (gone()) return end();
             if (resume || pausedAt) return;
             const now = Date.now();
-            if (V.on || (Mic.voiceAt || 0) > lastVoice) { lastVoice = now; if (!firstAt) firstAt = now - 300; }
+            if (V.on || (Mic.voiceAt || 0) > lastVoice) { lastVoice = now; lastSaid = now; lostThen = lost; if (!firstAt) firstAt = now - 300; }
             /* Nothing for a long while: the reading is over, or was never begun. */
             if (now - lastVoice > 90000) return end();
             note.textContent = now - lastVoice > 20000 ? "Still there? Tap " + (scr === screens.length - 1 ? "I'm done when you finish." : "Next page to keep going.") : "Pip is listening. Read at your own pace.";
@@ -2389,7 +2390,10 @@
          aloud takes six or eight times that; a soft voice is only partly counted). */
       if (!firstAt || voiced < Math.max(600, readN * 60)) return null;
       lastDetails = Object.assign({}, Mic.details || {});
-      ms = Math.max(0, doneAt - firstAt - lost);
+      /* The clock stops with the reader's last word, not with the press on "I'm done" (version 23:
+         a nine-year-old sat for a minute before pressing it, and a reading at about 51 words a
+         minute was written down as 35). */
+      ms = lastSaid && lastSaid + 1200 < doneAt ? Math.max(0, lastSaid + 1200 - firstAt - lostThen) : Math.max(0, doneAt - firstAt - lost);
       const sc = E.score(Lay, Mic.text(), 0);
       /* When each word was said, for the stops at periods. */
       let ti = 0;
@@ -3345,6 +3349,9 @@
   async function wrapUp(run) {
     const r = run.reader, s = summarize(run);
     s.ms = elapsed(run); s.date = Date.now();
+    /* What the planner guessed for the activities that were done, so the next plan fits this reader's own pace. */
+    s.guess = run.acts.reduce(function (m, x, i) { return m + (run.res[i] && !run.res[i].skipped && A[x.type] ? E.cost(x, run.reader) : 0); }, 0);
+    s.resumed = !!run.resumed;
     s.scene = document.body.dataset.scene || null;
     const before = E.rewards(r);
     const res = E.finish(r, s);
