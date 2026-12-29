@@ -202,6 +202,9 @@ async function main() {
   ok(["card", "q", "num", "spell"].every(function (t) { return seen[t] > 0; }), "kinds of step met: " + Object.keys(seen).join(", "));
   const slips = await page.evaluate(function () { return window.__pupil.slips; });
   ok(slips > 5, "wrong answers were tried on purpose: " + slips);
+  /* Version 23: a sticker to pick after every subject lesson, as after a reading session. */
+  const stk = await page.evaluate(function () { const S = window.RR.platform.S; return { picked: window.__pupil.stickers || 0, have: S.readers.map(function (r) { return (r.stickers || []).length; }) }; });
+  ok(stk.picked >= 20 && stk.have.reduce(function (a, n) { return a + n; }, 0) >= stk.picked && stk.have.every(function (n) { return n >= 4; }), "a sticker was picked after every subject lesson (" + stk.picked + " picked; sticker books now hold " + stk.have.join(", ") + ")");
 
   const scr = await page.evaluate(function () { return { scrolls: window.__pupil.scrolls, measured: window.__pupil.measured }; });
   ok(scr.measured > 2000 && scr.scrolls.length === 0, "no screen in any of these lessons ever needed scrolling (measured " + scr.measured + " times)" + (scr.scrolls.length ? ": " + JSON.stringify(scr.scrolls.slice(0, 5)) : ""));
