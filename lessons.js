@@ -549,14 +549,13 @@
       const friend = el("button", { class: "friend" + (pic > 0 ? " picture" : " plain"), type: "button", "aria-label": "Hear " + l + " again" }, [big]);
       const pair = el("div", { class: "upper", text: l.toUpperCase() + " " + l });
       const keyCard = el("div", { class: "mcard keycard hidden" }, [el("span", { class: "emo", text: info.emoji }), el("b", { text: info.key })]);
-      const mouthCard = art ? el("div", { class: "mcard mouthcard hidden" }, [ART().mouth(art.mouth), el("span", { text: ART().mouthSay(art.mouth) })]) : null;
       const actCard = art ? el("div", { class: "mcard actcard hidden" }, [el("span", { class: "emo", text: "🙌" }), el("span", { text: art.act })]) : null;
       const sayCard = el("div", { class: "mcard saycard hidden" }, [el("span", { class: "emo", text: "🗣️" }), el("b", { text: "Say it!" })]);
       const soundBtn = el("button", { class: "btn quiet", type: "button", text: hasSound(l) ? "🔊 Hear the sound" : "🔊 Hear it again" });
       act([
         el("div", { class: "meet" }, [
           el("div", { class: "meetleft" }, [friend, pair]),
-          el("div", { class: "meetright" }, [keyCard, mouthCard, actCard, sayCard]),
+          el("div", { class: "meetright" }, [keyCard, actCard, sayCard]),
         ]),
         el("div", { class: "row center" }, [soundBtn, next]),
         !hasSound(l) ? el("p", { class: "hint small", text: "Grown-ups: say the sound together. It is the " + (info.end ? "last" : "first") + " sound in \"" + info.key + "\", not the letter's name." }) : null,
@@ -566,7 +565,6 @@
         if (!e) return;
         if (e.id === "pic" || e.id === "starts") show(keyCard);
         if (e.id === "snd" || e.id === "snd2" || e.id === "snd3") { friend.classList.remove("pulse"); void friend.offsetWidth; friend.classList.add("pulse"); }
-        if (e.id === "mouth") show(mouthCard);
         if (e.id === "act") { show(actCard); actCard.classList.add("wiggle"); }
         if (e.id === "plain") { friend.classList.remove("picture"); friend.classList.add("plain"); }
         if (e.id === "you") show(sayCard);
@@ -574,7 +572,7 @@
       const replay = function () { Sfx.wake(); Voice.say(hasSound(l) ? [{ sound: l }, { sound: l, gap: 450 }] : keyLine(l), { quiet: true }); };
       friend.addEventListener("click", replay);
       soundBtn.addEventListener("click", replay);
-      const spoken = Voice.say(lines, { quiet: true }).then(function () { show(keyCard); show(mouthCard); show(actCard); show(sayCard); });
+      const spoken = Voice.say(lines, { quiet: true }).then(function () { show(keyCard); show(actCard); show(sayCard); });
       gate(next, spoken, lines.reduce(function (m, x) { return m + (x.text || "").length + (x.sound ? 12 : 0); }, 0));
       if (a.letters[k + 1]) { const nl = a.letters[k + 1]; ahead(meetLines(nl, !!a.introduce || !r.letters[nl], 1)); }
       await click(run, next);

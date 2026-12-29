@@ -29,7 +29,7 @@ A static site with no server code.
 - `vendor/phonemizer.js`: the phonemizer package (Apache-2.0, see `vendor/LICENSE-phonemizer.txt`), which contains eSpeak NG compiled to WebAssembly (GPL-3.0), for names and rare words.
 - `coi-serviceworker.js` (MIT) turns on cross-origin isolation on GitHub Pages so the listening can use several threads.
 - `sounds/clap.mp3`: a hand clap from the FluidR3 GM sound set by Frank Wen (MIT), by way of [WebAudioFont](https://github.com/surikov/webaudiofont).
-- `letterart.js`: the Letter Friends. Each lowercase letter is drawn so its shape is a picture of its key word (s is a snake), with stroke paths for writing, a mouth picture and a body action for each sound.
+- `letterart.js`: the Letter Friends. Each lowercase letter is drawn so its shape is a picture of its key word (s is a snake), with stroke paths for writing, a spoken tip for making the sound and a body action for each sound.
 - `curriculum.js`, `passages.js`, `engine.js`, `lessons.js`, `app.js`: the scope and sequence, the grade 3 to 8 passages, the per-reader plan, the lessons and the screens.
 - `tests/`: `node tests/engine.test.js` checks the content and the planning rules (about 27,000 checks); `node tests/browser.test.js` (needs Playwright and Chrome) runs whole sessions for a three-, a five- and a nine-year-old with stand-ins for the two models; `node tests/timing.js` reports how long planned sessions take with realistic speech lengths.
 - `tests/ears.browser.js` (versions 22 and 23, needs Playwright and Chrome): the page with a stand-in listening worker that answers in the children's model's alphabet, so the alphabet, the strictness numbers, the judging of single words and of reading aloud, the fall-back to the model from before, and the one-time fresh start of each reader's hearing record are all checked in the real page.
@@ -54,6 +54,7 @@ Speech recognizers learn from grown-ups' voices and do poorly on young children,
 - **Science and STEM** were checked against all 78 Next Generation Science Standards for kindergarten to grade 5 (`tests/standards.js` lists the lesson for each). 37 lessons fill the gaps: 24 for older children (there were 16), 12 more science and one STEM lesson for little learners. Lessons now come in themed units.
 - **History** gains maps, government, money and choices, the first cities, China, Mali, Native peoples, and how historians know: 6 little lessons and 8 big ones.
 - **Math** gains 16 skills that the Common Core has and the ladder lacked, among them the number line from kindergarten on. Practice on a skill met before is mixed with older skills. Every other lesson from age 6 ends with one minute of facts already known, against the child's own best (IES practice guide 2021: number lines and timed activities, both rated strong evidence).
+- **The mouth pictures are gone** from the letter lessons: they were not lifelike and did not move. Pip still says how to make the sound.
 - **Be the teacher**: a lesson with nothing to make ends with the child explaining it to someone.
 
 ## What changed in version 23: what the first day on the children's model showed

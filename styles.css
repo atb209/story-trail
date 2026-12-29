@@ -624,7 +624,6 @@ input[type="password"] { width: 100%; }
 .mcard.hidden { opacity: 0; transform: translateY(8px); }
 .mcard .emo { font-size: 2.4rem; line-height: 1; }
 .mcard b { font-family: var(--display); font-size: 1.5rem; }
-.mcard .mouthpic { width: 92px; height: auto; flex: none; }
 .mcard.wiggle .emo { animation: wiggle 0.5s ease-in-out 3; display: inline-block; }
 @keyframes wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
 .saycard { background: #fff3c4; }
