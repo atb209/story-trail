@@ -156,6 +156,29 @@
       : { q: nm + " has " + a + " " + t[0] + " and gives away " + b + ". How many are left?", vis: { k: "emoji", n: a, e: t[1], cross: b }, ans: a - b, range: [0, 10], why: "Some went away, so we take away: " + a + " − " + b + " = " + (a - b) + "." };
   }, "📖");
 
+  /* Version 24: counting to 100, the number line, solid shapes and comparing sizes (K.CC, K.G, K.MD). */
+  skill(1, "k_count100", "Counting to 100", "The numbers go in a pattern. After 9 comes the next ten: 19, then 20. 29, then 30. 39, then 40.", (R) => {
+    if (R() < 0.4) { const t = ri(R, 1, 9) * 10; return { q: "Count by tens. What comes after " + t + "?", ans: t + 10, range: [10, 100], why: "Counting by tens, after " + t + " comes " + (t + 10) + "." }; }
+    const n = R() < 0.5 ? ri(R, 2, 9) * 10 - 1 : ri(R, 20, 98);
+    return { q: "What number comes after " + n + "?", ans: n + 1, range: [20, 100], why: "Count on one more: " + n + ", " + (n + 1) + "." };
+  }, "💯");
+  skill(1, "k_line", "The number line", "A number line shows numbers in order. Every jump is the same size. Numbers get bigger as you go to the right.", (R) => {
+    const n = ri(R, 1, 9);
+    if (R() < 0.6) return { q: "What number is the dot on?", vis: { k: "nline", lo: 0, hi: 10, step: 1, show: [0, 5, 10], mark: n }, ans: n, range: [0, 10], why: "Start at 0 and make " + n + (n === 1 ? " jump." : " jumps.") + " The dot is on " + n + "." };
+    const a = ri(R, 1, 7), b = ri(R, 1, 3);
+    return { q: "Start at " + a + " and jump " + b + " to the right. Where do you land?", vis: { k: "nline", lo: 0, hi: 10, step: 1, mark: a }, ans: a + b, range: [0, 10], why: "From " + a + ", " + b + (b === 1 ? " jump" : " jumps") + " to the right lands on " + (a + b) + "." };
+  }, "📍");
+  skill(1, "k_solid", "Solid shapes", "Some shapes are flat. Some are solid, and you can hold them. A ball is a sphere. A box is a cube. A can is a cylinder.", (R) => {
+    const A = [["sphere", "Ball", "⚽", "round all over"], ["cube", "Box", "📦", "a box with flat sides"], ["cylinder", "Can", "🥫", "round with two flat ends"], ["cone", "Ice cream cone", "🍦", "round with one point"]];
+    const a = one(R, A), w = shuffle(R, A.filter((x) => x !== a)).slice(0, 2);
+    return { q: "Which one is a " + a[0] + " shape?", c: [a[1], w[0][1], w[1][1]], e: [a[2], w[0][2], w[1][2]], why: "A " + a[0] + " is " + a[3] + "." };
+  }, "📦");
+  skill(1, "k_measure", "Longer, taller, heavier", "We can compare things. Which is longer? Which is taller? Which is heavier? Heavier means it is harder to lift.", (R) => {
+    const H = [["Elephant", "🐘"], ["Dog", "🐶"], ["Mouse", "🐭"], ["Ant", "🐜"]], T = [["Tree", "🌳"], ["Person", "🧍"], ["Flower", "🌷"], ["Ant", "🐜"]], set = R() < 0.5 ? H : T, i = ri(R, 0, 2), j = ri(R, i + 1, 3), big = R() < 0.6;
+    const word = set === H ? (big ? "heavier" : "lighter") : big ? "taller" : "shorter", a = big ? set[i] : set[j], b = big ? set[j] : set[i];
+    return { q: "Which one is " + word + "?", c: [a[0], b[0]], e: [a[1], b[1]], why: "The " + a[0].toLowerCase() + " is " + word + " than the " + b[0].toLowerCase() + "." };
+  }, "⚖️");
+
   /* ================= Grade 1 ================= */
   skill(2, "g1_add20", "Adding to 20: make a ten", "When a sum is more than ten, make a ten first. For 8 + 5: 8 needs 2 to make 10. Take 2 from the 5, and 3 are left. 10 + 3 = 13.", (R) => {
     const a = ri(R, 6, 9), b = ri(R, 11 - a, 9), need = 10 - a;
@@ -213,6 +236,21 @@
     if (k === 1) return { q: nm + " had " + (a + b) + " " + t[0] + " and gave " + b + " to " + n2 + ". How many are left?", ans: a, why: "Some went away, so subtract: " + (a + b) + " − " + b + " = " + a + "." };
     return { q: nm + " has " + (a + b) + " " + t[0] + ". " + n2 + " has " + a + ". How many more does " + nm + " have?", ans: b, why: "To compare, subtract: " + (a + b) + " − " + a + " = " + b + "." };
   }, "📖");
+
+  skill(2, "g1_line", "Adding and subtracting on a number line", "Adding jumps to the right. Taking away jumps to the left. The number of jumps is how far you go.", (R) => {
+    const add = R() < 0.5, a = add ? ri(R, 3, 14) : ri(R, 7, 19), b = ri(R, 2, 5), ans = add ? a + b : a - b;
+    return { q: "Start at " + a + ". Jump " + b + " to the " + (add ? "right" : "left") + ". Where do you land?", vis: { k: "nline", lo: 0, hi: 20, step: 1, show: [0, 5, 10, 15, 20], mark: a }, ans: ans, range: [0, 20], why: a + (add ? " + " : " − ") + b + " = " + ans + "." };
+  }, "📍");
+  skill(2, "g1_length", "Measuring with equal units", "To measure, line up things that are all the same size, end to end, with no gaps. Then count them.", (R) => {
+    const n = ri(R, 3, 9), u = one(R, [["paper clips", "📎"], ["blocks", "🟦"], ["crayons", "🖍️"]]);
+    if (R() < 0.5) return { q: "A book is as long as this row of " + u[0] + ". How many " + u[0] + " long is it?", vis: { k: "emoji", n: n, e: u[1] }, ans: n, range: [2, 10], why: "Count the " + u[0] + ": the book is " + n + " " + u[0] + " long." };
+    const b = ri(R, 1, n - 1);
+    return { q: "A stick is " + n + " " + u[0] + " long. A leaf is " + b + " " + u[0] + " long. How much longer is the stick?", ans: n - b, range: [0, 9], why: "Compare by subtracting: " + n + " − " + b + " = " + (n - b) + "." };
+  }, "📎");
+  skill(2, "g1_count120", "Numbers to 120", "After 99 comes 100. Then the counting starts again: 101, 102, 103. After 109 comes 110.", (R) => {
+    const n = R() < 0.4 ? one(R, [99, 100, 109, 110, 119]) : ri(R, 88, 119), up = R() < 0.6;
+    return up ? { q: "What number comes after " + n + "?", ans: n + 1, why: "One more than " + n + " is " + (n + 1) + "." } : { q: "What number comes before " + n + "?", ans: n - 1, why: "One less than " + n + " is " + (n - 1) + "." };
+  }, "💯");
 
   /* ================= Grade 2 ================= */
   skill(3, "g2_add100", "Adding with regrouping", "Add the ones first. If there are ten or more ones, trade ten ones for one ten and carry it to the tens.", (R) => {
@@ -278,6 +316,15 @@
     if (k === 1) return { q: nm + " had " + (a + b) + " stickers and used " + b + ". How many are left?", ans: a, why: "Used means subtract: " + (a + b) + " − " + b + " = " + a + "." };
     return { q: "A red rope is " + (a + b) + " feet long. A blue rope is " + a + " feet long. How much longer is the red rope?", ans: b, why: "Compare by subtracting: " + (a + b) + " − " + a + " = " + b + " feet." };
   }, "📖");
+
+  skill(3, "g2_line", "The number line to 100", "On this line the marks count by tens. A number in the middle of two marks is five more than the first.", (R) => {
+    const t = ri(R, 0, 9) * 10, half = R() < 0.5, n = half ? t + 5 : t + 10;
+    return { q: "What number is the dot on?", vis: { k: "nline", lo: 0, hi: 100, step: 10, mark: n }, ans: n, why: half ? "The dot is halfway between " + t + " and " + (t + 10) + ". That is " + n + "." : "The dot is on the mark for " + n + "." };
+  }, "📍");
+  skill(3, "g2_shapes", "Naming shapes", "We name flat shapes by their sides: 3 is a triangle, 4 is a quadrilateral, 5 is a pentagon, 6 is a hexagon.", (R) => {
+    const A = [[3, "triangle"], [4, "quadrilateral"], [5, "pentagon"], [6, "hexagon"]], a = one(R, A), w = shuffle(R, A.filter((x) => x !== a)).slice(0, 2);
+    return R() < 0.5 ? { q: "What do we call a flat shape with " + a[0] + " straight sides?", c: [a[1], w[0][1], w[1][1]], why: "A shape with " + a[0] + " sides is a " + a[1] + "." } : { q: "How many corners does a " + a[1] + " have?", ans: a[0], why: "It has " + a[0] + " sides and " + a[0] + " corners." };
+  }, "🔷");
 
   /* ================= Grade 3 ================= */
   skill(4, "g3_groups", "Equal groups", "Multiplying is a fast way to add equal groups. 3 groups of 4 is 4 + 4 + 4 = 12. We write 3 × 4 = 12.", (R) => {
@@ -357,6 +404,16 @@
     return { q: q + " quarter" + (q > 1 ? "s" : "") + ", " + d + " dime" + (d > 1 ? "s" : "") + " and " + n + " nickel" + (n === 1 ? "" : "s") + " is how many cents?", vis: { k: "coins", list: Array(q).fill("Q").concat(Array(d).fill("D"), Array(n).fill("N")) }, ans: q * 25 + d * 10 + n * 5, unit: "¢", why: "Quarters: " + (q * 25) + ". Dimes: " + (d * 10) + ". Nickels: " + (n * 5) + ". " + (q * 25) + " + " + (d * 10) + " + " + (n * 5) + " = " + (q * 25 + d * 10 + n * 5) + "." };
   }, "💵");
 
+  skill(4, "g3_mass", "Weight and liquid volume", "Grams and kilograms tell how much matter something has. A paper clip is about 1 gram. Liters tell how much liquid. 1 kilogram is 1,000 grams.", (R) => {
+    if (R() < 0.4) { const a = one(R, [["a paper clip", "1 gram", "1 kilogram", "1 liter"], ["a bag of flour", "2 kilograms", "2 grams", "2 liters"], ["the water in a big bottle", "2 liters", "2 grams", "20 liters"], ["a large dog", "30 kilograms", "30 grams", "30 liters"]]); return { q: "Which is the best measure for " + a[0] + "?", c: [a[1], a[2], a[3]], why: "The best answer is " + a[1] + "." }; }
+    const u = one(R, ["grams", "liters", "kilograms"]), n = ri(R, 2, 9), k = ri(R, 2, 9);
+    return R() < 0.5 ? { q: n + " bottles hold " + k + " liters each. How many liters in all?", ans: n * k, why: n + " × " + k + " = " + n * k + " liters." } : { q: "One box is " + (k * 10 + n) + " " + u + ". Another is " + (k * 10 - n) + " " + u + ". What is the total?", ans: k * 20, why: (k * 10 + n) + " + " + (k * 10 - n) + " = " + k * 20 + " " + u + "." };
+  }, "⚖️");
+  skill(4, "g3_shapes", "Kinds of four-sided shapes", "Every shape with four straight sides is a quadrilateral. A rectangle has four square corners. A rhombus has four equal sides. A square has both.", (R) => {
+    const A = [["What has four square corners and four equal sides?", "Square", "Triangle", "Pentagon", "A square has equal sides and square corners."], ["What do we call every shape with four straight sides?", "Quadrilateral", "Hexagon", "Square", "Quadrilateral means four sides."], ["Is every square also a rectangle?", "Yes", "No", null, "A square has four square corners, so it is a rectangle too."], ["Is every rectangle also a square?", "No", "Yes", null, "Many rectangles have two long sides and two short sides."], ["What has four equal sides but may not have square corners?", "Rhombus", "Rectangle", "Triangle", "A rhombus has four equal sides."], ["Is every rhombus a quadrilateral?", "Yes", "No", null, "A rhombus has four sides, so it is a quadrilateral."], ["How many square corners does a rectangle have?", "4", "2", "1", "All 4 corners of a rectangle are square."]];
+    const a = one(R, A); return { q: a[0], c: a.slice(1, 4).filter((x) => x), why: a[4] };
+  }, "🔶");
+
   /* ================= Grade 4 ================= */
   skill(5, "g4_place", "Place value to a million", "Each place is worth ten times the place to its right. In 372,481 the 7 is in the ten thousands place, so it is worth 70,000.", (R) => {
     const ds = shuffle(R, [1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 6), n = +ds.join(""), i = ri(R, 0, 4), val = ds[i] * Math.pow(10, 5 - i);
@@ -432,6 +489,21 @@
     return { q: "A baker makes " + a + " trays of " + b + " rolls, plus " + c + " extra rolls. How many rolls in all?", ans: a * b + c, why: "Step 1: " + a + " × " + b + " = " + (a * b) + ". Step 2: " + (a * b) + " + " + c + " = " + (a * b + c) + "." };
   }, "📖");
 
+  skill(5, "g4_units", "Changing units", "To go from a big unit to a smaller one, multiply. 1 foot is 12 inches, so 3 feet is 3 × 12 = 36 inches.", (R) => {
+    const u = one(R, [["feet", "inches", 12], ["hours", "minutes", 60], ["meters", "centimeters", 100], ["kilograms", "grams", 1000], ["pounds", "ounces", 16], ["yards", "feet", 3], ["minutes", "seconds", 60]]), n = ri(R, 2, 9);
+    return { q: "How many " + u[1] + " are in " + n + " " + u[0] + "?", ans: n * u[2], why: n + " × " + u[2] + " = " + n * u[2] + " " + u[1] + "." };
+  }, "📏");
+  skill(5, "g4_dec_cmp", "Comparing decimals", "Line up the decimal points. Look at the tenths first. 0.4 is greater than 0.35, because 4 tenths is more than 3 tenths.", (R) => {
+    const a = ri(R, 2, 9), b = (a - 1) * 10 + ri(R, 1, 9);
+    return { q: "Which is greater?", c: ["0." + a, "0." + (b < 10 ? "0" + b : b)], vis: { k: "big", text: "0." + a + "   or   0." + (b < 10 ? "0" + b : b) }, why: "0." + a + " is " + a + " tenths. The other has only " + (a - 1) + " tenths and a bit more." };
+  }, "🔍");
+  skill(5, "g4_sym", "Lines of symmetry", "A line of symmetry cuts a shape into two halves that match. Fold on the line and both sides fit exactly.", (R) => {
+    const a = one(R, [["square", 4, "Fold up and down, side to side, and corner to corner both ways."], ["rectangle", 2, "Fold up and down or side to side. The corners do not match when it is folded corner to corner."]]);
+    if (R() < 0.5) return { q: "How many lines of symmetry does this " + a[0] + " have?", vis: { k: "shape", name: a[0] }, ans: a[1], why: a[2] + " That makes " + a[1] + "." };
+    const l = one(R, [["A", "F", "G"], ["M", "N", "R"], ["T", "L", "S"], ["H", "J", "P"]]);
+    return { q: "Which letter has a line of symmetry?", c: l, why: "The left half of " + l[0] + " matches the right half." };
+  }, "🦋");
+
   /* ================= Grade 5 ================= */
   skill(6, "g5_dec_add", "Adding and subtracting decimals", "Line up the decimal points so tenths are under tenths. Fill empty places with zeros. Then add or subtract as usual.", (R) => {
     const a = ri(R, 105, 989) / 100, b = ri(R, 11, 95) / 10, add = R() < 0.5, hi = Math.max(a, b), lo = Math.min(a, b);
@@ -491,6 +563,15 @@
     const x = n / 100, d = n % 10, ans = Math.round(n / 10) / 10;
     return { q: "Round " + x.toFixed(2) + " to the nearest tenth.", c: opts(ans.toFixed(1), (ans + 0.1).toFixed(1), (ans - 0.1).toFixed(1)), why: "The hundredths digit is " + d + ", which is " + (d >= 5 ? "5 or more, so round up" : "4 or less, so round down") + " to " + ans.toFixed(1) + "." };
   }, "🎯");
+  skill(6, "g5_units", "Changing units both ways", "Going to a smaller unit, multiply. Going to a bigger unit, divide. 250 centimeters ÷ 100 = 2.5 meters.", (R) => {
+    const u = one(R, [["centimeters", "meters", 100], ["grams", "kilograms", 1000], ["milliliters", "liters", 1000], ["meters", "kilometers", 1000]]), n = ri(R, 11, 95) / 10;
+    return R() < 0.6 ? { q: "How many " + u[1] + " is " + comma(Math.round(n * u[2])) + " " + u[0] + "?", ans: dec(n, 1), dec: true, why: "Divide by " + comma(u[2]) + ": " + dec(n, 1) + " " + u[1] + "." } : { q: "How many " + u[0] + " is " + dec(n, 1) + " " + u[1] + "?", ans: Math.round(n * u[2]), why: "Multiply by " + comma(u[2]) + ": " + Math.round(n * u[2]) + " " + u[0] + "." };
+  }, "📏");
+  skill(6, "g5_shapes", "Sorting shapes into families", "Shapes belong to families. Whatever is true of a big family is true of every smaller family inside it. Squares are rectangles, and rectangles are parallelograms.", (R) => {
+    const A = [["A parallelogram has two pairs of parallel sides. Is a rectangle a parallelogram?", "Yes", "No", null, "A rectangle has two pairs of parallel sides."], ["Is a square a rhombus?", "Yes", "No", null, "A square has four equal sides, so it is a rhombus."], ["Which one is NOT a parallelogram?", "Triangle", "Square", "Rectangle", "A triangle has only three sides."], ["What is a triangle with three equal sides called?", "Equilateral", "Scalene", "Right", "Equilateral means equal sides."], ["What is a triangle with one square corner called?", "Right triangle", "Equilateral triangle", "Obtuse triangle", "A square corner is a right angle."], ["What is a triangle with no equal sides called?", "Scalene", "Isosceles", "Equilateral", "Scalene means all sides are different."], ["Which name fits every rectangle?", "Parallelogram", "Square", "Rhombus", "Every rectangle has two pairs of parallel sides."]];
+    const a = one(R, A); return { q: a[0], c: a.slice(1, 4).filter((x) => x), why: a[4] };
+  }, "🔶");
+
   /* ================= Grade 6 ================= */
   skill(7, "g6_ratio", "Ratios and rates", "A ratio compares two amounts. A unit rate tells how much for one: miles for one hour, or dollars for one item.", (R) => {
     const k = ri(R, 0, 2);
@@ -643,7 +724,12 @@
   /* ================= The subject ================= */
   const startFor = function (age) { const g = age <= 8 ? Math.max(0, Math.min(4, age - 4)) : Math.min(9, age - 5); return SK.filter((s) => s.g === g)[0].i; };
   const info = function (st, id) { return st.sk[id] || (st.sk[id] = { n: 0, pass: 0, last: null, m: 0, b: 0, d: 0 }); };
-  const curOf = function (st) { for (let i = st.from; i < SK.length; i++) if (!(st.sk[SK[i].id] && st.sk[SK[i].id].m)) return SK[i]; return null; };
+  /* Where a child starts is kept as a place in the list. New skills were put in the list in version
+     24, so a place saved before then is moved to the start of the same grade, once. */
+  const OLD_START = { 0: 0, 8: 1, 19: 2, 30: 3, 42: 4, 58: 5, 72: 6, 84: 7, 93: 8, 101: 9 };
+  const gradeStart = function (g) { return SK.filter((s) => s.g === g)[0].i; };
+  const placed = function (st) { if (st.v !== 2) { if (OLD_START[st.from] != null) st.from = gradeStart(OLD_START[st.from]); st.v = 2; } return st; };
+  const curOf = function (st) { placed(st); for (let i = st.from; i < SK.length; i++) if (!(st.sk[SK[i].id] && st.sk[SK[i].id].m)) return SK[i]; return null; };
   /* A problem becomes a step: choices for the youngest, a number pad once numbers can be typed. */
   function toStep(p, r, sk, rng, extra) {
     const age = r.age || 7, base = { key: sk.id, sid: sk.id, vis: p.vis || null, why: p.why, hint: p.hint || null };
@@ -673,10 +759,27 @@
       { t: "card", vis: ex.vis || null, pic: ex.vis ? null : ex.e ? ex.e[0] : "✏️", title: "Watch how", text: ex.q + "  " + ex.why + (ex.c && !ex.hideLabels ? "  The answer is " + ans + "." : ""), say: SUB.speakable(ex.q) + " " + SUB.speakable(ex.why), btn: "My turn" },
     ];
   }
+  /* Facts in a minute: every other lesson, on facts the child has already mastered or started
+     past. Short timed practice on known facts, with the answer shown at once and the child's own
+     best to meet or beat, has strong support (IES guide 2021, recommendation 6). Never before 6. */
+  const FACTS = [
+    ["g1_add20", "Adding", (R) => { const a = ri(R, 1, 10), b = ri(R, 1, 10); return [a + " + " + b, a + b]; }],
+    ["g1_sub20", "Subtracting", (R) => { const a = ri(R, 1, 10), b = ri(R, 1, 10); return [(a + b) + " − " + a, b]; }],
+    ["g3_mult_a", "Times tables: 0 to 5", (R) => { const a = ri(R, 0, 5), b = ri(R, 0, 10); return [a + " × " + b, a * b]; }],
+    ["g3_mult_b", "Times tables: 6 to 9", (R) => { const a = ri(R, 6, 9), b = ri(R, 2, 10); return [a + " × " + b, a * b]; }],
+    ["g3_div", "Dividing", (R) => { const a = ri(R, 2, 9), b = ri(R, 1, 10); return [a * b + " ÷ " + a, b]; }]];
+  const sprintFor = function (st, age, rng) {
+    if (age < 6 || (st.n || 0) % 2 === 0) return null;
+    const know = FACTS.filter((f) => BY[f[0]].i < st.from || (st.sk[f[0]] && st.sk[f[0]].m));
+    if (!know.length) return null;
+    const best = st.best || {}, f = know.slice().sort((a, b) => ((best[a[0]] || {}).at || 0) - ((best[b[0]] || {}).at || 0))[0], list = [];
+    for (let i = 0; i < 90; i++) { let x = f[2](rng); for (let k = 0; k < 6 && i && x[0] === list[i - 1][0]; k++) x = f[2](rng); list.push(x); }
+    return { t: "sprint", fid: f[0], title: f[1], facts: list, best: (best[f[0]] || {}).n || 0, secs: 60 };
+  };
   const def = SUB.add({
     id: "math", name: "Math", icon: "🔢", skills: SK, grades: GRADES,
     about: "A ladder of " + "skills from counting to algebra. A new skill starts with a quick check; a child who already knows it moves straight on. Otherwise Pip shows the idea and a worked example, then gives practice with the reason after every answer.",
-    init: function (r) { return { from: startFor(r.age || 7), sk: {} }; },
+    init: function (r) { return { from: startFor(r.age || 7), sk: {}, v: 2 }; },
     current: function (r) { return curOf(SUB.state(r, "math")); },
     plan: function (r, now, rng) {
       const st = SUB.state(r, "math"), age = r.age || 7, wee = age <= 4, young = age <= 7;
@@ -707,7 +810,18 @@
           return nxt && depth < 2 && info(st, nxt.id).n === 0 ? check(nxt, depth + 1) : [];
         } }]);
       };
-      (info(st, cur.id).n === 0 && !wee ? check(cur, 0) : practice(cur)).forEach((s) => steps.push(s));
+      const main = info(st, cur.id).n === 0 && !wee ? check(cur, 0) : practice(cur);
+      /* A skill met before and going well: the review problems are mixed in with the practice, so
+         the child has to work out what kind of problem each one is (interleaved practice: moderate
+         support in Dunlosky and others 2013). While a skill is new they stay apart, as a warm-up. */
+      if (!wee && steps.length && main.every((s) => s.prac)) {
+        const rev = steps.splice(0);
+        main.forEach((s, i) => { delete s.lead; steps.push(s); if (i % 2 === 1 && rev.length) { const x = rev.shift(); x.lead = null; steps.push(x); } });
+        rev.forEach((s) => { s.lead = null; steps.push(s); });
+        steps[0].lead = "Mixed practice: " + cur.name;
+      } else main.forEach((s) => steps.push(s));
+      const sp = sprintFor(st, age, rng);
+      if (sp) steps.push(sp);
       return plan;
     },
     finish: function (r, plan, res, now) {
@@ -720,6 +834,7 @@
         if (s.prac && s.prac === plan.skill) { pOf++; if (x.ok) pOk++; }
         if (s.review) { const k = info(st, s.sid); if (x.ok) { k.b = Math.min(SUB.DAYS.length - 1, (k.b || 1) + 1); k.rw = 0; } else { k.rw = (k.rw || 0) + 1; k.b = 1; if (k.rw >= 2) { k.m = 0; k.pass = 1; k.rw = 0; k.last = 0.5; } } k.d = day0 + SUB.DAYS[k.b] * 86400000; }
       });
+      plan.steps.forEach(function (s, i) { const x = res[i]; if (s.t === "sprint" && x && x.sprint != null) { st.best = st.best || {}; const b = st.best[s.fid] || { n: 0 }; b.n = Math.max(b.n, x.sprint); b.at = now; st.best[s.fid] = b; } });
       plan.tested.forEach(function (id) { const k = info(st, id); k.n++; k.pass = 2; k.last = 1; k.m = now; k.b = 2; k.d = day0 + SUB.DAYS[2] * 86400000; });
       if (plan.tested.length) msg = "Already known: " + plan.tested.map((id) => BY[id].name).join(", ") + ".";
       if (plan.skill && pOf) {
@@ -743,7 +858,7 @@
     },
     levels: function () { return GRADES.map((g, i) => ({ id: String(i), name: g })); },
     levelOf: function (r) { const c = curOf(SUB.state(r, "math")); return String(c ? c.g : 9); },
-    setLevel: function (r, id) { const st = SUB.state(r, "math"), first = SK.filter((s) => s.g === +id)[0]; if (first) { st.from = first.i; SK.forEach((s) => { if (s.i >= first.i && st.sk[s.id]) delete st.sk[s.id]; }); } },
+    setLevel: function (r, id) { const st = SUB.state(r, "math"), first = SK.filter((s) => s.g === +id)[0]; if (first) { st.from = first.i; st.v = 2; SK.forEach((s) => { if (s.i >= first.i && st.sk[s.id]) delete st.sk[s.id]; }); } },
     warm: function (r) { const p = def.plan(r, Date.now(), SUB.rng(7)); return p.steps.slice(0, 2); },
   });
   def.toStep = toStep;
@@ -842,6 +957,17 @@
     if (v.deg === 90) kids.push(s("rect", { x: 40, y: 110, width: 20, height: 20, fill: "none", stroke: ORANGE, "stroke-width": 3 }));
     else kids.push(s("path", { d: "M 70 130 A 30 30 0 0 0 " + (40 + 30 * Math.cos(a)) + " " + (130 - 30 * Math.sin(a)), fill: "none", stroke: ORANGE, "stroke-width": 3 }));
     return box(210, 145, kids);
+  };
+  /* A whole-number line: marks every "step", labels on all of them or only on "show", a dot at "mark". */
+  SUB.vis.nline = function (v) {
+    const W = 560, x = (n) => 24 + (n - v.lo) / (v.hi - v.lo) * (W - 48), kids = [SUB.svg("line", { x1: 12, y1: 44, x2: W - 12, y2: 44, stroke: "#3b4a63", "stroke-width": 4, "stroke-linecap": "round" })];
+    for (let n = v.lo; n <= v.hi; n += v.step) {
+      const lab = !v.show || v.show.indexOf(n) >= 0;
+      kids.push(SUB.svg("line", { x1: x(n), y1: lab ? 32 : 37, x2: x(n), y2: lab ? 56 : 51, stroke: "#3b4a63", "stroke-width": 3 }));
+      if (lab) kids.push(SUB.svg("text", { x: x(n), y: 80, "text-anchor": "middle", "font-size": 20, "font-weight": 700, fill: "#22304a" }, String(n)));
+    }
+    kids.push(SUB.svg("circle", { cx: x(v.mark), cy: 44, r: 10, fill: "#e4572e", stroke: "#fff", "stroke-width": 3 }));
+    return box(W, 90, kids, "wide");
   };
   SUB.vis.ruler = function (v) {
     const m = v.max || 12, u = 26, kids = [s("rect", { x: 10, y: 8, width: v.len * u, height: 22, fill: ORANGE, stroke: INK, "stroke-width": 2 }), s("rect", { x: 10, y: 38, width: m * u, height: 34, fill: "#fff3c4", stroke: INK, "stroke-width": 2 })];

@@ -54,6 +54,7 @@ function installPupil() {
       if (b && !b.disabled) b.click();
       return;
     }
+    if (x.t === "sprint") { if (x.n() < 8) { const w = slip() ? "0" : x.ans(); (w === "0" && x.ans() !== "0" ? "999" : w).split("").forEach(function (c) { x.press(c); }); } else x.end(); return; }
     if (x.t === "num") {
       const go = primary(), disp = stage().querySelector(".numdisp");
       if (disp && disp.classList.contains("right")) return;

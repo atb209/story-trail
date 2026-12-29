@@ -49,6 +49,13 @@ A static site with no server code.
 
 Speech recognizers learn from grown-ups' voices and do poorly on young children, whose speech is still developing. So for readers Pip cannot make out, Pip does not judge words sound by sound: a quarter second of voice counts as a try, Pip praises it and says the word back, and the word is neither marked right nor wrong. What the child knows is checked by tapping instead: the letter for a sound, the word Pip says among words that look like it. This is always so at 4 and under, and is where 5- and 6-year-olds start (see version 21 below for how Pip decides after that).
 
+## What changed in version 24: every subject checked against standards and research
+
+- **Science and STEM** were checked against all 78 Next Generation Science Standards for kindergarten to grade 5 (`tests/standards.js` lists the lesson for each). 37 lessons fill the gaps: 24 for older children (there were 16), 12 more science and one STEM lesson for little learners. Lessons now come in themed units.
+- **History** gains maps, government, money and choices, the first cities, China, Mali, Native peoples, and how historians know: 6 little lessons and 8 big ones.
+- **Math** gains 15 skills that the Common Core has and the ladder lacked, among them the number line from kindergarten on. Practice on a skill met before is mixed with older skills. Every other lesson from age 6 ends with one minute of facts already known, against the child's own best (IES practice guide 2021: number lines and timed activities, both rated strong evidence).
+- **Be the teacher**: a lesson with nothing to make ends with the child explaining it to someone.
+
 ## What changed in version 23: what the first day on the children's model showed
 
 One family's three children used version 22 for a day. What follows comes from what they and their parent noticed and from the words-and-numbers record the app keeps of what Pip heard (never sound).

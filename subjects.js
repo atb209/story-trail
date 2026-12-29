@@ -92,6 +92,15 @@
                  order: { q, items, why }, sort: { q, bins, items: [[label, bin, picture]] },
                  do: { t, need: [...], steps: [...] }, verse: "John 3:16" } */
   SUB.addContent = function (o) {
+    /* Lessons that belong together come together (o.units: [[name, "id id id"], ...]). Themed units
+       build knowledge that carries over to reading (Kim and others 2021, 2023: randomized trials of
+       science and social studies units in grades 1 and 2). A lesson in no unit keeps its place at the end. */
+    const UNIT = {};
+    ["little", "big"].forEach(function (b) {
+      const place = {}; let k = 0;
+      ((o.units || {})[b] || []).forEach(function (u) { u[1].split(" ").forEach(function (id) { UNIT[id] = u[0]; place[id] = k++; }); });
+      if (k) o.lessons[b] = o.lessons[b].map(function (l, i) { return [l, place[l.id] != null ? place[l.id] : k + i]; }).sort(function (x, y) { return x[1] - y[1]; }).map(function (x) { return x[0]; });
+    });
     const def = {
       id: o.id, name: o.name, icon: o.icon, about: o.about, content: o,
       init: function () { return { done: {}, band: null, verses: {} }; },
@@ -145,8 +154,12 @@
         if (l.order) steps.push({ t: "order", q: l.order.q, items: l.order.items, why: l.order.why || "", key: l.id + ":o" });
         if (l.sort) steps.push({ t: "sort", q: l.sort.q, bins: l.sort.bins, items: l.sort.items, key: l.id + ":s" });
         if (o.extra) (o.extra(r, l, st, nx.again, rng) || []).forEach(function (s) { steps.push(s); });
+        /* A lesson with nothing to make or try ends with the child teaching it to someone:
+           explaining in your own words has moderate support (Dunlosky and others 2013), and a
+           grown-up joining in is what makes learning apps work best (McTigue and others 2020). */
+        if (!l.do && !nx.again) steps.push({ t: "do", title: "Be the teacher", need: [], pic: "🧑‍🏫", steps: ["Find someone in your family.", "Tell them about " + l.t + " in your own words.", "Then ask them: " + l.qs[0][0], "Were they right? Tell them why."] });
         if (l.do && !nx.again) steps.push({ t: "do", title: l.do.t, need: l.do.need || [], steps: l.do.steps || [], pic: l.do.p || "🧪" });
-        return { title: l.t, pic: l.p, steps: steps, minutes: little ? 5 : 8, lesson: l.id, again: nx.again, note: l.note || (nx.reteach ? "Let's look at this one again." : null) };
+        return { title: l.t, pic: l.p, steps: steps, minutes: little ? 5 : 8, lesson: l.id, again: nx.again, note: l.note || (nx.reteach ? "Let's look at this one again." : UNIT[l.id] ? "Unit: " + UNIT[l.id] : null) };
       },
       finish: function (r, plan, res, now) {
         const st = SUB.state(r, o.id);
@@ -435,6 +448,52 @@
   };
 
   /* A number typed on a big number pad (the computer's own number keys work too). */
+  /* Facts in a minute (math): one fact after another on the number pad, no clock face, only a bar
+     that slowly empties. A wrong answer shows the fact and the child types it in. At the end, the
+     child's own count against their own best. Nothing here is marked wrong or loses a star. */
+  STEP.sprint = async function (run, st) {
+    const auto = SUB.speaks(run.reader), go = el("button", { class: "btn big", type: "button", text: "Start", "data-primary": true }), skip = el("button", { class: "btn quiet", type: "button", text: "Not today" });
+    run.expect = null;
+    const line = st.best ? "Your best is " + st.best + ". Can you meet it or beat it?" : "See how many you can do. This is your first try.";
+    kit.act([el("div", { class: "pic subpic", text: "⏱️" }), el("h2", { text: "Facts in a minute: " + st.title }), el("p", { class: "subtext", text: line + " Being right matters more than being fast." }), el("div", { class: "row center" }, [skip, go])]);
+    if (auto) Voice.say("Facts in a minute! " + line, { quiet: true });
+    const yes = await kit.until(run, new Promise(function (res) { go.addEventListener("click", function () { res(true); }); skip.addEventListener("click", function () { res(false); }); }));
+    if (!yes) return {};
+    if (Voice.stop) Voice.stop();
+    let off = function () {}, timer = 0, n = 0, i = 0, val = "", fixing = false, over = false;
+    const q = el("p", { class: "prompt" }), disp = el("div", { class: "numdisp", text: "\u00a0" }), fb = el("p", { class: "hint why", text: "\u00a0" }), bar = el("span", { style: "width:100%" }), end = el("button", { class: "btn quiet", type: "button", text: "Finish early" });
+    const show = function () { q.textContent = st.facts[i][0] + " = ?"; disp.textContent = val || "\u00a0"; };
+    const press = function (k) {
+      if (over) return;
+      val = k === "del" ? val.slice(0, -1) : (val + k).slice(0, 3);
+      const want = String(st.facts[i][1]);
+      if (val === want) { if (!fixing) { n++; Sfx.tone([[660, 0.05]]); } fixing = false; fb.textContent = "\u00a0"; val = ""; i = (i + 1) % st.facts.length; }
+      else if (val.length >= want.length) { fixing = true; fb.textContent = st.facts[i][0] + " = " + want + ". Type " + want + "."; val = ""; shake(disp); }
+      show();
+    };
+    const p = kit.until(run, new Promise(function (res) {
+      const fin = function () { if (over) return; over = true; clearInterval(timer); res(); };
+      kit.act([el("div", { class: "numlayout" }, [
+        el("div", { class: "numleft" }, [q, fb, el("span", { class: "subprog-bar" }, [bar])]),
+        el("div", { class: "numright" }, [disp, el("div", { class: "numpad" }, "1234567890".split("").map(function (k) { return el("button", { class: "numkey", type: "button", text: k, onclick: function () { press(k); } }); })),
+          el("div", { class: "row center" }, [el("button", { class: "btn quiet", type: "button", text: "⌫ Undo", onclick: function () { press("del"); } }), end])])])]);
+      show(); end.addEventListener("click", fin);
+      run.expect = { t: "sprint", press: press, ans: function () { return String(st.facts[i][1]); }, end: fin, n: function () { return n; } };
+      const t0 = Date.now();
+      timer = setInterval(function () { const left = 1 - (Date.now() - t0) / (st.secs * 1000); bar.style.width = Math.max(0, left * 100) + "%"; if (left <= 0) fin(); }, 250);
+      off = keys(run, function (k) { if (/^\d$/.test(k)) press(k); else if (k === "Backspace") press("del"); else return false; });
+    }));
+    try { await p; } finally { off(); clearInterval(timer); }
+    run.expect = null;
+    const next = el("button", { class: "btn big", type: "button", text: "Next", "data-primary": true }), beat = n > 0 && n >= (st.best || 0);
+    const said = "You got " + n + " right." + (beat && st.best ? n > st.best ? " That is a new best!" : " You met your best!" : beat ? " That is your score to beat next time." : " Your best is " + st.best + ". Practice makes it grow.");
+    kit.act([el("div", { class: "pic subpic", text: beat ? "🏅" : "👍" }), el("h2", { text: said }), el("div", { class: "row center" }, [next])]);
+    if (beat) { kit.star(run); Sfx.good(); }
+    if (auto) Voice.say(said, { quiet: true });
+    await kit.click(run, next);
+    return { sprint: n };
+  };
+
   STEP.num = function (run, st) {
     const auto = SUB.speaks(run.reader);
     let val = "", tries = 0, over = false, off = function () {};

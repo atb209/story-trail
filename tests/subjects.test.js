@@ -266,6 +266,44 @@ function checkStep(s, tag) {
   ok(rb.level.repeat && /two times/.test(rb.say) && !/cards/.test(rb.q), "stem: Pip tells a little learner the loop trick: " + rb.say);
 })();
 
+/* ---------- Version 24: national standards, units, mixed practice, facts in a minute ---------- */
+(function () {
+  const STD = require("./standards.js"), S = SUB.by.science, T = SUB.by.stem, codes = Object.keys(STD);
+  ok(codes.length === 78, "all the K to 5 science standards are listed: " + codes.length);
+  codes.forEach(function (c) { STD[c].split(" ").forEach(function (id) { ok(!!(S.find(id) || T.find(id)), c + " is taught by a lesson that exists: " + id); }); });
+  codes.filter((c) => /^[345]/.test(c)).forEach((c) => ok(/^b/.test(STD[c]), c + " is taught in a lesson for older children"));
+  ["science", "history"].forEach(function (id) {
+    const D = SUB.by[id], r = reader(9), p = D.plan(r, T0, SUB.rng(1));
+    ok(/^Unit: /.test(p.note || ""), id + " lessons say which unit they belong to: " + p.note);
+    ["little", "big"].forEach(function (b) { const want = D.content.units[b].map((u) => u[1]).join(" ").split(" "); ok(want.join() === D.content.lessons[b].map((l) => l.id).join(), id + " " + b + ": every lesson is in a unit, in order"); });
+  });
+  const noDo = S.content.lessons.little.filter((l) => !l.do)[0], r5 = reader(5);
+  S.content.lessons.little.forEach((l) => { if (l !== noDo) { SUB.state(r5, "science").done[l.id] = { n: 1, at: 1, ok: 3, of: 3 }; } });
+  const last = S.plan(r5, T0, SUB.rng(1)).steps.slice(-1)[0];
+  ok(last.t === "do" && last.title === "Be the teacher" && last.steps[2].indexOf(noDo.qs[0][0]) >= 0, "a lesson with nothing to make ends with teaching it to someone");
+  /* Math: a place saved before version 24 moves to the start of the same grade. */
+  const M = SUB.by.math, at = function (from) { const r = reader(9); r.subj = { math: { from: from, sk: {}, rev: {}, n: 0, log: [] } }; return M.current(r); };
+  [0, 8, 19, 30, 42, 58, 72, 84, 93, 101].forEach((from, g) => ok(at(from).g === g && M.skills.filter((s) => s.g === g)[0] === at(from), "math: a saved start at " + from + " is still " + M.grades[g]));
+  /* Known facts only, every other lesson, never before six; the best is kept. */
+  const r9 = reader(9); let now = T0, n = 0, seen = {};
+  for (let d = 0; d < 20; d++) {
+    const plan = M.plan(r9, now, SUB.rng(d + 1)), res = [];
+    for (let i = 0; i < plan.steps.length; i++) { const s = plan.steps[i]; if (s.t === "branch") { plan.steps.splice.apply(plan.steps, [i + 1, 0].concat(s.go({ results: res, acts: plan.steps }) || [])); res[i] = {}; continue; } res[i] = s.t === "sprint" ? { sprint: 10 + d } : s.t === "card" ? {} : { ok: true, key: s.key }; }
+    const sp = plan.steps.filter((s) => s.t === "sprint");
+    ok(sp.length <= 1 && (d % 2 ? sp.length === 1 : sp.length === 0), "facts in a minute come every other lesson (day " + d + ")");
+    sp.forEach(function (s) { n++; seen[s.fid] = 1; s.facts.forEach(function (f) { const m = /^(\d+) ([+−×÷]) (\d+)$/.exec(f[0]), a = +m[1], b = +m[3]; ok(f[1] === { "+": a + b, "−": a - b, "×": a * b, "÷": a / b }[m[2]] && f[1] >= 0 && f[1] % 1 === 0, "fact is right: " + f.join(" = ")); }); });
+    SUB.record(r9, "math", plan, res, 300000, 5, now); now += DAY;
+  }
+  ok(n === 10 && seen.g1_add20 && seen.g1_sub20 && r9.subj.math.best.g1_add20.n >= 11, "the kinds of facts take turns and the best score is kept: " + JSON.stringify(r9.subj.math.best));
+  const r5b = reader(5); r5b.subj = { math: { from: 0, v: 2, sk: { g1_add20: { m: 1, d: 9e15 } }, rev: {}, n: 1, log: [] } };
+  ok(!M.plan(r5b, T0, SUB.rng(1)).steps.some((s) => s.t === "sprint"), "no timed facts at five");
+  /* A skill met before is practiced mixed with old ones. */
+  const r8 = reader(9), cur = M.current(r8), k = SUB.state(r8, "math").sk; k[cur.id] = { n: 1, pass: 1, last: 0.8, m: 0, b: 0, d: 0 };
+  ["g1_add20", "g2_money", "g2_skip"].forEach((id) => { k[id] = { n: 2, pass: 2, last: 1, m: 1, b: 1, d: 1 }; });
+  const mix = M.plan(r8, T0, SUB.rng(3)).steps.filter((s) => s.prac || s.review).map((s) => (s.review ? "r" : "p")).join("");
+  ok(/^ppr.*p.*r.*p/.test(mix), "old and new problems are mixed: " + mix);
+})();
+
 /* ---------- Spelling ---------- */
 (function () {
   const Sp = SUB.by.spelling;

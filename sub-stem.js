@@ -294,6 +294,15 @@
         ["What is Morse code made of?", [["➖", "Dots and dashes"], ["🌼", "Flowers"], ["🧱", "Bricks"]], "Morse code uses dots and dashes."],
         ["Who can read a secret code?", [["🔑", "People who know it"], ["👀", "Everybody"], ["🚫", "Nobody at all"]], "Only people who know the code can read it."]],
       do: { t: "Secret message", p: "🔐", need: ["paper", "crayons", "a friend or a grown-up"], steps: ["Make a code: draw a little shape for each letter of your name.", "Write your name using only the shapes.", "Give your friend the code key.", "Can they read your secret message?"] } },
+    /* Version 24: gaps found against the national standards. */
+    { id: "lt37", t: "Take It Apart, Build It Again", p: "🧩", cards: [
+      ["🧩", "Big things are made of small pieces. A wall is made of bricks. A toy house is made of blocks."],
+      ["🔄", "You can take blocks apart and build something new with the very same pieces. A house can become a car!"],
+      ["👷", "Engineers do this too. They use the same kinds of parts to make many different things."]],
+      qs: [["What is a wall made of?", [["🧱", "Bricks"], ["☁️", "Clouds"], ["🍝", "Noodles"]], "Many small bricks make one big wall."],
+        ["Can the same blocks make a new thing?", [["✅", "Yes"], ["❌", "No"], ["🌙", "Only at night"]], "The same pieces can be put together in new ways."],
+        ["Who builds many things from the same parts?", [["👷", "Engineers"], ["🐟", "Fish"], ["🌳", "Trees"]], "Engineers use the same parts in many ways."]],
+      do: { t: "Ten-block challenge", p: "🧱", need: ["ten blocks"], steps: ["Build something with all ten blocks.", "Take it apart.", "Build something completely different with the same ten.", "How many different things can you make?"] } },
   ];
 
   const big = [
