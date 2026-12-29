@@ -1046,8 +1046,9 @@
     if (opt.lead) { ahead(lines, { pri: 3, max: 24 }); await until(run, Voice.say(opt.lead, { quiet: true })); }
     if (Voice.primeAll) {
       /* (Only the parts are waited for: the whole word comes after them, and is ready by then.
-         On the family's laptop one new piece of speech took 2.5 to 4.5 seconds to make, whatever
-         its length, so a three-part word needs up to nine.) */
+         In a check tab on the family's laptop one new piece of speech took 2.5 to 4.5 seconds to
+         make, whatever its length, about twice what the app assumes, so a three-part word can
+         need nine.) */
       const partsOnly = lines.filter(function (l) { return l && typeof l !== "string" && l.id !== "whole" && (l.ipa || (l.id && /^s\d+$/.test(l.id))); });
       const think = setTimeout(function () { if (Coach.think) Coach.think(true); }, 350);
       try { if (partsOnly.length) await until(run, Promise.race([Voice.primeAll(partsOnly), pause(9000)])); }
