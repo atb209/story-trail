@@ -1038,6 +1038,10 @@
       if (e.id === "whole") { boxes.forEach(function (b) { b.classList.remove("done"); b.classList.add("lit"); }); return; }
       if (e.id[0] === "s") light(parseInt(e.id.slice(1), 10));
     };
+    /* Every part is ready before the first is said (version 23: going back over "vibration", the
+       parts were still being made as Pip spoke, and the stops between them ran long). The parts
+       are asked for when the word comes up (see drill), so this seldom has anything to wait for. */
+    if (Voice.primeAll) await until(run, Promise.race([Voice.primeAll(lines), pause(4500)]));
     await until(run, Voice.say(lines, { quiet: true }));
     clearTimeout(sweepT);
     Voice.lineCb = null;
@@ -1075,6 +1079,7 @@
     async function model(first) {
       parts.forEach(function (p) { p.classList.remove("lit", "done", "good"); });
       note.textContent = "Listen first.";
+      ahead(soundLines(w, pb, null, null), { pri: 3, max: 24 });      /* made while Pip introduces the word */
       const intro = [(first && lead ? lead + " " : "") + (first ? heardLine : "")];
       /* A vowel mix-up: name the vowel with its key word (and its real sound when recorded). */
       if (first && kind === "vowel" && span) {
@@ -1460,8 +1465,8 @@
       const out = [{ text: lead || "Watch me sound it out.", id: "lead" }];
       real.forEach(function (g, k) { out.push({ sound: g, id: "t" + k, gap: 450 }); });
       out.push({ text: "Now I slide the sounds together.", id: "sweep0", gap: 500 });
-      out.push({ blend: real, slow: true, id: "blend", gap: 350, follow: function (k) { T.point(k); } });
-      out.push({ blend: real, slow: false, id: "blend2", gap: 450, follow: function (k) { T.point(k); } });
+      out.push({ blend: real, word: T.w, slow: true, id: "blend", gap: 350, follow: function (k) { T.point(k); } });
+      out.push({ blend: real, word: T.w, slow: false, id: "blend2", gap: 450, follow: function (k) { T.point(k); } });
       out.push({ text: "The word is " + T.w + ".", id: "whole", gap: 400 });
       return out;
     }
@@ -1480,7 +1485,9 @@
       else if (e.id === "sweep") T.sweep(1100);
       else if (e.id === "whole") T.all(true);
     };
-    try { await until(run, Voice.say(modelLines(T, lead), { quiet: true })); }
+    const shown = modelLines(T, lead);
+    ahead(shown, { pri: 3, max: 24 });                     /* the sounds are made while the first line is said */
+    try { await until(run, Voice.say(shown, { quiet: true })); }
     finally { Voice.lineCb = null; T.busy = false; }
     await pause(500);
   }
@@ -3295,12 +3302,29 @@
     words: function () { return "Tap the microphone first. Then read each word out loud."; },
     contrast: function () { return "Some sounds are close, and easy to mix up. Let's listen to two of them."; },
     listen: function (a, run) { const st = E.pickListen(run.reader); return st ? listenLines(st).slice(0, 4) : null; },
+    /* Version 23: the activities below had nothing made ahead, so Pip sat thinking when one began. */
+    write: function (a) { const l = a.letters[0], d = ART() && ART().letters[l]; return d ? [{ text: "Let's write the letter " + l.toUpperCase() + ". Watch." }, { text: d.dir, gap: 300 }] : null; },
+    song: function () { return [{ text: "Let's sing the alphabet song!" }, { text: "Sing along, and watch each letter light up.", gap: 300 }]; },
+    chain: function (a) { return a.words && a.words.length ? [{ text: "Let's make a word chain! We change one sound at a time." }, { text: "This word is " + a.words[0] + ".", gap: 400 }] : null; },
+    build: function (a) { return a.words && a.words.length ? "Build the word " + a.words[0] + "." : null; },
+    retell: function () { return "Now tell it back in your own words. Say it out loud. When you have told it, tap the button."; },
+    reread: function () { return "Let's read it one more time. Aim for smooth, not fast. Tap the microphone first, then read."; },
+    wordpart: function (a) {
+      const part = E.partQuiz(a.grade, a.idx).part, spelled = part.p.split("/")[0].replace(/[^a-z]/gi, "").toUpperCase().split("").join(", ");
+      return "Today's word part is spelled " + spelled + ". You can hear it in the word " + part.ex[0][0] + ". It means " + part.m + ". So " + part.ex[0][0] + " means " + part.ex[0][1] + ".";
+    },
   };
   function listenLines(story) { return [{ text: "Story time. " + story.title + "." }].concat(story.pages.map(function (p, k) { return { text: p.t, id: "p" + k }; })); }
-  function openAhead(run, i) {
+  function openAhead(run, i, later) {
     const a = run.acts[i];
-    if (!a || !OPEN[a.type] || !Voice.prime) return;
-    try { ahead(OPEN[a.type](a, run), { max: 24 }); } catch (e) { /* only a head start */ }
+    if (!Voice.prime) return;
+    /* After the last activity comes the sticker: its line is made ahead too. */
+    if (!a) { if (i === run.acts.length && !later) ahead("Great reading, " + run.reader.name + "! Pick a sticker for your sticker book.", { pri: 1 }); return; }
+    if (!OPEN[a.type]) return;
+    try { ahead(OPEN[a.type](a, run), later ? { max: 8, pri: 1 } : { max: 24 }); } catch (e) { /* only a head start */ }
+    /* The one after that as well, behind everything else: a short activity is over before its
+       follower's opening would be ready. */
+    if (!later) openAhead(run, i + 1, true);
   }
   function introLines(run) {
     const r = run.reader, lvl = C.levels[r.level], due = E.dueWords(r, 9).length;

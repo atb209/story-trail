@@ -415,24 +415,24 @@ for (let age = 3; age <= 13; age++) {
   ok(p.acts.length >= 5 && p.acts.some(function (a) { return a.type === "letter" && a.introduce; }) && p.acts.some(function (a) { return a.type === "soundtap"; }), "age 3, second letter: a full session (" + acts(p) + ")");
   ok(p.total <= 5 * 1.12 + 0.01, "and still planned inside her five minutes at her pace (" + p.total + ")");
   /* She took 1.4 minutes over what was guessed at 5: the pace is learned, within bounds. */
-  ok(E.speed(r) === 0.6, "the youngest start at a quicker pace than the guesses (" + E.speed(r) + ")");
-  E.noteSpeed(r, 1.4, 5); const s1 = E.speed(r);
-  E.noteSpeed(r, 1.4, 5); E.noteSpeed(r, 1.4, 5); E.noteSpeed(r, 1.4, 5);
-  ok(s1 < 0.6 && s1 > 0.35 && E.speed(r) === 0.35, "a reader who races through is planned more, down to a floor (" + s1 + " then " + E.speed(r) + ")");
+  ok(E.tempo(r) === 0.6, "the youngest start at a quicker pace than the guesses (" + E.tempo(r) + ")");
+  E.noteTempo(r, 1.4, 5); const s1 = E.tempo(r);
+  E.noteTempo(r, 1.4, 5); E.noteTempo(r, 1.4, 5); E.noteTempo(r, 1.4, 5);
+  ok(s1 < 0.6 && s1 > 0.35 && E.tempo(r) === 0.35, "a reader who races through is planned more, down to a floor (" + s1 + " then " + E.tempo(r) + ")");
   const more = E.plan(r, {});
   ok(more.acts.length >= p.acts.length, "and then gets at least as many activities (" + acts(more) + ")");
   /* An older reader keeps the guesses until sessions say otherwise; a slow one is planned less. */
   r = reader(9, 1 + C.units.length);
-  ok(E.speed(r) === 1, "a nine-year-old starts at the guessed pace");
+  ok(E.tempo(r) === 1, "a nine-year-old starts at the guessed pace");
   const before = E.plan(r, {}).acts.length;
-  for (let k = 0; k < 5; k++) E.noteSpeed(r, 20, 12);
-  ok(E.speed(r) === 1.3 && E.plan(r, {}).acts.length <= before, "a reader who takes longer is planned no more than before, up to a ceiling (" + E.speed(r) + ")");
-  E.noteSpeed(r, 0.2, 5); ok(E.speed(r) === 1.3, "a session of a few seconds teaches nothing");
+  for (let k = 0; k < 5; k++) E.noteTempo(r, 20, 12);
+  ok(E.tempo(r) === 1.3 && E.plan(r, {}).acts.length <= before, "a reader who takes longer is planned no more than before, up to a ceiling (" + E.tempo(r) + ")");
+  E.noteTempo(r, 0.2, 5); ok(E.tempo(r) === 1.3, "a session of a few seconds teaches nothing");
   /* finishing a session records the pace */
   r = reader(5, 1);
   const plan = E.plan(r, {}), guess = plan.acts.reduce(function (m, a) { return m + E.cost(a, r); }, 0);
   E.finish(r, { words: { n: 0, c: 0 }, read: { att: 0, c: 0, wcpm: null }, quiz: { n: 0, c: 0 }, taps: null, stars: 3, missed: [], valid: true, ms: guess * 60000 * 0.5, guess: guess });
-  ok(r.speed === 0.75, "a finished session at half the guessed time moves the pace halfway (" + r.speed + ")");
+  ok(r.tempo === 0.75, "a finished session at half the guessed time moves the pace halfway (" + r.tempo + ")");
 })();
 
 console.log(pass + " passed, " + fail + " failed");

@@ -998,6 +998,19 @@
         /* A recorded letter sound, or a word blended from recorded sounds. When the sound has not
            been recorded, the line's words (alt) are said instead, or nothing. */
         if (l.sound || l.blend) {
+          /* Sliding a word's sounds together (version 23). It used to be spliced from the separate
+             letter sounds, each cut from a different word: a father heard it as "horrible, not
+             smooth at all", and on his laptop the listening model heard the spliced "pin" as "pen"
+             and "nap" as "ap", with a jump of more than 15 dB at seven places in half a second of
+             "tap". Now the voice says the whole word once, slowly, so the sounds run into each
+             other the way they do in speech; the listening hears pin, nap, tap, pat and sit as
+             themselves, with half the jumps. The tiles are pointed to as it goes. */
+          const whole = l.blend && l.word ? Voice.ipaOf(l.word) : null;
+          if (whole) {
+            const w8 = l.blend.map(function (g) { return Sounds.CONT[Sounds.key(g)] ? 1.5 : 0.7; });
+            out.push({ ipa: whole, id: l.id, gap: l.gap != null ? own(l.gap, l) : pace.gap, speed: (l.slow ? 0.62 : 0.8) * pace.rate, show: "", follow: l.follow || null, weights: w8, base: 0, short: true });
+            return;
+          }
           const c = l.sound ? Sounds.clip(l.sound) : Sounds.blend(l.blend, !!l.slow);
           if (c) { out.push({ clip: c, sound: l.sound || "blend", id: l.id, gap: l.gap != null ? own(l.gap, l) : pace.gap, speed: 1, show: l.show || "", follow: l.follow || null, starts: c.starts || [0], base: 0 }); return; }
           if (!l.alt) return;

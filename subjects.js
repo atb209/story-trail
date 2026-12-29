@@ -315,7 +315,14 @@
     if (st.t === "num" || st.t === "order" || st.t === "sort" || st.t === "robot") return [st.say || SUB.speakable(st.q)];
     return [];
   }
-  function prime(run, j) { const lines = linesOf(run.acts[j], SUB.speaks(run.reader)).filter(Boolean); if (lines.length) kit.ahead(lines); }
+  /* The next step's speech is made while this step is on screen, and the one after it behind
+     everything else (version 23: a quick answer left Pip thinking at the top of the next page). */
+  function prime(run, j, later) {
+    const lines = linesOf(run.acts[j], SUB.speaks(run.reader)).filter(Boolean);
+    if (lines.length) kit.ahead(lines, later ? { pri: 1 } : undefined);
+    if (!later) prime(run, j + 1, true);
+    if (!later && j >= run.acts.length && SUB.speaks(run.reader)) kit.ahead("Great work, " + run.reader.name + "! Pick a sticker for your sticker book.", { pri: 1 });
+  }
   function lead(st) { return st.lead ? el("p", { class: "muted sublead", text: st.lead }) : null; }
   function pic(st) { return st.vis ? SUB.draw(st.vis) : st.pic ? el("div", { class: "pic subpic", text: st.pic }) : null; }
   function shake(node) { node.classList.remove("shake"); void node.offsetWidth; node.classList.add("shake"); }
@@ -802,19 +809,40 @@
     const out = SUB.record(r, run.subject, plan, run.results, now - run.t0, run.cur, now);
     run.finished = true;
     P.saveReader(r);
+    /* A sticker to pick at the end of every lesson (version 23; before, only a reading session
+       ended with one). The same three-to-choose-from as after reading, and the same sticker book. */
+    const choices = RR.engine.stickerChoices ? RR.engine.stickerChoices(r, null) : [];
+    let sticker = null;
+    if (choices.length > 1) {
+      const aloud = SUB.speaks(r);
+      const picks = choices.map(function (x) { return el("button", { class: "choice stickpick", type: "button", "aria-label": "Sticker " + x }, [el("span", { class: "emo", text: x })]); });
+      const box = el("div", { class: "choices waiting" }, picks);
+      kit.act([el("h1", { text: "Great work, " + r.name + "!" }), el("p", { class: "prompt", text: "Pick a sticker for your book" }), box]);
+      Sfx.win(); P.burst(null, 36); Coach.cheer();
+      const wake = function () { box.classList.remove("waiting"); box.classList.add("ready"); };
+      if (aloud) Voice.say("Great work, " + r.name + "! Pick a sticker for your sticker book.", { quiet: true }).then(wake);
+      setTimeout(wake, aloud ? 9000 : 500);
+      sticker = await kit.until(run, new Promise(function (resolve) {
+        picks.forEach(function (b, i) { b.addEventListener("click", function () { if (box.classList.contains("waiting")) return; Sfx.wake(); Sfx.good(); b.classList.add("right"); box.classList.remove("ready"); box.classList.add("solved"); resolve(choices[i]); }, { once: true }); });
+      }));
+      r.stickers = r.stickers || []; r.stickers.push(sticker);
+      P.saveReader(r);
+      P.burst(null, 24);
+      await kit.until(run, pause(700));
+    }
     const more = el("button", { class: "btn quiet", type: "button", text: "One more " + low(def) + " lesson" });
     const back = el("button", { class: "btn big", type: "button", text: "Back to my trail", "data-primary": true });
     const lines = [];
     if (out.of) lines.push(out.ok + " of " + out.of + " right the first time.");
     if (out.msg) lines.push(out.msg);
     kit.act([
-      el("div", { class: "pic subpic", text: "🎉" }), el("h1", { text: "Great work, " + r.name + "!" }),
+      el("div", { class: "pic subpic", text: sticker || "🎉" }), el("h1", { text: "Great work, " + r.name + "!" }),
       el("p", { class: "bigstars", text: "⭐ " + run.cur + (run.cur === 1 ? " star" : " stars") }),
       lines.length ? el("p", { class: "subtext", text: lines.join(" ") }) : null,
       el("div", { class: "row center" }, [more, back]),
     ]);
-    Sfx.win(); P.burst(null, 36); Coach.cheer();
-    if (SUB.speaks(r)) Voice.say("Great work, " + r.name + "! You earned " + SUB.words(run.cur) + (run.cur === 1 ? " star." : " stars."), { quiet: true });
+    if (!sticker) { Sfx.win(); P.burst(null, 36); Coach.cheer(); }
+    if (SUB.speaks(r)) Voice.say((sticker ? "" : "Great work, " + r.name + "! ") + "You earned " + SUB.words(run.cur) + (run.cur === 1 ? " star." : " stars."), { quiet: true });
     return kit.until(run, new Promise(function (res) { more.addEventListener("click", function () { res("more"); }); back.addEventListener("click", function () { res("back"); }); }));
   }
 

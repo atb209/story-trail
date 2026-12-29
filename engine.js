@@ -1008,15 +1008,15 @@
      three-year-old's first session on version 22 was planned at 5 minutes and took 1.4: "Pip only
      has her make a couple letter sounds and that was it." So each finished session compares the
      minutes it took with the minutes guessed for what was done, and the next plan is filled to
-     the reader's own pace. (The session itself never runs long on this account: an activity that
+     the reader's own pace (kept as r.tempo; r.speed is the grown-up's setting for Pip's voice). (The session itself never runs long on this account: an activity that
      is not a must is left out once the time is up.) */
-  E.speed = function (r) {
-    const v = r && r.speed;
+  E.tempo = function (r) {
+    const v = r && r.tempo;
     return v ? Math.max(0.35, Math.min(1.3, v)) : ((r && r.age) || 7) <= 4 ? 0.6 : 1;
   };
-  E.noteSpeed = function (r, minutes, guessed) {
+  E.noteTempo = function (r, minutes, guessed) {
     if (!r || !(minutes >= 0.5) || !(guessed >= 1)) return;
-    r.speed = Math.round(Math.max(0.35, Math.min(1.3, 0.5 * E.speed(r) + 0.5 * minutes / guessed)) * 100) / 100;
+    r.tempo = Math.round(Math.max(0.35, Math.min(1.3, 0.5 * E.tempo(r) + 0.5 * minutes / guessed)) * 100) / 100;
   };
   const STAGE_ORDER = { song: 0, pa: 1, letter: 10, write: 11, rule: 12, contrast: 12, wordpart: 13, soundtap: 20, words: 21, wordtap: 21.5, build: 22, chain: 23, read: 30, quiz: 31, retell: 32, reread: 33, listen: 34 };
   /* Take activities in order of importance until the time is used. must: always in. */
@@ -1026,7 +1026,7 @@
     const out = [];
     cands.forEach(function (c) {
       if (!c || !c.act) return;
-      const m = E.cost(c.act, r) * E.speed(r);
+      const m = E.cost(c.act, r) * E.tempo(r);
       if (c.must || total + m <= cap) { total += m; c.act.min = Math.round(m * 10) / 10; if (!c.must) c.act.optional = true; out.push(c.act); }
     });
     out.sort(function (x, y) { return (STAGE_ORDER[x.type] - STAGE_ORDER[y.type]); });
@@ -1358,7 +1358,7 @@
       st.low = rAcc < 0.88 ? st.low + 1 : 0;
       if (st.passes >= B.gradePasses && r.level < C.levels.length - 1) change = 1; else if (st.low >= 2) change = -1;
     }
-    if (valid && s.guess && !s.resumed) E.noteSpeed(r, (s.ms || 0) / 60000, s.guess);
+    if (valid && s.guess && !s.resumed) E.noteTempo(r, (s.ms || 0) / 60000, s.guess);
     const from = r.level;
     r.sessionCount++;
     r.stars += s.stars || 0;

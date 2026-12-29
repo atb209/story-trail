@@ -45,7 +45,7 @@ function installPupil() {
     const st = run.acts[run.i], x = run.expect, key = run.i + ":" + (st ? st.t : "end");
     if (st) A.seen[st.t] = (A.seen[st.t] || 0) + 1;
     const slip = function () { if (wrongDone === key) return false; wrongDone = key; if (rnd() < A.wrong) { A.slips++; return true; } return false; };
-    if (!st || run.i >= run.acts.length || !x) { const b = primary(); if (b) b.click(); return; }
+    if (!st || run.i >= run.acts.length || !x) { const sp = stage().querySelector(".choices.ready .stickpick"); if (sp) { A.stickers = (A.stickers || 0) + 1; sp.click(); return; } const b = primary(); if (b) b.click(); return; }
     if (x.t === "q") {
       const box = stage().querySelector(".choices"), btns = box ? box.querySelectorAll(".choice") : [];
       if (!box || box.classList.contains("waiting") || box.classList.contains("locked") || box.classList.contains("solved")) { const nx = stage().querySelector(".qextra ~ [data-primary]:not([disabled])"); if (nx) nx.click(); return; }
@@ -225,7 +225,7 @@ async function main() {
       const run = S.run;
       if (!run) break;
       if (run.expect && run.expect.t === "q") { const b = document.querySelectorAll("#stage .choices .choice")[run.answerIdx]; if (b && !b.disabled) b.click(); }
-      else { const b = document.querySelector("#stage [data-primary]:not([disabled])"); if (b) b.click(); }
+      else { const sp = document.querySelector("#stage .choices.ready .stickpick"); if (sp) sp.click(); else { const b = document.querySelector("#stage [data-primary]:not([disabled])"); if (b) b.click(); } }
       await wait(40);
     }
     if (!hear) return { found: false };
@@ -249,7 +249,7 @@ async function main() {
     V.play = play0;
     /* Back */
     const run = S.run, i0 = run.i;
-    const next = function () { const b = document.querySelector("#stage [data-primary]:not([disabled])"); if (b) b.click(); };
+    const next = function () { const sp = document.querySelector("#stage .choices.ready .stickpick"); if (sp) return sp.click(); const b = document.querySelector("#stage [data-primary]:not([disabled])"); if (b) b.click(); };
     await until(function () { next(); return S.run && S.run.i > i0 && document.getElementById("subBack") && !document.getElementById("subBack").disabled; }, 6000);
     const i1 = run.i, t0 = performance.now(), text1 = document.getElementById("stage").textContent.slice(0, 40);
     document.getElementById("subBack").click();
