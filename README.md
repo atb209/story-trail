@@ -53,7 +53,7 @@ Speech recognizers learn from grown-ups' voices and do poorly on young children,
 
 - **Science and STEM** were checked against all 78 Next Generation Science Standards for kindergarten to grade 5 (`tests/standards.js` lists the lesson for each). 37 lessons fill the gaps: 24 for older children (there were 16), 12 more science and one STEM lesson for little learners. Lessons now come in themed units.
 - **History** gains maps, government, money and choices, the first cities, China, Mali, Native peoples, and how historians know: 6 little lessons and 8 big ones.
-- **Math** gains 15 skills that the Common Core has and the ladder lacked, among them the number line from kindergarten on. Practice on a skill met before is mixed with older skills. Every other lesson from age 6 ends with one minute of facts already known, against the child's own best (IES practice guide 2021: number lines and timed activities, both rated strong evidence).
+- **Math** gains 16 skills that the Common Core has and the ladder lacked, among them the number line from kindergarten on. Practice on a skill met before is mixed with older skills. Every other lesson from age 6 ends with one minute of facts already known, against the child's own best (IES practice guide 2021: number lines and timed activities, both rated strong evidence).
 - **Be the teacher**: a lesson with nothing to make ends with the child explaining it to someone.
 
 ## What changed in version 23: what the first day on the children's model showed
