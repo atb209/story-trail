@@ -2412,8 +2412,14 @@
       const cand = [];
       flaggedAt.forEach(function (i) { const cw = E.clean(words[i].text).toLowerCase(); if (cw.length >= 3 && cand.indexOf(cw) < 0) cand.push(cw); });
       cand.sort(function (x, y) { return y.length - x.length; });
+      /* Version 23. A word Pip plainly heard as something else ("puppy" for "puffy", "table" for
+         "label") is gone over at the end: finding it by tapping would only show that the reader
+         knows the word, not that it was read. Four at most. The words Pip was merely unsure of are
+         still put to the reader to find, as before. */
+      const plain = o.mini || !marked ? [] : cand.filter(function (cw) { const d = lastDetails[cw]; return d && d.ok === false && d.heard && d.gap >= 6 && E.tokens(d.heard)[0] !== cw; }).slice(0, 4);
+      plain.forEach(function (cw) { cand.splice(cand.indexOf(cw), 1); });
       const items = o.mini || !marked ? [] : E.tapCheckItems(cand, 6, words.map(function (w) { return E.clean(w.text); }));
-      const wrong = [];
+      const wrong = plain.slice();
       for (let k = 0; k < items.length; k++) {
         const it = items[k];
         const asked = ask(run, {
@@ -2425,7 +2431,7 @@
         if (items[k + 1]) ahead(wordTapLine(items[k + 1].target));
         if (!(await asked)) wrong.push(it.target);
       }
-      const acc = marked ? E.pacedAccuracy(sc.attempted, flaggedAt.length, items.length, wrong.length) : null;
+      const acc = marked ? E.pacedAccuracy(sc.attempted, flaggedAt.length, items.length + plain.length, wrong.length) : null;
       const status = words.map(function (w, i) {
         if (!w.n) return "skip";
         if (i > lastWord) return "none";

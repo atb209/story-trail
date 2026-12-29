@@ -435,5 +435,67 @@ for (let age = 3; age <= 13; age++) {
   ok(r.tempo === 0.75, "a finished session at half the guessed time moves the pace halfway (" + r.tempo + ")");
 })();
 
+/* ---------- 15. Version 23: following a fluent reader through a passage ---------- */
+/* A reading is made up the way the children's model wrote a real one down: most sounds right, a
+   vowel heard as its neighbour here and there, an ending lost, a scrap of a sound between
+   stretches, a few words said twice. No real reader's words are used. */
+(function () {
+  const K = globalThis.EarsCore, R = seeded(23);
+  const TEXT = "Rosa got up early to bake muffins for the school bake sale. She was sleepy, and she scooped from the wrong jar. Into the bowl went one cup of salt instead of sugar. The muffins came out golden and puffy. Rosa packed them in a basket and felt proud. Then her brother Sam took a big bite. His eyes went wide, and he ran for a glass of water. Rosa tasted a crumb and groaned. The sale would begin in two hours. Sam did not laugh at her. He washed the bowl while Rosa measured again. This time she read each label twice. The new muffins were sweet and warm, and they sold out before lunch.";
+  const all = TEXT.split(/\s+/).map(function (t) { const p = K.lookup(K.clean(t)); return p ? { text: t, prons: p } : { text: t, prons: [K.parse("txt")] }; });
+  const VOW = "@EIAxUieoW", CON = "bdgptkmnszfvlrw";
+  const sayWord = function (w) {
+    let out = "";
+    const ph = w.prons[0].ph;
+    for (let i = 0; i < ph.length; i++) {
+      const c = ph[i], v = K.isVowel(c), x = R();
+      if (x < 0.05 || (i === ph.length - 1 && x < 0.12)) continue;                               /* a sound lost, endings most */
+      if (x < 0.16) { out += v ? VOW[Math.floor(R() * VOW.length)] : CON[Math.floor(R() * CON.length)]; continue; }
+      out += c; if (R() < 0.03) out += "x";
+    }
+    return out;
+  };
+  const stretches = [];
+  for (let k = 0; k < all.length;) {
+    const n = 2 + Math.floor(R() * 6); let cs = "";
+    for (let j = k; j < Math.min(all.length, k + n); j++) cs += sayWord(all[j]);
+    stretches.push(cs); k += n;
+    if (R() < 0.25) stretches.push("x".repeat(1) + (R() < 0.5 ? "s" : ""));                      /* a scrap */
+    if (R() < 0.1 && k < all.length) stretches.push(sayWord(all[k - 1]));                          /* a word said again */
+  }
+  const toHeard = function (cs) { return cs.split("").map(function (c, i) { return { c: c, f0: i * 3, f1: i * 3 + 2 }; }); };
+  const follow = function (opt, startPtr) {
+    let ptr = startPtr || 0; const lined = {}; let wrongPlace = 0;
+    let at = 0;
+    stretches.forEach(function (cs) {
+      if (!cs) return;
+      const f = K.findLine(all, ptr, toHeard(cs), opt);
+      f.L.items.forEach(function (it) { const k = f.lo + it.w; lined[k] = 1; ptr = Math.max(ptr, k + 1); });
+    });
+    return { n: Object.keys(lined).length, ptr: ptr };
+  };
+  const v23 = { tau: 3.5, edge: 0.5, refind: true }, v22 = { tau: 3.5 };
+  const a = follow(v23), b = follow(v22);
+  ok(a.n >= all.length * 0.8, "a fluent reader's passage is followed: " + a.n + " of " + all.length + " words lined up (the way of version 22: " + b.n + ")");
+  /* The pointer has been carried a dozen words past the reader by a bad guess. */
+  const lost = follow(v23, 14), lost22 = follow(v22, 14);
+  ok(lost.n >= all.length * 0.7 && lost22.n < lost.n, "a reader the pointer has got ahead of is found again: " + lost.n + " words (version 22: " + lost22.n + ")");
+  /* Household talk is not the story. */
+  const TALK = ["can i have a snack now", "mom said we have to go soon", "look at the dog outside", "i do not want to read this", "what is that noise in the kitchen", "my turn on the computer next", "wait i lost my place", "is it time for lunch yet", "that was a funny story", "where did the cat go", "okay i am ready", "one two three four five", "hello pip how are you today"];
+  let taken = 0, tried = 0;
+  [0, 20, 50, 90].forEach(function (ptr) { TALK.forEach(function (t) { let cs = ""; t.split(" ").forEach(function (w) { const p = K.lookup(w); if (p) cs += p[0].ph; }); tried++; if (K.findLine(all, ptr, toHeard(cs), v23).L.items.length) taken++; }); });
+  ok(taken <= 1, "talk in the room is not taken for the story (" + taken + " of " + tried + ")");
+  /* A short piece is taken where the reader is, never as a reason to jump. */
+  const gold = all.filter(function (w) { return K.clean(w.text) === "golden"; })[0];
+  const far = K.findLine(all, 0, toHeard(gold.prons[0].ph), v23);
+  ok(far.L.items.length === 0, "one word from further on does not move the reader there");
+  const near = K.findLine(all, 5, toHeard(all[5].prons[0].ph + all[6].prons[0].ph), v23);
+  ok(near.L.items.length >= 1 && near.lo + near.L.items[0].w === 5, "the next words are taken as the next words");
+  /* Without opt.refind (the model from before, and beginners) nothing changes. */
+  const cs0 = all.slice(0, 6).map(function (w) { return w.prons[0].ph; }).join("");
+  const o1 = K.findLine(all, 0, toHeard(cs0), { tau: 4.5 }), o2 = K.lineUp(all.slice(0, 16), 0, toHeard(cs0), { tau: 4.5 });
+  ok(o1.lo === 0 && o1.L.items.length === o2.items.length && o1.L.cost === o2.cost, "the model from before is lined up exactly as it was");
+})();
+
 console.log(pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

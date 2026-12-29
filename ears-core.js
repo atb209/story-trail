@@ -658,11 +658,15 @@
        or repeat), or a few words ahead (skipped). */
     for (let k = 0; k < words.length; k++) {
       const back = from - k, fwd = k - from;
+      /* opt.reach { back, fwd, per }: looking for a reader who has got away from the pointer: any
+         word within reach may be the start, at a small cost for each word of distance. */
+      if (opt.reach) { if (back > opt.reach.back || fwd > opt.reach.fwd) continue; D[0][starts[k]] = opt.reach.per * Math.abs(back); B[0][starts[k]] = -2; continue; }
       if (back > (opt.noSkip ? 2 : 4) || fwd > (opt.noSkip ? 0 : 6)) continue;
       D[0][starts[k]] = back > 0 ? 0.25 * back : fwd > 0 ? 1.2 * fwd : 0;
       B[0][starts[k]] = -2;
     }
-    const insC = function (c, edge) { return edge ? 0.3 : c === "x" || c === "h" ? 0.45 : 0.85; };
+    const edgeC = opt.edge || 0.3;
+    const insC = function (c, edge) { return edge ? edgeC : c === "x" || c === "h" ? 0.45 : 0.85; };
     const delC = function (col) { return cols[col] === "x" || cols[col] === "h" ? 0.55 : 1.0; };
     for (let j = 0; j <= M; j++) {
       for (let c = 0; c <= N; c++) {
@@ -714,9 +718,54 @@
       const pw = perWord[k], len = starts[k + 1] - starts[k];
       if (pw.skipped || !pw.heard.length) { skipped.push(k); continue; }
       const complete = k < lastW || endC === starts[k + 1];
-      items.push({ w: k, heard: pw.heard, complete: complete });
+      items.push({ w: k, heard: pw.heard, complete: complete, m: pw.matched, len: len });
     }
     return { items: items, skipped: skipped, start: firstW, end: lastW + 1, cost: ev };
+  };
+
+  /* Where in the text is the reader? (Version 23.) all: every word of the text, each with its
+     sounds. ptr: the word expected next. Returns { lo, L }: a line-up (K.lineUp) of a window of the
+     text that starts at word lo; L.items is empty when the sounds are not the text.
+     Why: the first time a fluent nine-year-old read a 123-word passage aloud to the children's
+     model, 13 words were lined up and the rest of her reading was never looked at. Two causes, both
+     found by lining up what the model had written down for that reading:
+     - Sounds before and after the text cost 0.3 each, so for a stretch of real speech with a few
+       sounds heard differently, "none of this is the text" was the cheaper answer. opt.edge
+       raises that cost (0.5 with the children's model).
+     - After one bad guess the pointer sat twelve words ahead of her, further than a line-up may
+       start, and nothing after that could be placed. So when a stretch cannot be placed near the
+       pointer, or only as one poorly matched word some way off, it is looked for across the next
+       seventy words (opt.refind), and taken only if two words or more line up with half their
+       sounds heard exactly, and only if it fits the text as reading does (see fits below).
+     With both, most of her 123 words were lined up, each stretch against the words she was reading
+     (tests/engine.test.js has the count on a made-up reading of the same kind). */
+  K.findLine = function (all, ptr, heard, opt) {
+    opt = opt || {};
+    const lo = Math.max(0, ptr - 4), hi = Math.min(all.length, ptr + 16);
+    const L = K.lineUp(all.slice(lo, hi), ptr - lo, heard, opt);
+    if (!opt.refind) return { lo: lo, L: L };
+    const none = { items: [], skipped: [], start: ptr - lo, end: ptr - lo, cost: L.cost };
+    const sum = function (L) {
+      let m = 0, n = 0, used = 0;
+      L.items.forEach(function (it) { m += it.m; n += it.len; used += it.heard.length; });
+      return { m: m, n: n, words: L.items.length, each: L.cost / heard.length, cover: used / heard.length };
+    };
+    /* Is this the text, or somebody talking? Other talk can always be laid over a few words of
+       the text ("that was a funny story" over "she was sleepy"), but it fits badly: measured on
+       that reading and on fourteen sentences of household talk, the talk cost 0.45 or more for
+       each sound heard and left sounds over, while her reading cost less, or used every sound. */
+    const fits = function (g) { return g.words > 0 && (g.each <= 0.44 || (g.cover >= 0.95 && g.each <= 0.62)); };
+    const g = sum(L), first = g.words ? lo + L.items[0].w : ptr;
+    if (heard.length < 9) {
+      /* A short piece (a word or two): taken where the reader is, not as a reason to move on. */
+      return g.words && Math.abs(first - ptr) <= 2 ? { lo: lo, L: L } : { lo: lo, L: none };
+    }
+    if (fits(g) && (Math.abs(first - ptr) <= 2 || (g.words >= 2 && g.m >= g.n * 0.5))) return { lo: lo, L: L };
+    const lo2 = Math.max(0, ptr - 10), hi2 = Math.min(all.length, ptr + 70);
+    const L2 = K.lineUp(all.slice(lo2, hi2), ptr - lo2, heard, Object.assign({}, opt, { reach: { back: 10, fwd: 70, per: 0.04 }, edge: Math.max(opt.edge || 0.3, 0.55) }));
+    const g2 = sum(L2);
+    if (g2.words >= 2 && g2.m >= g2.n * 0.5 && fits(g2)) return { lo: lo2, L: L2, found: true };
+    return { lo: lo, L: none };
   };
 
   /* ---------- Finding the stretches of speech ----------

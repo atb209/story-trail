@@ -1499,7 +1499,10 @@
       const beginner = !!lvl && (lvl.kind === "pre" || (lvl.kind === "unit" && lvl.unit < 10));
       /* Each model is held to its own numbers (the children's model's sit lower: see K.STRICT_KID). */
       const strict = S.models.earsModel !== "kid" ? K.STRICT : mode === "read" ? K.STRICT_KID_READ : K.STRICT_KID;
-      return { tau: strict[S.settings.strict] || strict.standard, young: S.settings.young !== false && (!r || (r.age || 9) <= 7), noSkip: beginner };
+      /* With the children's model a stretch of reading is held to the text more firmly, and a
+         reader who has got away from the pointer is looked for (K.findLine). */
+      const kid = S.models.earsModel === "kid";
+      return { tau: strict[S.settings.strict] || strict.standard, young: S.settings.young !== false && (!r || (r.age || 9) <= 7), noSkip: beginner, edge: kid ? 0.5 : 0.3, refind: kid && !beginner };
     },
     handle: async function (job) {
       /* Said to an earlier question, or left waiting too long to still be an answer to this one. */
@@ -1614,9 +1617,9 @@
         return;
       }
       /* Reading: line the sounds up with a window of the text around where the reader is. */
-      const lo = Math.max(0, Mic.ptr - 4), hi = Math.min(Mic.words.length, Mic.ptr + 16);
-      const win = Mic.words.slice(lo, hi).map(function (w) { return w.prons ? w : { text: w.text, prons: [K.parse(K.clean(w.text).replace(/[^a-z]/g, "").split("").map(function (ch) { return "aeiou".indexOf(ch) >= 0 ? "x" : "t"; }).join(""))] }; });
-      const L = K.lineUp(win, Mic.ptr - lo, heard, opt);
+      /* (A word whose sounds are not known is given a shape to line up against: vowel or not.) */
+      const lineWords = Mic.words.map(function (w) { return w.prons ? w : { text: w.text, prons: [K.parse(K.clean(w.text).replace(/[^a-z]/g, "").split("").map(function (ch) { return "aeiou".indexOf(ch) >= 0 ? "x" : "t"; }).join(""))] }; });
+      const placed = K.findLine(lineWords, Mic.ptr, heard, opt), lo = placed.lo, L = placed.L;
       let nOk = 0, nBad = 0;
       const missedHere = [];
       for (let n = 0; n < L.items.length; n++) {
