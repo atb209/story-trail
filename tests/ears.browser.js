@@ -1,4 +1,4 @@
-/* Story Trail, version 22: the page with a listening model that speaks the children's model's
+/* Story Trail, versions 22 and 23: the page with a listening model that speaks the children's model's
    alphabet. Run: NODE_PATH=<where playwright lives> node tests/ears.browser.js
    The listening worker is a stand-in that "hears" exactly the sounds it is handed (their numbers in
    the model's own alphabet are written into the first samples of the sound), so everything after
@@ -98,6 +98,56 @@ async function main() {
   ok(/\bred hen\b/.test(h.text) && h.details.red && h.details.red.ok && h.details.hen && h.details.hen.ok, "a sentence read aloud comes out word by word (" + h.text + ")");
   h = await hear(page, ["the", "red", "hen"], "read", [KID.dh, KID.uh, KID.gap, KID.r, KID.eh, KID.d, KID.gap, KID.h, KID.ae, KID.t]);
   ok(h.details.red && h.details.red.ok && h.details.hen && h.details.hen.ok === false, "and a word read wrong in it (hat for hen) is caught (" + h.text + ")");
+
+  /* ----- version 23: a fluent reader is followed through a passage, and talk is not the story ----- */
+  st = await page.evaluate(function () { const o = window.RR.platform.Ears.opt("read"); return { edge: o.edge, refind: o.refind }; });
+  ok(st.edge === 0.5 && st.refind === true, "reading aloud with the children's model: held to the text more firmly, and a lost reader is looked for");
+  const SND = { k: KID.k, a: KID.ae, t: KID.t, p: KID.p, i: KID.ih, r: KID.r, e: KID.eh, d: KID.d, h: KID.h, n: KID.n };
+  const TEXT = "the red hen had a pet cat in a den kid hit pan and ran net tap hat pin dip rip pat nap tin rat deck neck pick kick tick kit pen tip hid dad pad din nip tan can".split(" ");
+  const say = function (from, to) { const ids = []; for (let k = from; k <= to; k++) { TEXT[k].replace("ck", "k").split("").forEach(function (ch) { ids.push(SND[ch]); }); ids.push(KID.gap); } return ids; };
+  const follow = await page.evaluate(async function (o) {
+    const P = window.RR.platform, Mic = P.Mic, out = [];
+    Mic.finals = ""; Mic.details = {};
+    Mic.expect(o.text, "read");
+    for (const ids of o.parts) {
+      const a = new Float32Array(16000); ids.forEach(function (id, i) { a[i] = id / 100; }); a[ids.length] = -1;
+      P.Ears.push(a, true, performance.now(), { ms: 1000, peak: -20, noise: -50, cut: false });
+      await P.Ears.drain();
+      out.push({ ptr: Mic.ptr, ok: Object.keys(Mic.details).filter(function (w) { return Mic.details[w].ok; }), n: Object.keys(Mic.details).length });
+    }
+    return out;
+  }, { text: TEXT, parts: [say(1, 3), say(26, 31), say(23, 25), [KID.e, KID.tie, KID.ih, KID.uh, KID.e, KID.tie, KID.ih, KID.uh, KID.uh, KID.e, KID.tie, KID.ih], say(32, 35)] });
+  ok(follow[0].ptr === 4 && follow[0].ok.join() === "red,hen,had", "the first words are followed (" + follow[0].ok.join(" ") + ")");
+  ok(follow[1].ptr === 32 && ["neck", "pick", "kick", "tick", "kit", "pen"].every(function (w) { return follow[1].ok.indexOf(w) >= 0; }), "a reader who has gone on twenty words is found there (pointer " + follow[1].ptr + ")");
+  ok(follow[2].ptr === 32 && ["tin", "rat", "deck"].every(function (w) { return follow[2].ok.indexOf(w) >= 0; }), "and one who goes back a line is found too, without the pointer going back");
+  ok(follow[3].n === follow[2].n && follow[3].ptr === 32, "sounds that are not the text are not laid over it");
+  ok(follow[4].ptr === 36 && follow[4].ok.indexOf("pad") >= 0, "and the reading goes on from where it was (pointer " + follow[4].ptr + ")");
+
+  /* ----- version 23: for a reader Pip cannot judge by ear, a faint noise is not a try ----- */
+  const tries = await page.evaluate(async function (o) {
+    const P = window.RR.platform, E = window.RR.engine, S = P.S, Mic = P.Mic, out = [];
+    const r = E.newReader({ name: "Small", age: 3 }); r.ear = { mode: "try" };
+    S.readers.push(r); S.reader = r;
+    for (const c of o) {
+      Mic.finals = ""; Mic.details = {};
+      Mic.expect(["cat"], "word", { known: true });
+      const a = new Float32Array(8000); c.ids.forEach(function (id, i) { a[i] = id / 100; }); a[c.ids.length] = -1;
+      P.Ears.push(a, true, performance.now(), { ms: 500, peak: c.peak, noise: c.noise, cut: false });
+      await P.Ears.drain();
+      out.push({ tried: !!(Mic.details.cat && Mic.details.cat.effort), ok: Mic.details.cat ? Mic.details.cat.ok : null });
+    }
+    Mic.expect(["hat"], "word"); await new Promise(function (f) { setTimeout(f, 50); });
+    const ear = Object.assign({}, r.ear), log = (r.hear || []).map(function (e) { return e.m + (e.z ? "z" : ""); }).join("");
+    S.reader = null; S.readers.pop();
+    return { out: out, little: E.earMode(Object.assign({}, r, { ear: { mode: "try" } })), ear: ear, log: log };
+  }, [{ ids: [], peak: -46, noise: -60 }, { ids: [KID.k, KID.ae, KID.t], peak: -46, noise: -60 }, { ids: [], peak: -22, noise: -55 }, { ids: [KID.k, KID.ae, KID.p], peak: -30, noise: -55 }]);
+  ok(tries.little === "try", "a reader set to tries is never judged");
+  ok(tries.out[0].tried === false, "a faint noise with no speech sound in it is not cheered as a try");
+  ok(tries.out[1].tried === true && tries.out[1].ok === true, "a quiet word the model can hear is a try");
+  ok(tries.out[2].tried === true, "a plain loud voice the model makes nothing of is still a try");
+  ok(tries.out[3].tried === true && tries.out[3].ok === true, "a wrong word is a try too, and is never marked wrong");
+  ok(/^t+z?t*/.test(tries.log) && tries.log.indexOf("z") >= 0, "the hearing record marks the stretch that was not counted (" + tries.log + ")");
+  ok(tries.ear.n === 3 || tries.ear.n === 2, "what the model made of each asked word is kept as one result a word, noise left out (" + JSON.stringify(tries.ear) + ")");
   ok(A.errors.length === 0, "no errors on the page with the children's model (" + A.errors.join("; ") + ")");
   await A.ctx.close();
 
@@ -119,7 +169,7 @@ async function main() {
     const a = E.newReader({ name: "One", age: 6 }), b = E.newReader({ name: "Two", age: 9 });
     a.ear = { n: 10, ok: 2, auto: "try" }; b.ear = { mode: "try", n: 9, ok: 9, auto: "judge" };
     S.readers.push(a, b); P.saveReader(a); P.saveReader(b);
-    const j = JSON.parse(localStorage.getItem("storytrail.web.v1")); delete j.settings.ears22; localStorage.setItem("storytrail.web.v1", JSON.stringify(j));
+    const j = JSON.parse(localStorage.getItem("storytrail.web.v1")); delete j.settings.ears22; delete j.settings.ears23; localStorage.setItem("storytrail.web.v1", JSON.stringify(j));
   });
   const before = await page.evaluate(function () { const j = JSON.parse(localStorage.getItem("storytrail.web.v1")); return j.readers.map(function (r) { return r.ear; }); });
   ok(before.length === 2 && before[0].auto === "try" && before[1].n === 9, "two readers are saved with what the old model had shown");
@@ -129,6 +179,8 @@ async function main() {
   ok(after.names.join() === "One,Two" && after.ears[0].auto === undefined && after.ears[0].n === undefined && after.ears[1].auto === undefined, "after the update the old evidence is gone for both");
   ok(after.ears[1].mode === "try", "a grown-up's own choice is kept");
   ok(after.flag === true && after.saved === true && after.savedEars[0].n === undefined, "and it is saved that way, so it happens once");
+  const f23 = await B.page.evaluate(function () { const S = window.RR.platform.S, j = JSON.parse(localStorage.getItem("storytrail.web.v1")); return { flag: S.settings.ears23, saved: j.settings.ears23 }; });
+  ok(f23.flag === true && f23.saved === true, "the record gathered on version 22 is cleared once as well (version 23)");
   await B.page.evaluate(function () { const S = window.RR.platform.S; S.readers[0].ear = { n: 8, ok: 8, auto: "judge" }; window.RR.platform.saveReader(S.readers[0]); });
   await B.page.close();
   const C2 = await open("kid", 55, A.ctx);

@@ -755,16 +755,21 @@
        that reading and on fourteen sentences of household talk, the talk cost 0.45 or more for
        each sound heard and left sounds over, while her reading cost less, or used every sound. */
     const fits = function (g) { return g.words > 0 && (g.each <= 0.44 || (g.cover >= 0.95 && g.each <= 0.62)); };
-    const g = sum(L), first = g.words ? lo + L.items[0].w : ptr;
+    const g = sum(L), first = g.words ? lo + L.items[0].w : ptr, near = g.words > 0 && Math.abs(first - ptr) <= 2;
     if (heard.length < 9) {
-      /* A short piece (a word or two): taken where the reader is, not as a reason to move on. */
-      return g.words && Math.abs(first - ptr) <= 2 ? { lo: lo, L: L } : { lo: lo, L: none };
+      /* A short piece (a word or two): taken where the reader is, not as a reason to move on, and
+         only if some of the word was really heard (a cough or an "um" has none of its sounds). */
+      return near && g.m >= g.n * 0.34 ? { lo: lo, L: L } : { lo: lo, L: none };
     }
-    if (fits(g) && (Math.abs(first - ptr) <= 2 || (g.words >= 2 && g.m >= g.n * 0.5))) return { lo: lo, L: L };
+    const sure = fits(g) && g.m >= g.n * 0.5;
+    if (sure && (near || g.words >= 2)) return { lo: lo, L: L };
+    /* Not plainly the words at the pointer: is it plainly some other part of the text? */
     const lo2 = Math.max(0, ptr - 10), hi2 = Math.min(all.length, ptr + 70);
     const L2 = K.lineUp(all.slice(lo2, hi2), ptr - lo2, heard, Object.assign({}, opt, { reach: { back: 10, fwd: 70, per: 0.04 }, edge: Math.max(opt.edge || 0.3, 0.55) }));
     const g2 = sum(L2);
     if (g2.words >= 2 && g2.m >= g2.n * 0.5 && fits(g2)) return { lo: lo2, L: L2, found: true };
+    /* Neither: words read badly at the pointer are still the reader's try at them. */
+    if (near && fits(g) && g.m >= g.n * 0.34) return { lo: lo, L: L };
     return { lo: lo, L: none };
   };
 
