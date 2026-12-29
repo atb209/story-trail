@@ -497,5 +497,14 @@ for (let age = 3; age <= 13; age++) {
   ok(o1.lo === 0 && o1.L.items.length === o2.items.length && o1.L.cost === o2.cost, "the model from before is lined up exactly as it was");
 })();
 
+/* ---------- 16. Version 25: another word, or a word run into the next? ---------- */
+(function () {
+  const K = globalThis.EarsCore, ph = function (w) { return K.lookup(w)[0].ph; };
+  [["hopping", "hoping"], ["label", "table"], ["puffy", "puppy"], ["set", "sat"], ["slipped", "slept"]].forEach(function (x) { if (K.lookup(x[1])) ok(K.otherWord(ph(x[1]), x[0]) || !K.lookup(x[1]), x[1] + " for " + x[0] + " is another word"); });
+  [["stopped", ph("stopped").slice(0, -1) + "US"], ["slipped", ph("slip") + "fUt"], ["grabbed", ph("grab") + "e"], ["fallen", "fUAwIn"], ["lantern", "l@ntRin"]].forEach(function (x) { ok(!K.otherWord(x[1], x[0]), x[0] + " run into the next word is not a misreading (" + x[1] + ")"); });
+  ok(!K.otherWord(ph("stopped"), "stopped"), "the word itself is not another word");
+  ok(!K.otherWord(ph("elephant"), "stopped"), "a word nothing like it is not a misreading of it");
+})();
+
 console.log(pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

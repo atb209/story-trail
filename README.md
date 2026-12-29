@@ -49,6 +49,14 @@ A static site with no server code.
 
 Speech recognizers learn from grown-ups' voices and do poorly on young children, whose speech is still developing. So for readers Pip cannot make out, Pip does not judge words sound by sound: a quarter second of voice counts as a try, Pip praises it and says the word back, and the word is neither marked right nor wrong. What the child knows is checked by tapping instead: the letter for a sound, the word Pip says among words that look like it. This is always so at 4 and under, and is where 5- and 6-year-olds start (see version 21 below for how Pip decides after that).
 
+## What changed in version 25: whose turn it is, and a quicker word review
+
+- **A sign on every lesson screen**: "Listen to Pip" from the moment Pip is asked to speak until she has finished, "Your turn" the rest of the time, at once on pages she does not read.
+- **Going over a word, from age 8**: the reader goes first, with the microphone already on. Only a word not read right is sounded out, once, and said back. Its parts are made while the reader is busy with something else.
+- **Easy words are no longer gone over.** A word counts as plainly misread only when the sounds heard are another real word near it ("hoping" for "hopping"). In versions 23 and 24, "stopped" run into the next word ("stoppoosh") counted too. Words listed that way are cleared once.
+- **Words to know, from age 8**: the page is the reader's own; a tap says a word.
+- **Grade stories in large print** (1.85rem, was 1.3) in a wider, taller frame with smaller buttons. The larger print of version 23 had missed them.
+
 ## What changed in version 24: every subject checked against standards and research
 
 - **Science and STEM** were checked against all 78 Next Generation Science Standards for kindergarten to grade 5 (`tests/standards.js` lists the lesson for each). 37 lessons fill the gaps: 24 for older children (there were 16), 12 more science and one STEM lesson for little learners. Lessons now come in themed units.

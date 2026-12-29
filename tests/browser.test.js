@@ -205,6 +205,10 @@ function installAuto() {
     if (!S.run) return;
     const st = document.getElementById("stage"), over = st.scrollHeight - st.clientHeight;
     A.measured = (A.measured || 0) + 1;
+    { const ac = document.querySelector("#stage .act"), t = ac && ac.querySelector(".turn");
+      if (ac) { if (!t) A.noTurn = (A.noTurn || 0) + 1; else A[/listen/.test(t.className) ? "turnPip" : "turnYou"] = (A[/listen/.test(t.className) ? "turnPip" : "turnYou"] || 0) + 1; }
+      if (ac && /Read this word out loud/.test(ac.textContent)) A.quick = 1;
+      const bp = document.querySelector(".book.flow.dense p:not([hidden])"); if (bp) A.print = parseFloat(getComputedStyle(bp).fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize); }
     if (over > 2) {
       const a = S.run.acts && S.run.acts[S.run.i] ? S.run.acts[S.run.i].type : "?", key = a + ":" + (st.textContent || "").slice(0, 40);
       if (A.scrolls.length < 12 && A.scrolls.every(function (x) { return x.key !== key; })) A.scrolls.push({ key: key, over: over, h: st.clientHeight });
@@ -495,6 +499,10 @@ async function main() {
     ok(!why, "C: the session with two real misses runs to the end " + why);
     st = await state(page); A9 = st.readers[1]; s0 = A9.sessions[0];
     ok(hard.length === 2 && s0.r != null && s0.r < 100 && hard.every(function (w) { return (s0.missed || []).indexOf(w) >= 0; }), "C: a word she cannot find is a miss, and is practiced (" + hard.join(", ") + ": " + s0.r + "%, missed " + (s0.missed || []).join(",") + ")");
+    { const x = await page.evaluate(function () { const a = window.__auto; return { no: a.noTurn || 0, pip: a.turnPip || 0, you: a.turnYou || 0, quick: a.quick || 0, print: a.print || 0 }; });
+      ok(x.no === 0 && x.pip > 5 && x.you > 5, "C: every screen says whose turn it is, and the sign changes (" + JSON.stringify(x) + ")");
+      ok(x.quick === 1, "C: going over a word, she reads it first");
+      ok(x.print > 1.7, "C: a grade story is in large print (" + x.print.toFixed(2) + ")"); }
     au = await page.evaluate(function () { return window.__auto.scrolls; });
     ok(au.length === 0, "C: nothing in the nine-year-old's lessons needed scrolling " + JSON.stringify(au));
 

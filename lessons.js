@@ -14,6 +14,40 @@
 
   /* ---------- small helpers ---------- */
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  /* Whose turn is it? (version 25). Pip reads some pages and is quiet on others, and a reader could
+     not tell whether to wait. Every screen carries a sign in its corner that follows the voice
+     itself: "Listen" from the moment Pip is asked to speak (also while the speech is being made)
+     until she has finished, and "Your turn" at once on a page she is not going to read. */
+  const Turn = (function () {
+    let node = null, n = 0, off = 0;
+    function set(talk) {
+      if (!node || !node.isConnected) return;
+      node.className = "turn " + (talk ? "listen" : "you");
+      node.textContent = talk ? "🔊 Listen to Pip" : "👉 Your turn";
+    }
+    function wrap(o, k) {
+      const f = o && o[k];
+      if (!f || f._turn) return;
+      o[k] = function () {
+        const my = ++n; clearTimeout(off); set(true);
+        const p = f.apply(this, arguments), end = function () { if (my !== n) return; clearTimeout(off); off = setTimeout(function () { if (my === n) set(false); }, 300); };
+        if (p && p.then) p.then(end, end); else end();
+        return p;
+      };
+      o[k]._turn = true;
+    }
+    return {
+      put: function (act) {
+        wrap(Voice, "say"); wrap(Voice, "word");
+        n++; clearTimeout(off);
+        node = el("div", { class: "turn you", "aria-live": "off", text: "👉 Your turn" });
+        act.classList.add("hasturn"); act.appendChild(node);
+        return act;
+      },
+      idle: function () { n++; clearTimeout(off); set(false); },
+    };
+  })();
+  L.turn = Turn;
   function mount(node) { const st = document.getElementById("stage"); st.classList.remove("tall"); st.textContent = ""; st.appendChild(node); st.scrollTop = 0; Fit.watch(node); return node; }
   /* ---------- Every lesson screen fits the window: nobody has to scroll ----------
      After a screen is put up, and whenever what is on it changes, it is measured against the room
@@ -58,7 +92,7 @@
   })();
   L.fit = Fit;
   /* A new screen: the voice stops, the speech bubble clears. */
-  function act(kids) { Voice.stop(); if (P.Music) P.Music.stop(); Voice.lineCb = null; Coach.hide(); return mount(el("div", { class: "act" }, kids)); }
+  function act(kids) { Voice.stop(); if (P.Music) P.Music.stop(); Voice.lineCb = null; Coach.hide(); return mount(Turn.put(el("div", { class: "act" }, kids))); }
   function until(run, p) { return run.cancelled ? Promise.reject(CANCEL) : Promise.race([p, run._gone, run._nav.p]); }
   function click(run, node) { return until(run, new Promise(function (res) { node.addEventListener("click", function () { res(); }, { once: true }); })); }
   function elapsed(run) { return run.spent + (Date.now() - run.t0); }
@@ -1049,7 +1083,7 @@
          need nine.) */
       const partsOnly = lines.filter(function (l) { return l && typeof l !== "string" && l.id !== "whole" && (l.ipa || (l.id && /^s\d+$/.test(l.id))); });
       const think = setTimeout(function () { if (Coach.think) Coach.think(true); }, 350);
-      try { if (partsOnly.length) await until(run, Promise.race([Voice.primeAll(partsOnly), pause(9000)])); }
+      try { if (partsOnly.length) await until(run, Promise.race([Voice.primeAll(partsOnly), pause(opt.wait || 9000)])); }
       finally { clearTimeout(think); if (Coach.think) Coach.think(false); }
     }
     await until(run, Voice.say(lines, { quiet: true }));
@@ -1068,7 +1102,52 @@
     while (b < t.length - a && b < h.length - a && t[t.length - 1 - b] === h[h.length - 1 - b]) b++;
     return a >= t.length - b ? [Math.max(0, t.length - b - 1), Math.max(1, t.length - b)] : [a, t.length - b];
   }
+  /* The words of a review, made while the reader is doing something else. */
+  function aheadWords(list) { list.slice(0, 4).forEach(function (w, i) { ahead(soundLines(w, partBoxes(w, null), null, null), { pri: i ? 1 : 2, max: 24 }); }); }
+  const GO_OVER = "Let's go over a few words. Read each one out loud.";
+  /* Going back over a word with an older reader (version 25). The reader goes first: the word is on
+     the screen in its parts and the microphone is already on. Read right, that is all, and the next
+     word comes. If not, Pip says the parts and the word once (they were being made meanwhile), and
+     the reader says it back. Before, Pip introduced each word, sounded it out, said it again, gave
+     its meaning and only then gave the reader a turn, about half a minute for each. */
+  async function quickDrill(run, item, lead) {
+    const w = item.w, pb = partBoxes(w, item.marked), parts = pb.boxes, target = E.tokens(w)[0], heardIt = item.heard && item.heard !== w;
+    const note = el("p", { class: "hint", text: "\u00a0" }), holder = el("div", { class: "row center" });
+    const hear = el("button", { class: "btn quiet", type: "button", text: "🔊 I need help" });
+    act([
+      el("p", { class: "prompt", text: "Read this word out loud." }), el("div", { class: "boxes" }, parts),
+      heardIt ? el("p", { class: "hint", text: "Last time it sounded like \"" + item.heard + "\"." }) : null,
+      item.meaning ? el("p", { class: "hint", text: cap(w) + ": " + item.meaning }) : null,
+      note, holder, el("div", { class: "row center" }, [hear]),
+    ]);
+    ahead(soundLines(w, pb, null, null), { pri: 2, max: 24 });
+    if (lead) await until(run, Promise.race([Voice.say(GO_OVER, { quiet: true }), pause(6000)]));
+    async function turn(ms, known) {
+      if (Mic.expect) Mic.expect([w], "word", known ? { known: true } : undefined);
+      let on = await until(run, Mic.start());
+      if (!on) { const mb = micButton(); holder.textContent = ""; holder.appendChild(mb); on = await micGo(run, mb, "Tap the microphone, then say the word."); holder.textContent = ""; }
+      if (!on) return false;
+      note.textContent = "Pip is listening.";
+      const got = await until(run, Promise.race([waitWord(run, target, ms), new Promise(function (res) { hear.onclick = function () { res(false); }; })]));
+      await Mic.stop({ wait: 1500 });
+      note.textContent = "\u00a0";
+      return got;
+    }
+    const guess = little(run.reader);            /* spoken words are tries for this reader: Pip goes first */
+    let ok = !guess && await turn(7000, false), first = ok;
+    hear.disabled = true;
+    if (!ok) {
+      await soundOut(run, w, pb, { wait: 5000 });
+      note.textContent = "Now you say it.";
+      ok = await turn(5000, true);
+    }
+    if (ok) { Sfx.good(); Coach.cheer(); parts.forEach(function (p) { p.classList.add("lit", "good"); }); if (first) star(run); note.textContent = "Yes! " + cap(w) + "."; }
+    else note.textContent = "That one is tricky. You will see it again another day.";
+    await until(run, pause(ok ? 900 : 1600));
+    return ok && !guess;
+  }
   async function drill(run, item, lead) {
+    if ((run.reader.age || 7) >= 8 && Mic.ok()) return quickDrill(run, item, lead);
     const w = item.w, heart = E.heartPart(w), pb = partBoxes(w, item.marked);
     const syl = pb.syl, bits = pb.bits, parts = pb.boxes;
     /* Mark the part of the word where what was said went wrong. */
@@ -1375,6 +1454,15 @@
       if (e && e.id !== "idea") ideaDone();
       if (e && e.id === "end") { hint.hidden = false; box.classList.remove("waiting"); box.classList.add("ready"); }
     };
+    /* From eight up the page is the reader's own (version 25): the words and what they mean are
+       there to read, and a tap says any of them. Pip used to read the whole page out, half a
+       minute of it, after a long wait while all of it was made. */
+    if ((run.reader.age || 7) >= 8) {
+      walking = false; Voice.lineCb = null; hint.hidden = false; box.classList.add("ready");
+      hint.lastChild.textContent = "Read each word and what it means. Tap a word to hear it. Then tap “" + label + "”.";
+      await click(run, go);
+      return;
+    }
     const chars = lines.reduce(function (m, l) { return m + l.text.length; }, 0);
     const all = Voice.say(lines, { quiet: true }).then(function () {
       ideaDone();
@@ -1750,6 +1838,7 @@
     if (lvl.kind === "unit") r.unit.ptrW += a.newCount || 0;      /* move on to fresh words next time, finished or not */
     /* Words already helped on the spot do not need a second round now; they come back another day. */
     const toDrill = missed.filter(function (x) { return results.coached.indexOf(items.indexOf(x)) < 0; });
+    if ((r.age || 7) >= 8) aheadWords(toDrill.slice(0, 3).map(function (x) { return x.w; }));
     for (let k = 0; k < Math.min(3, toDrill.length); k++) {
       const x = toDrill[k];
       await drill(run, Object.assign({ heard: results.heard[items.indexOf(x)] }, x), k === 0 ? "Let's fix " + (toDrill.length > 1 ? "a few tricky words." : "one tricky word.") : null);
@@ -2434,11 +2523,14 @@
       /* Version 23. A word Pip plainly heard as something else ("puppy" for "puffy", "table" for
          "label") is gone over at the end: finding it by tapping would only show that the reader
          knows the word, not that it was read. Four at most. The words Pip was merely unsure of are
-         still put to the reader to find, as before. */
-      const plain = o.mini || !marked ? [] : cand.filter(function (cw) { const d = lastDetails[cw]; return d && d.ok === false && d.heard && d.gap >= 6 && E.tokens(d.heard)[0] !== cw; }).slice(0, 4);
+         still put to the reader to find, as before. (Version 25: "plainly" means the sounds are
+         those of another real word near it, K.otherWord. In versions 23 and 24 a wide gap was
+         enough, and easy words that ran into the next one were gone over: stopped, slipped.) */
+      const plain = o.mini || !marked ? [] : cand.filter(function (cw) { const d = lastDetails[cw]; return d && d.ok === false && d.real; }).slice(0, 4);
       plain.forEach(function (cw) { cand.splice(cand.indexOf(cw), 1); });
       const items = o.mini || !marked ? [] : E.tapCheckItems(cand, 6, words.map(function (w) { return E.clean(w.text); }));
       const wrong = plain.slice();
+      if (marked && !o.mini) aheadWords(plain.concat(cand));       /* what is gone over next is made while words are being found */
       for (let k = 0; k < items.length; k++) {
         const it = items[k];
         const asked = ask(run, {
@@ -2940,6 +3032,7 @@
     ((story && story.focus) || []).forEach(function (f) { meaning[E.plain(f[0]).toLowerCase()] = { marked: f[0], meaning: f[1] }; });
     let fixed = 0;
     const first = a.words.slice(0, 4);
+    if ((r.age || 7) >= 8) aheadWords(first);
     for (let k = 0; k < first.length; k++) {
       const w = first[k], m = meaning[w] || {};
       if (await drill(run, { w: w, marked: m.marked, meaning: m.meaning, heard: (a.heard || {})[w] }, k === 0 ? "Let's go over " + (first.length > 1 ? "these words together." : "this word together.") : null)) fixed++;
@@ -3324,7 +3417,7 @@
       const full = a.full || (run.reader.rules || {})[a.pattern] == null, fill = ruleFill(a);
       return full ? rule.steps.slice(0, 2).map(function (st) { return fill(st.say); }) : ["Let's remember a reading rule. " + rule.idea];
     },
-    words: function () { return "Tap the microphone first. Then read each word out loud."; },
+    words: function (a, run) { const t = "Tap the microphone first. Then read each word out loud."; return run && (run.reader.age || 7) >= 8 ? [t, GO_OVER] : t; },
     contrast: function () { return "Some sounds are close, and easy to mix up. Let's listen to two of them."; },
     listen: function (a, run) { const st = E.pickListen(run.reader); return st ? listenLines(st).slice(0, 4) : null; },
     /* Version 23: the activities below had nothing made ahead, so Pip sat thinking when one began. */

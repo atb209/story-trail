@@ -98,6 +98,17 @@
       S.readers.forEach(function (r) { if (r && r.ear) { delete r.ear.n; delete r.ear.ok; delete r.ear.auto; } });
       S.settings.ears23 = true; moved = true;
     }
+    /* Version 25: versions 23 and 24 put words on a fluent reader's practice list that had only run
+       into the next word ("stoppoosh" for "stopped"). Words listed after a single miss are let go,
+       once, with the spelling patterns counted from them. */
+    if (!S.settings.words25) {
+      S.readers.forEach(function (r) {
+        if (!r || (r.age || 7) < 8 || !r.words) return;
+        Object.keys(r.words).forEach(function (w) { if (r.words[w].box === 1 && r.words[w].miss <= 1) delete r.words[w]; });
+        r.pm = {};
+      });
+      S.settings.words25 = true; moved = true;
+    }
     P.takeHandover();
     /* A reader's age moves on by itself, a year at a time. */
     let grew = false;
@@ -1637,7 +1648,7 @@
         const soft = K.clean(w.text).length === 1;            /* "I" and "a" are too short to judge fairly */
         const good = j.ok || soft;
         if (good) nOk++; else { nBad++; if (missedHere.length < 4) missedHere.push(K.clean(w.text) + ">" + K.spell(j.heard)); }
-        Mic.put(good ? w.text : heardToken(j, w), { word: K.clean(w.text), ok: good, heard: K.spell(j.heard), diffs: j.diffs, gap: j.gap, why: j.why, index: k, at: timeOf(it.heard[0].f0) });
+        Mic.put(good ? w.text : heardToken(j, w), { word: K.clean(w.text), ok: good, heard: K.spell(j.heard), diffs: j.diffs, gap: j.gap, why: j.why, real: !good && K.otherWord(j.heard, w.text), index: k, at: timeOf(it.heard[0].f0) });
         Mic.ptr = Math.max(Mic.ptr, k + 1);
       }
       /* One line for the whole stretch: how many words were heard right, and the first few that were not. */

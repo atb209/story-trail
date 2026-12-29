@@ -70,6 +70,23 @@
     if (!PRON) { const g = typeof globalThis !== "undefined" ? globalThis : {}; if (g.RR && g.RR.PRON_RAW) K.loadPron(g.RR.PRON_RAW); }
     return EXTRA.get(w) || (PRON && PRON.get(w)) || null;
   }
+  /* Is this string of sounds a word of its own, near this one but not it ("hoping" for "hopping",
+     "table" for "label")? In running speech the end of a word runs into the next one, and the
+     listening writes "stoppoosh" for "stopped": that is not a word, and no sign of a misreading. */
+  let SOUNDS = null;
+  K.otherWord = function (got, word) {
+    const mine = K.lookup(word) || [];
+    if (!got || got.length < 2 || !mine.length || mine.some(function (p) { return p.ph === got; })) return false;
+    if (!SOUNDS) { rawOf("the"); SOUNDS = new Set(); if (PRON) PRON.forEach(function (list) { list.forEach(function (p) { SOUNDS.add(K.parse(p).ph); }); }); }
+    if (!SOUNDS.has(got)) return false;
+    return mine.some(function (p) {
+      if (Math.abs(p.ph.length - got.length) > 2) return false;
+      const a = p.ph, n = a.length, m = got.length;
+      let row = Array.from({ length: m + 1 }, function (_, j) { return j; });
+      for (let i = 1; i <= n; i++) { const next = [i]; for (let j = 1; j <= m; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === got[j - 1] ? 0 : 1)); row = next; }
+      return row[m] <= Math.max(1, Math.floor(n / 2));
+    });
+  };
   /* All the ways a word may be said, or null when it is not known (the page then asks the
      phonemizer). Simple endings are worked out from the base word. */
   K.lookup = function (word) {
