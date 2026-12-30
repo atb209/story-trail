@@ -80,6 +80,11 @@ function installAuto() {
     if (flow) {
       const V2 = P.VAD, said = Math.min(Mic.words.length, Math.floor((performance.now() - A.t0) / 540) + 1);
       if (said > A.readK) { V2.voicedMs = (V2.voicedMs || 0) + (said - A.readK) * 400; Mic.voiceAt = Date.now(); A.readK = said; }
+      /* A.halt { at, ms }: a long silent stop at that word. A.chat: talk in the room for so long after the last word. */
+      if (A.halt && !A.halted && A.readK >= A.halt.at) { A.halted = true; A.t0 += A.halt.ms; }
+      const over = A.readK >= Mic.words.length;
+      if (over && !A.overAt) A.overAt = Date.now(); else if (!over) A.overAt = 0;
+      if (A.chat && over && Date.now() - A.overAt < A.chat) { Mic.voiceAt = Date.now(); V2.voicedMs = (V2.voicedMs || 0) + 200; return true; }
       const can = A.deaf ? 0 : Math.min(A.readK, Math.floor((performance.now() - A.t0) / (540 * (A.lag || 1))) + 1);
       for (; A.heardK < can; A.heardK++) {
         const w = Mic.words[A.heardK].text, clean = w.toLowerCase().replace(/[^a-z']/g, ""), at = A.t0 + A.heardK * 540;
@@ -486,6 +491,14 @@ async function main() {
     st = await state(page); A9 = st.readers[1]; s0 = A9.sessions[0];
     ok(s0.valid !== false && s0.r == null && s0.wcpm >= 95 && s0.wcpm <= 125, "C: unmarked, not failed: the pace still comes from the clock (" + s0.r + ", " + s0.wcpm + ")");
     ok(A9.unit.passes === before + 1 || A9.level > 19, "C: pace and questions carry the session when the words cannot be marked (passes " + before + " to " + A9.unit.passes + ")");
+    /* 3b. version 26: a 15-second stop, and 25 seconds of talk after the last word */
+    await page.evaluate(function () { Object.assign(window.__auto, { deaf: false, lag: 1, halt: { at: 40, ms: 15000 }, halted: false, chat: 25000 }); });
+    ok(await press(page, "Start today's reading"), "C: a session with a long stop and talk in the room starts");
+    why = await untilReaderPage(page, 420000);
+    ok(!why, "C: it runs to the end " + why);
+    st = await state(page); A9 = st.readers[1]; s0 = A9.sessions[0];
+    ok(s0.wcpm >= 88 && s0.wcpm <= 125 && s0.was != null && s0.was < s0.wcpm - 12, "C: the stop and the talk are not reading time (" + s0.wcpm + ", the old clock: " + s0.was + ")");
+    await page.evaluate(function () { Object.assign(window.__auto, { halt: null, chat: 0 }); });
     /* 4. two words she really cannot read */
     const hard = await page.evaluate(function () {
       const E2 = window.RR.engine, C2 = window.RR.CURR, r = window.RR.platform.S.readers[1];

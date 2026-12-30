@@ -506,5 +506,66 @@ for (let age = 3; age <= 13; age++) {
   ok(!K.otherWord(ph("elephant"), "stopped"), "a word nothing like it is not a misreading of it");
 })();
 
+/* ---------- 17. Version 26: the reading clock, and each story against its marks ---------- */
+(function () {
+  const N = 134;
+  /* A reading: gap ms a word; stop, talk { word: ms } before that word; before, after: talk outside the story. */
+  const sim = function (o) {
+    let t = 60000; const marks = [], voice = [[t, t]], out = [], v = function () { return voice[voice.length - 1]; };
+    for (let i = 0; i < N; i++) {
+      if (o.stop && o.stop[i]) { t += o.stop[i]; voice.push([t, t]); }
+      if (o.pause && o.pause[i]) { out.push([t, t + o.pause[i]]); t += o.pause[i]; voice.push([t, t]); }
+      if (o.talk && o.talk[i]) { t += o.talk[i]; v()[1] = t; }
+      if (!o.miss || i % o.miss) marks.push({ i: i, t: t });
+      t += o.gap || 600; v()[1] = t;
+    }
+    if (o.after) { voice.push([t + 1000, t + 1000 + o.after]); t += 1000 + o.after; }
+    if (o.before) voice.unshift([60000 - o.before - 500, 59500]);
+    if (o.stray) marks.push({ i: 5, t: t - 100 });
+    const c = E.readClock({ n: N, start: o.before ? 59500 - o.before : 60000, end: t, voice: voice, marks: o.deaf ? [] : marks, out: out });
+    return { now: Math.round(N / (c.ms / 60000)), was: Math.round(N / (c.whole / 60000)) };
+  };
+  const near = function (a, b) { return Math.abs(a - b) <= 2; };
+  ok(sim({}).now === 100 && sim({}).was === 100, "a steady reading is timed as before");
+  ok(sim({ gap: 1500 }).now === 40, "a slow reader is still slow");
+  ok(sim({ gap: 2900 }).now === 21, "a very slow reader too: only a stop of over three seconds is cut");
+  ok(near(sim({ after: 30000 }).now, 99) && sim({ after: 30000 }).was < 75, "talk after the last word is not reading time");
+  ok(near(sim({ before: 20000 }).now, 99), "nor is talk before the first word");
+  { const a = sim({ stop: { 40: 15000 } }), b = sim({ stop: { 40: 3000 } }); ok(near(a.now, b.now) && a.was < a.now, "a stop of 15 seconds counts as three (" + a.now + ", " + b.now + ")"); }
+  { const a = sim({ stop: { 40: 2000, 80: 2500 } }); ok(a.now === a.was, "short stops count in full"); }
+  { const a = sim({ talk: { 50: 20000 } }); ok(near(a.now, sim({ stop: { 50: 3000 } }).now), "talk in the middle of the story counts as a stop"); }
+  ok(near(sim({ pause: { 40: 60000 } }).now, 100), "a paused microphone is not reading time");
+  ok(near(sim({ miss: 3, after: 30000 }).now, 99), "one word in three not made out: the same clock");
+  { const a = sim({ deaf: true, after: 30000 }); ok(a.now <= 100 && a.now >= a.was, "no word made out: the voice alone, never quicker than she read"); }
+  ok(near(sim({ stray: true }).now, 100), "a word matched out of order is left aside");
+
+  const S = function (o) { return Object.assign({ words: { n: 0, c: 0 }, read: { att: 0, c: 0, wcpm: null }, quiz: { n: 0, c: 0 }, stars: 3, missed: [], valid: true, title: "A story" }, o); };
+  const need = E.paceNeed(3), go = function (r, c, p, q) { E.finish(r, S({ read: { att: 130, c: c, wcpm: p, paced: true, was: p - 20 }, quiz: { n: 4, c: q } })); };
+  let r = reader(9, 19);
+  ok(E.stories(r).list.length === 0 && E.proficiency(r).items.every(function (i) { return !i.ok; }), "no story yet: nothing is ticked");
+  /* every average is met, no single story is strong */
+  go(r, 130, need + 30, 2); go(r, 130, need - 20, 4); go(r, 118, need + 30, 4);
+  let st = E.stories(r);
+  ok(r.unit.passes === 0 && st.list.length === 3 && st.list.every(function (x) { return !x.strong; }), "three stories, none strong");
+  ok(E.proficiency(r).items.filter(function (i) { return i.ok; }).length === 2, "the ticks are the last story's, not an average's");
+  /* the view and the rule agree on every mix of marks */
+  let same = 0, all = 0;
+  [120, 122, 123, 124, 130].forEach(function (c) { [need - 1, need, need + 1].forEach(function (p) { [2, 3, 4].forEach(function (q) {
+    const x = reader(9, 19); go(x, c, p, q); all++; if (E.stories(x).list[0].strong === (x.unit.passes > 0)) same++;
+  }); }); });
+  ok(same === all, "strong on the screen means strong by the rule (" + same + " of " + all + ")");
+  r = reader(9, 19); go(r, 130, need - 20, 4); go(r, 130, need - 10, 4);
+  ok(E.stories(r).hold === "pace" && /Holding Test back: reading pace, /.test(E.insights(r).join(" ")) && !/step up soon/.test(E.insights(r).join(" ")), "pace is named, and no step up is promised");
+  r = reader(9, 19); go(r, 130, need + 5, 2); ok(E.stories(r).hold === "quiz", "questions are named");
+  r = reader(9, 19); go(r, 118, need + 5, 4); ok(E.stories(r).hold === "read", "words are named");
+  r = reader(9, 19); go(r, 126, need + 5, 3); go(r, 126, need + 5, 3);
+  ok(E.stories(r).hold === null && r.unit.passes === 2 && /2 more strong readings/.test(E.holdNote(r)) && /step up soon/.test(E.insights(r).join(" ")), "two strong stories: nothing in the way, a step up is near");
+  ok(r.sessions[0].ck === 1 && r.sessions[0].was === need - 15, "the record keeps both clocks");
+  /* a pace from the old clock does not speak once there is a new one */
+  r = reader(9, 19); go(r, 126, need - 20, 4); delete r.sessions[0].ck; ok(E.stories(r).list[0].old && /timed the old way/.test(E.holdNote(r)), "an old pace says so");
+  go(r, 126, need + 4, 2); ok(E.stories(r).hold === "quiz", "and is set aside after a new reading");
+  ok(E.fairPaces(r.sessions).length === 1 && !/reading pace is well under/.test(E.insights(r).join(" ")) && new RegExp("about " + (need + 4) + " words correct").test(E.insights(r).join(" ")), "the game plan and the notes leave old paces out too");
+})();
+
 console.log(pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

@@ -2446,6 +2446,9 @@
       const V = P.VAD || {}, v0 = V.voicedMs || 0, t0 = Date.now(), seq = run.navSeq;
       let firstAt = 0, pausedAt = 0, lost = 0, reached = 0, lastVoice = Date.now(), resume = null, ended = false;
       let lastSaid = 0, lostThen = 0;          /* the last moment a voice was heard, and the time out of play up to then */
+      /* For the clock (E.readClock): when someone was plainly speaking, when any sound was taken for a voice, and when nothing counts. */
+      const talk = [], sound = [], outs = [], zero = Date.now() - performance.now();
+      const mark = function (list, now) { const z = list[list.length - 1]; if (z && now - z[1] <= 600) z[1] = now; else list.push([now - 150, now]); };
       const onResize = function () { if (!ended) layOut(); };
       window.addEventListener("resize", onResize);
       const gone = function () { return run.cancelled || run.navSeq !== seq; };
@@ -2458,6 +2461,8 @@
             if (gone()) return end();
             if (resume || pausedAt) return;
             const now = Date.now();
+            if (V.talking && V.talking()) mark(talk, now);
+            if (V.on || (Mic.voiceAt || 0) > lastVoice) mark(sound, now);
             if (V.on || (Mic.voiceAt || 0) > lastVoice) { lastVoice = now; lastSaid = now; lostThen = lost; if (!firstAt) firstAt = now - 300; }
             /* Nothing for a long while: the reading is over, or was never begun. */
             if (now - lastVoice > 90000) return end();
@@ -2473,7 +2478,7 @@
               pauseBtn.textContent = "▶ Keep reading"; pauseBtn.classList.remove("quiet");
               book.classList.add("paused"); note.textContent = "Paused. Pip is not listening. Tap Keep reading when you are ready.";
             } else {
-              lost += Date.now() - pausedAt; lastVoice = Date.now(); pausedAt = 0; if (Mic.resume) Mic.resume();
+              lost += Date.now() - pausedAt; outs.push([pausedAt, Date.now()]); lastVoice = Date.now(); pausedAt = 0; if (Mic.resume) Mic.resume();
               pauseBtn.textContent = "⏸ Pause"; pauseBtn.classList.add("quiet");
               book.classList.remove("paused"); note.textContent = "Pip is listening. Read at your own pace.";
             }
@@ -2492,7 +2497,7 @@
                 if (resume) resume.remove();
                 resume = null;
                 if (!ok) return end();
-                lost += Date.now() - at; lastVoice = Date.now(); Coach.hide();
+                lost += Date.now() - at; outs.push([at, Date.now()]); lastVoice = Date.now(); Coach.hide();
                 note.textContent = "Pip is listening. Read at your own pace.";
               });
             }, { once: true });
@@ -2526,6 +2531,14 @@
          minute was written down as 35). */
       ms = lastSaid && lastSaid + 1200 < doneAt ? Math.max(0, lastSaid + 1200 - firstAt - lostThen) : Math.max(0, doneAt - firstAt - lost);
       const sc = E.score(Lay, Mic.text(), 0);
+      /* Version 26: only the time spent on the story counts (E.readClock). */
+      const byVoice = ms, marks = [];
+      { let k = 0;
+        words.forEach(function (w, i) { if (!w.n) return; const t = (Mic.times || {})[k]; if (t != null && sc.wordStatus[i] === "ok") marks.push({ i: k, t: t + zero }); k++; });
+        const heardFor = talk.reduce(function (a, v) { return a + v[1] - v[0]; }, 0);
+        const endAt = lastSaid && lastSaid + 1200 < doneAt ? lastSaid + 1200 : doneAt;
+        if (pausedAt) outs.push([pausedAt, Date.now()]);
+        ms = E.readClock({ n: readN, start: firstAt, end: endAt, voice: heardFor >= readN * 100 ? talk : sound, marks: marks, out: outs }).ms; }
       /* When each word was said, for the stops at periods. */
       let ti = 0;
       words.forEach(function (w) { if (!w.n) return; const t = (Mic.times || {})[ti++]; if (t != null) for (let k = w.t0; k < w.t0 + w.n; k++) tAt[k] = t; });
@@ -2572,11 +2585,12 @@
       const mins = ms / 60000;
       let wcpm = o.timed && readN >= 30 && ms >= 12000 ? Math.round((acc == null ? readN : correct) / mins) : null;
       if (wcpm != null && wcpm > 230) wcpm = null;
+      const was = wcpm != null && byVoice > 0 ? Math.round((acc == null ? readN : correct) / (byVoice / 60000)) : null;
       const heardAs = {};
       wrong.forEach(function (w) { if (sc.heardAs[w]) heardAs[w] = sc.heardAs[w]; });
       return {
         paced: true, judged: acc != null, heard: sc.attempted ? Math.round(100 * sc.correct / sc.attempted) : null, sample: sc.attempted,
-        reached: n, total: total, read: readN, attempted: acc == null ? 0 : readN, correct: correct, accuracy: acc == null ? 0 : acc, wcpm: wcpm,
+        reached: n, total: total, read: readN, attempted: acc == null ? 0 : readN, correct: correct, accuracy: acc == null ? 0 : acc, wcpm: wcpm, was: was,
         missed: wrong, heardAs: heardAs, wordStatus: status, fixed: [],
       };
     }
@@ -2966,7 +2980,7 @@
     await click(run, next);
     Voice.lineCb = null;
     const finalMissed = missed.filter(function (w) { return !overridden[w]; });
-    return { paced: !!score.paced, heardPct: score.heard, att: score.attempted, c: correct, wcpm: score.wcpm, missed: finalMissed, helped: helped.filter(function (w, i) { return helped.indexOf(w) === i && finalMissed.indexOf(w) < 0; }), ms: ms, total: score.total, frac: frac, pauses: pauses, lay: Lay, status: score.wordStatus, heardAs: heardAs, details: lastDetails, fixed: (score.fixed || []).length };
+    return { paced: !!score.paced, heardPct: score.heard, att: score.attempted, c: correct, wcpm: score.wcpm, was: score.was, missed: finalMissed, helped: helped.filter(function (w, i) { return helped.indexOf(w) === i && finalMissed.indexOf(w) < 0; }), ms: ms, total: score.total, frac: frac, pauses: pauses, lay: Lay, status: score.wordStatus, heardAs: heardAs, details: lastDetails, fixed: (score.fixed || []).length };
   }
 
   function remember(r, res) {
@@ -3030,7 +3044,7 @@
       r.pause = { n: res.pauses.n, p: res.pauses.p, low: rate < 0.3, flag: (rate < 0.3 && !!(prev && prev.low)) || (!!(prev && prev.flag) && rate < 0.6) };
     }
     run.lastRead = { story: story, wcpm: res.wcpm, acc: res.att ? res.c / res.att : res.paced ? null : 0 };
-    return { paced: !!res.paced, heardPct: res.heardPct, att: res.att, c: res.c, wcpm: res.wcpm, missed: res.missed, helped: res.helped, heard: res.heardAs, total: res.total, title: story.title || null, frac: res.frac, pauses: res.pauses && res.pauses.n >= 4 ? [res.pauses.p, res.pauses.n] : null };
+    return { paced: !!res.paced, heardPct: res.heardPct, att: res.att, c: res.c, wcpm: res.wcpm, was: res.was, missed: res.missed, helped: res.helped, heard: res.heardAs, total: res.total, title: story.title || null, frac: res.frac, pauses: res.pauses && res.pauses.n >= 4 ? [res.pauses.p, res.pauses.n] : null };
   };
 
   /* ================= After the reading: fix the words, then teach the rule behind them ================= */
@@ -3289,7 +3303,7 @@
       if (!x) return;
       s.stars += x.stars || 0;
       if (x.type === "words") { s.words.n += x.n || 0; s.words.c += x.c || 0; }
-      else if (x.type === "read" && !x.skipped) { s.read.att += x.att; s.read.c += x.c; s.read.wcpm = x.wcpm; if (x.paced) { s.read.paced = true; s.read.heard = x.heardPct; } s.title = x.title; s.missed = (x.missed || []).slice(0, 8); s.pauses = x.pauses; frac = x.frac; total = x.total; }
+      else if (x.type === "read" && !x.skipped) { s.read.att += x.att; s.read.c += x.c; s.read.wcpm = x.wcpm; if (x.paced) { s.read.paced = true; s.read.heard = x.heardPct; s.read.was = x.was; } s.title = x.title; s.missed = (x.missed || []).slice(0, 8); s.pauses = x.pauses; frac = x.frac; total = x.total; }
       else if (x.type === "quiz") { s.quiz.n += x.n || 0; s.quiz.c += x.c || 0; }
       else if (x.type === "fixup") s.fixed += x.fixed || 0;
       else if ((x.type === "soundtap" || x.type === "wordtap" || (x.type === "rule" && x.taps)) && !x.skipped) { s.taps = s.taps || { n: 0, c: 0 }; s.taps.n += x.n || 0; s.taps.c += x.c || 0; }

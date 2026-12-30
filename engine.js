@@ -275,6 +275,62 @@
     const need = Math.max(med * 1.5, med + 250);
     return { n: bound.length, p: bound.filter(function (g) { return g >= need; }).length };
   };
+  /* Version 26. How long a reading at the reader's own pace took, counted the way a teacher with a
+     one-minute timer would. A nine-year-old timed by her father read 74 words a minute; the app,
+     which ran its clock from the first voice to the last, had written down 51. So:
+     - the clock starts at the first word of the story and stops at the last one: talk in the room
+       before or after is not reading time;
+     - a stop counts for three seconds at most (a teacher tells the word after three seconds);
+     - a paused or switched-off microphone is not reading time.
+     x: { n: words read, start, end: first and last voice, voice: [[from, to]], marks: [{ i: which
+     word, t: when it was heard }], out: [[from, to]] } with all times in ms on one clock.
+     Words the listening did not make out are given room (1.5 s each), so a poor listening makes
+     the clock run long, never short. */
+  E.STOP_MAX = 3000;
+  E.readClock = function (x) {
+    const out = (x.out || []).slice().sort(function (a, b) { return a[0] - b[0]; });
+    /* Time with the pauses taken out. */
+    const P0 = function (t) { let gone = 0; out.forEach(function (o) { if (t > o[0]) gone += Math.min(t, o[1]) - o[0]; }); return t - gone; };
+    let S = P0(x.start), Z = Math.max(S, P0(x.end));
+    const whole = Z - S;
+    /* The words in the order of the text: the longest run whose times also go forward. */
+    const m = (x.marks || []).filter(function (k) { return k.t >= x.start - 2000 && k.t <= x.end + 2000 && k.i < x.n; })
+      .map(function (k) { return { i: k.i, t: P0(k.t) }; }).sort(function (a, b) { return a.i - b.i; });
+    const len = [], prev = [];
+    let top = -1;
+    m.forEach(function (k, a) {
+      len[a] = 1; prev[a] = -1;
+      for (let b = 0; b < a; b++) if (m[b].t <= k.t && m[b].i < k.i && len[b] + 1 > len[a]) { len[a] = len[b] + 1; prev[a] = b; }
+      if (top < 0 || len[a] > len[top]) top = a;
+    });
+    let marks = [];
+    for (let a = top; a >= 0; a = prev[a]) marks.unshift(m[a]);
+    if (marks.length < Math.max(5, x.n * 0.3)) marks = [];          /* too few to go by: the voice alone */
+    if (marks.length) {
+      const a = marks[0], z = marks[marks.length - 1];
+      S = Math.min(a.t, Math.max(S, a.t - a.i * 1500 - 300));
+      Z = Math.max(z.t, Math.min(Z, z.t + (x.n - 1 - z.i) * 1500 + 1000));
+    }
+    /* Stops: stretches with no voice and no word of the story. */
+    const on = (x.voice || []).map(function (v) { return [P0(v[0]), P0(v[1])]; }).concat(marks.map(function (k) { return [k.t, k.t + 300]; }))
+      .filter(function (v) { return v[1] >= S && v[0] <= Z; }).sort(function (a, b) { return a[0] - b[0]; });
+    const stops = [];
+    let at = S;
+    on.concat([[Z, Z]]).forEach(function (v) { if (v[0] - at > E.STOP_MAX) stops.push([at, v[0]]); at = Math.max(at, v[1]); });
+    const spent = function (u, v) {
+      let t = v - u;
+      stops.forEach(function (s) { if (s[0] >= u - 1000 && s[1] <= v + 1) t -= s[1] - s[0] - E.STOP_MAX; });
+      return Math.max(0, t);
+    };
+    let ms = 0, u = S;
+    marks.forEach(function (k, j) {
+      const t = spent(u, k.t);
+      ms += j ? Math.min(t, (k.i - marks[j - 1].i) * E.STOP_MAX) : t;
+      u = k.t;
+    });
+    ms += spent(u, Z);
+    return { ms: Math.round(Math.min(whole, ms)), whole: Math.round(whole) };
+  };
   E.score = function (layout, heardText, ms) {
     const T = layout.T, H = E.heard(layout, heardText);
     const f = E.follow(T, H, layout.lenient);
@@ -665,7 +721,7 @@
     Object.keys(comp).forEach(function (k) { const c = comp[k]; if (c[0] >= 4 && c[1] / c[0] < cv) { cv = c[1] / c[0]; ck = k; } });
     if (ck) return { type: "comp", kind: ck, why: "questions about " + E.compName[ck] + " are often missed" };
     if (lvl.kind === "grade") {
-      const paced = r.sessions.filter(function (x) { return x.wcpm != null && x.lvl === r.level && x.valid !== false; }).slice(0, 3);
+      const paced = E.fairPaces(r.sessions.filter(function (x) { return x.wcpm != null && x.lvl === r.level && x.valid !== false; }).slice(0, 3));
       if (paced.length >= 2) {
         const pace = paced.reduce(function (a, x) { return a + x.wcpm; }, 0) / paced.length;
         if (pace < E.paceNeed(lvl.grade)) return { type: "fluency", why: "reading pace is well under the typical grade " + lvl.grade + " pace" };
@@ -1359,16 +1415,20 @@
       if (st.passes >= B.gradePasses && r.level < C.levels.length - 1) change = 1; else if (st.low >= 2) change = -1;
     }
     if (valid && s.guess && !s.resumed) E.noteTempo(r, (s.ms || 0) / 60000, s.guess);
+    /* A share just under its mark is not rounded up to it: the grown-up view must agree with the rule. */
+    const share = function (x, bar) { if (x == null) return null; const p = Math.round(x * 100), b = Math.round(bar * 100); return x < bar && p >= b ? b - 1 : p; };
     const from = r.level;
     r.sessionCount++;
     r.stars += s.stars || 0;
     r.sessions.unshift({
       d: s.date || Date.now(), min: Math.round((s.ms || 0) / 6000) / 10, lvl: from, valid: valid,
-      w: wAcc == null ? null : Math.round(wAcc * 100), r: rAcc == null ? null : Math.round(rAcc * 100),
-      q: qAcc == null ? null : Math.round(qAcc * 100), wcpm: s.read.wcpm == null ? null : s.read.wcpm,
+      w: wAcc == null ? null : Math.round(wAcc * 100), r: share(rAcc, B.gradeRead),
+      q: share(qAcc, B.gradeQuiz), wcpm: s.read.wcpm == null ? null : s.read.wcpm,
       tp: s.taps && s.taps.n ? Math.round(s.taps.c / s.taps.n * 100) : null,
       /* pc: read at the reader's own pace. hr: the share of the words Pip's listening made out. */
       pc: s.read.paced ? 1 : undefined, hr: s.read.heard != null ? s.read.heard : undefined,
+      /* ck: timed by the version 26 clock (E.readClock). was: what the clock before it would have said. */
+      ck: s.read.paced && s.read.wcpm != null ? 1 : undefined, was: s.read.was != null && s.read.was !== s.read.wcpm ? s.read.was : undefined,
       title: s.title || null, missed: (s.missed || []).slice(0, 8), focus: s.focus || null, pz: s.pauses || null,
     });
     if (r.sessions.length > 30) r.sessions.length = 30;
@@ -1471,6 +1531,46 @@
     for (let k = 0; k < C.trails.length; k++) if (level >= C.trails[k].from && level <= C.trails[k].to) return C.trails[k];
     return C.trails[0];
   };
+  /* Version 26: the last stories of a grade, one by one, each against the marks it had to meet. The
+     checklist used to show the average of the last four sessions, while the trail moves one story
+     at a time, so every box could be ticked with no strong reading in sight.
+     Each: { title, d, strong, old (timed by the clock before version 26), marks: [{ k, val, ok }] }.
+     hold: the mark missed most often lately ("pace", "read" or "quiz"), or null. */
+  /* Paces from the clock before version 26 could run low: once there is a newer one, they are left out. */
+  E.fairPaces = function (list) { return list.some(function (x) { return x.ck; }) ? list.filter(function (x) { return x.ck || !x.pc; }) : list; };
+  E.stories = function (r) {
+    const lvl = C.levels[r.level], B = E.bar;
+    if (lvl.kind !== "grade") return { list: [], hold: null };
+    const list = r.sessions.filter(function (x) { return x.lvl === r.level && x.valid !== false && (x.wcpm != null || x.r != null); }).slice(0, 4).map(function (x) {
+      const need = E.paceNeed(lvl.grade, x.d), marks = [
+        { k: "read", val: x.r, need: Math.round(B.gradeRead * 100), ok: x.r == null ? !!x.pc : x.r >= B.gradeRead * 100 },
+        { k: "pace", val: x.wcpm, need: need, ok: x.wcpm == null ? !x.pc : x.wcpm >= need },
+        { k: "quiz", val: x.q, need: Math.round(B.gradeQuiz * 100), ok: x.q == null ? x.r != null : x.q >= B.gradeQuiz * 100 },
+      ];
+      return { title: x.title, d: x.d, old: !!x.pc && !x.ck, marks: marks, strong: marks.every(function (m) { return m.ok; }) };
+    });
+    /* Paces from the old clock ran low: once there is a new one, only new ones speak about pace. */
+    const fresh = list.some(function (x) { return !x.old; }), miss = { pace: 0, read: 0, quiz: 0 };
+    list.slice(0, 3).forEach(function (x, i) {
+      x.marks.forEach(function (m) { if (!m.ok && !(m.k === "pace" && x.old && fresh)) miss[m.k] += i ? 1 : 1.5; });
+    });
+    let hold = null;
+    ["pace", "read", "quiz"].forEach(function (k) { if (miss[k] > (hold ? miss[hold] : 0)) hold = k; });
+    if (list.length && list[0].strong) hold = null;
+    return { list: list, hold: hold };
+  };
+  /* The same in words, for grown-ups. */
+  E.holdNote = function (r) {
+    const st = E.stories(r), left = E.bar.gradePasses - Math.min((r.unit || {}).passes || 0, E.bar.gradePasses);
+    if (!st.list.length) return "No story read at this grade yet. It takes " + E.bar.gradePasses + " strong readings to move up.";
+    const more = left + " more strong reading" + (left === 1 ? "" : "s") + " to move up.";
+    if (!st.hold) return "Nothing is holding " + r.name + " back: the last story met every mark. " + more;
+    const x = st.list.filter(function (s) { return s.marks.some(function (m) { return m.k === st.hold && !m.ok && !(st.hold === "pace" && s.old && st.list.some(function (y) { return !y.old; })); }); })[0];
+    const m = x.marks.filter(function (q) { return q.k === st.hold; })[0];
+    const what = st.hold === "pace" ? "reading pace" + (m.val == null ? " (it could not be timed)" : ", " + m.val + " words a minute where " + m.need + " is needed" + (x.old ? " (timed the old way, which could run low)" : ""))
+      : st.hold === "read" ? "words read right, " + m.val + "% where " + m.need + "% is needed" : "questions about the story, " + m.val + "% right where " + m.need + "% is needed";
+    return "Holding " + r.name + " back: " + what + ". " + more;
+  };
   /* The checklist a reader has to meet to finish the current stop. */
   E.proficiency = function (r) {
     const lvl = C.levels[r.level], st = r.unit, B = E.bar, items = [];
@@ -1497,10 +1597,12 @@
       items.push({ label: "Read the sentences", ok: rd != null && rd >= B.unitRead * 100, detail: rd == null ? "not yet" : rd + "%" });
       return { items: items, passes: Math.min(st.passes, B.unitPasses), need: B.unitPasses, unit: "strong sessions" };
     }
-    const rd = avg("r"), q = avg("q"), pace = avg("wcpm"), target = E.wcpmTarget(lvl.grade);
-    items.push({ label: "Read the words right", ok: rd != null && rd >= B.gradeRead * 100, detail: rd == null ? "not yet" : rd + "% (needs " + B.gradeRead * 100 + "%)" });
-    items.push({ label: "Read smoothly", ok: pace != null && pace >= E.paceNeed(lvl.grade), detail: pace == null ? "not yet" : pace + " words a minute (needs " + E.paceNeed(lvl.grade) + ")" });
-    items.push({ label: "Understand the story", ok: q != null && q >= B.gradeQuiz * 100, detail: q == null ? "not yet" : q + "% (needs " + B.gradeQuiz * 100 + "%)" });
+    /* One story at a time (E.stories): the ticks are for the last story read, not for an average. */
+    const sl = E.stories(r).list[0], mk = function (k) { return sl ? sl.marks.filter(function (m) { return m.k === k; })[0] : { val: null, ok: false }; };
+    const rd = mk("read"), pace = mk("pace"), q = mk("quiz"), needR = Math.round(B.gradeRead * 100), needQ = Math.round(B.gradeQuiz * 100);
+    items.push({ label: "Read the words right", ok: rd.ok, detail: !sl ? "needs " + needR + "%" : rd.val == null ? "not marked this time" : rd.val + "% (needs " + needR + "%)" });
+    items.push({ label: "Read smoothly", ok: pace.ok, detail: !sl ? "needs " + E.paceNeed(lvl.grade) + " words a minute" : pace.val == null ? "not timed" : pace.val + " words a minute (needs " + pace.need + ")" });
+    items.push({ label: "Understand the story", ok: q.ok, detail: !sl ? "needs " + needQ + "%" : q.val == null ? "no questions this time" : q.val + "% (needs " + needQ + "%)" });
     return { items: items, passes: Math.min(st.passes, B.gradePasses), need: B.gradePasses, unit: "strong readings" };
   };
 
@@ -1694,12 +1796,17 @@
     const recent = r.sessions.slice(0, 3).filter(function (s) { return s.r != null; });
     if (!r.sessions.length) { out.push("No sessions yet. The first one sets a baseline."); return out; }
     if (E.earMode(r) === "try") out.push("Pip counts " + r.name + "'s spoken words as tries: its listening cannot reliably make out a voice this young, so nothing said aloud is marked wrong. What " + r.name + " knows is checked by tapping the right letter or word.");
+    if (lvl.kind === "grade") {
+      out.push(E.holdNote(r));
+      const st = E.stories(r);
+      if (!st.hold && st.list.length && (r.unit.passes || 0) >= E.bar.gradePasses - 2) out.push("Expect a step up soon.");
+    }
     const taps = r.sessions.slice(0, 3).filter(function (s) { return s.tp != null; });
     if (taps.length && !recent.length) out.push("Letters and words found by tapping over the last " + taps.length + " session" + (taps.length > 1 ? "s" : "") + ": " + Math.round(taps.reduce(function (a, s) { return a + s.tp; }, 0) / taps.length) + "%.");
     if (recent.length) {
       const avg = Math.round(recent.reduce(function (a, s) { return a + s.r; }, 0) / recent.length);
       out.push("Read-aloud accuracy over the last " + recent.length + " session" + (recent.length > 1 ? "s" : "") + ": " + avg + "%. " +
-        (avg >= 95 ? "This level is comfortable; expect a step up soon." : avg >= 90 ? "This is the right level of challenge." : "This level is hard right now, so lessons stay here and add extra practice."));
+        (avg >= 95 ? "The words at this level are comfortable." : avg >= 90 ? "This is the right level of challenge." : "This level is hard right now, so lessons stay here and add extra practice."));
     }
     const focus = E.focus(r);
     if (focus) {
@@ -1713,7 +1820,7 @@
     if (due) out.push(due + " tricky word" + (due > 1 ? "s are" : " is") + " on the practice list. Each one comes back until it is read right four times.");
     if (r.fixed) out.push(r.fixed + " tricky word" + (r.fixed > 1 ? "s" : "") + " mastered so far.");
     if (lvl.kind === "grade") {
-      const paced = r.sessions.filter(function (s) { return s.wcpm != null; }).slice(0, 3);
+      const paced = E.fairPaces(r.sessions.filter(function (s) { return s.wcpm != null; }).slice(0, 3));
       if (paced.length) {
         const pace = Math.round(paced.reduce(function (a, s) { return a + s.wcpm; }, 0) / paced.length), target = E.wcpmTarget(lvl.grade);
         out.push("Reading pace is about " + pace + " words correct per minute. A typical grade " + lvl.grade + " reader at this time of year reads about " + target + ". " +

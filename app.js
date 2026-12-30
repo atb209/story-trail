@@ -244,16 +244,45 @@
     }
     return el("div", { class: "trailbox" }, [s]);
   }
+  /* Each of the last stories against the marks it had to meet (E.stories). */
+  function storyTable(r) {
+    const list = E.stories(r).list;
+    if (!list.length) return null;
+    const cell = function (m) {
+      const v = m.val == null ? (m.k === "read" ? "not marked" : "–") : m.val + (m.k === "pace" ? "" : "%");
+      if (m.val == null && m.ok) return el("td", { class: "muted", text: v });
+      return el("td", { class: m.ok ? "met" : "unmet" }, [el("span", { class: "mk", text: m.ok ? "✓" : "✗", "aria-label": m.ok ? "met" : "not met" }), " " + v]);
+    };
+    const n = list[0].marks;
+    return el("div", { class: "tablebox" }, [el("table", { class: "stories" }, [
+      el("thead", {}, [el("tr", {}, ["Story", "Words right (" + n[0].need + "%)", "Words a minute (" + n[1].need + ")", "Questions (" + n[2].need + "%)", "Strong?"].map(function (h) { return el("th", { text: h, scope: "col" }); }))]),
+      el("tbody", {}, list.map(function (x) {
+        const tds = x.marks.map(cell);
+        if (x.old && x.marks[1].val != null) tds[1].appendChild(document.createTextNode(" *"));
+        return el("tr", {}, [el("td", { text: (x.title || "Story") + ", " + new Date(x.d).toLocaleDateString([], { month: "short", day: "numeric" }) })].concat(tds, [el("td", { text: x.strong ? "Yes ⭐" : "Not yet" })]));
+      })),
+    ]), list.some(function (x) { return x.old && x.marks[1].val != null; }) ? el("p", { class: "muted small", text: "* Timed the old way, which counted long stops and talk in the room, so it could run low." }) : null]);
+  }
+  /* The same news for the reader: what to work on, said kindly. */
+  function nextGoal(r) {
+    const st = E.stories(r);
+    if (!st.list.length) return null;
+    return st.hold === "pace" ? "Working on now: reading smoothly. Reading a story again is great practice."
+      : st.hold === "read" ? "Working on now: reading every word carefully."
+        : st.hold === "quiz" ? "Working on now: remembering what happened in the story." : "Your last story met every mark. Keep going!";
+  }
   function proficiencyCard(r) {
     const t = E.trailOf(r.level), lvl = C.levels[r.level], prof = E.proficiency(r), last = r.level === C.levels.length - 1;
     const multi = t.from !== t.to;
     return el("section", { class: "card", style: "display:grid;gap:10px" }, [
       el("h3", { text: multi ? "To finish this stop" : "To finish the " + t.name }),
+      lvl.kind === "grade" && E.stories(r).list.length ? el("p", { class: "muted", text: "Your last story: " + (E.stories(r).list[0].title || "a story") }) : null,
       el("ul", { class: "checks" }, prof.items.map(function (it) {
         return el("li", { class: it.ok ? "ok" : "" }, [el("span", { class: "tick", text: it.ok ? "✓" : "" }), el("span", { text: it.label }), el("span", { class: "muted small", text: it.detail })]);
       })),
       lvl.kind === "pre" ? null : el("p", {}, [el("strong", { text: cap(prof.unit) + ": " + prof.passes + " of " + prof.need + ". " }),
-        "A strong " + (lvl.kind === "grade" ? "reading" : "session") + " meets every mark above in one go, reading the whole story."]),
+        "A strong " + (lvl.kind === "grade" ? "reading" : "session") + " meets every mark above in the same " + (lvl.kind === "grade" ? "story, read all the way through." : "session.")]),
+      lvl.kind === "grade" && nextGoal(r) ? el("p", {}, [el("strong", { text: nextGoal(r) })]) : null,
       el("p", { class: "muted small", text: last ? "This is the last trail. It keeps going with new stories for as long as you like."
         : multi ? "Finish every stop to move on to the " + C.trails[C.trails.indexOf(t) + 1].name + "."
           : "There is no finish line until then. After that, the " + C.trails[C.trails.indexOf(t) + 1].name + " opens." }),
@@ -532,6 +561,8 @@
     return el("section", { class: "card" }, [
       el("div", { class: "row" }, [el("span", { style: "font-size:2.4rem;line-height:1", text: r.avatar }), el("h2", { text: r.name }), el("span", { class: "muted", text: "Age " + r.age + " · Stop " + (r.level + 1) + " of " + C.levels.length + ": " + lvl.name + " (" + lvl.band + ")" })]),
       el("ul", { class: "plain" }, E.insights(r).map(function (t) { return el("li", { text: t }); })),
+      lvl.kind === "grade" && E.stories(r).list.length ? el("div", {}, [el("h3", { text: "The last stories: " + Math.min(r.unit.passes || 0, E.bar.gradePasses) + " of " + E.bar.gradePasses + " strong readings" }),
+        el("p", { class: "muted small", text: "Only a story that meets all three marks counts. The marks are not averaged." }), storyTable(r)]) : null,
       L.planCard(r),
       el("div", { class: "grid2" }, [
         el("div", { class: "field" }, [el("label", { for: "g-level-" + r.id, text: "Stop on the trail" }), levelSel]),

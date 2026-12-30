@@ -1408,6 +1408,13 @@
       seg.frames.forEach(function (fr, i) { audio.set(fr, i * FR); });
       Ears.push(audio, final, t0, { ms: seg.frames.length * 20, peak: Math.round(seg.peak), noise: Math.round(seg.noise), cut: !!seg.cut });
     },
+    /* Is someone speaking right now? The level averaged over 100 ms against the room's own averaged
+       level: in a lived-in room a stretch can stay open long after the voice has stopped, so
+       "on" alone cannot tell a stop from reading (used for the reading clock, version 26). */
+    talking: function () {
+      const c = this.core, h = c.histAvg, cfg = this.cfg();
+      return !!c.on && h.length > 0 && h[h.length - 1] > Math.max(c.noiseAvg + cfg.margin, cfg.floor);
+    },
     flush: function (final) {
       const seg = this.core.close();
       if (seg) this.send(seg, final); else if (final) Ears.push(null, true);

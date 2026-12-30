@@ -1038,3 +1038,9 @@ body[data-subject="stem"] #scene .hill.near { height: 126px; }
 #stage.tall .act:has(.book.flow) { max-width: 1160px; padding: 12px 22px; gap: 8px; }
 #stage.tall .act:has(.book.flow) .btn { font-size: 1.1rem; padding: 9px 22px; min-height: 0; }
 #stage.tall .act:has(.book.flow) .prompt { font-size: 1.25rem; }
+
+/* Version 26: the last stories, mark by mark (Grown-ups, Readers) */
+table.stories .mk { display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; border-radius: 50%; font-weight: 800; }
+table.stories td.met .mk { background: #d8f3e3; color: #14663c; }
+table.stories td.unmet .mk { background: #fde0dc; color: #9c2413; }
+table.stories td.unmet { font-weight: 700; }

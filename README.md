@@ -49,6 +49,10 @@ A static site with no server code.
 
 Speech recognizers learn from grown-ups' voices and do poorly on young children, whose speech is still developing. So for readers Pip cannot make out, Pip does not judge words sound by sound: a quarter second of voice counts as a try, Pip praises it and says the word back, and the word is neither marked right nor wrong. What the child knows is checked by tapping instead: the letter for a sound, the word Pip says among words that look like it. This is always so at 4 and under, and is where 5- and 6-year-olds start (see version 21 below for how Pip decides after that).
 
+## What changed in version 26: a fair reading clock, and each story against its marks
+- **The clock counts time on the story only.** It runs from the first word of the story to the last. Talk before or after is left out, a stop counts for three seconds at most, and a paused microphone does not count (`E.readClock`). The session record keeps the old clock's number too (`was`).
+- **Each story against its marks.** The checklist shows the last story, not an average of four sessions, because the trail moves on one story at a time. Grown-ups, Readers lists the last stories mark by mark and names what is holding the reader back (`E.stories`, `E.holdNote`). "Expect a step up soon" shows only when it is true. The marks themselves are unchanged.
+
 ## What changed in version 25: whose turn it is, and a quicker word review
 
 - **A sign on every lesson screen**: "Listen to Pip" from the moment Pip is asked to speak until she has finished, "Your turn" the rest of the time, at once on pages she does not read.
