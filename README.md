@@ -49,6 +49,14 @@ A static site with no server code.
 
 Speech recognizers learn from grown-ups' voices and do poorly on young children, whose speech is still developing. So for readers Pip cannot make out, Pip does not judge words sound by sound: a quarter second of voice counts as a try, Pip praises it and says the word back, and the word is neither marked right nor wrong. What the child knows is checked by tapping instead: the letter for a sound, the word Pip says among words that look like it. This is always so at 4 and under, and is where 5- and 6-year-olds start (see version 21 below for how Pip decides after that).
 
+## What changed in version 27: small steps for ages 3 and 4, and My name
+- **Small steps** (`sub-small.js`): children of 3 and 4 get their own lessons in Reading, Spelling, Science, STEM, History and Bible. One short sentence and one moving picture at a time, three examples before a question, two pictures to choose from, something to touch, and something to do with a grown-up. The letter being taught is always on screen and picked out in its words. Math stays at Pre-K until five.
+- **My name**: a child up to six learns to spell their own name in five steps, from copying it to writing it.
+- Grown-ups, Readers, "Kind of lessons" switches a child between small steps and the regular lessons.
+- **Sticker book**: the stickers fit inside their albums.
+- **Math moves on.** Saving the level picker no longer wipes progress. After three lessons on one skill a child goes on either way, and the skill comes back in review or as a lesson later. Dots can be tapped to count them.
+- Tests: `tests/small.test.js`, and small-steps lessons in `tests/subjects.browser.js`.
+
 ## What changed in version 26: a fair reading clock, and each story against its marks
 - **The clock counts time on the story only.** It runs from the first word of the story to the last. Talk before or after is left out, a stop counts for three seconds at most, and a paused microphone does not count (`E.readClock`). The session record keeps the old clock's number too (`was`).
 - **Each story against its marks.** The checklist shows the last story, not an average of four sessions, because the trail moves on one story at a time. Grown-ups, Readers lists the last stories mark by mark and names what is holding the reader back (`E.stories`, `E.holdNote`). "Expect a step up soon" shows only when it is true. The marks themselves are unchanged.

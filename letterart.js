@@ -161,7 +161,7 @@
 
   /* Points along each stroke, for tracing and checking. Needs the page (getPointAtLength). */
   A.points = function (l, step) {
-    const d = A.letters[l];
+    const d = A.caps && A.caps[l] ? { strokes: A.caps[l] } : A.letters[l];
     if (!d || typeof document === "undefined") return [];
     const s = svg("svg", { viewBox: "0 0 100 124", width: 0, height: 0 });
     s.style.position = "absolute"; s.style.left = "-9999px";

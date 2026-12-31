@@ -108,9 +108,9 @@
   }, "🔁");
 
   /* ================= Kindergarten ================= */
-  skill(1, "k_count20", "Counting to 20", "A ten frame holds ten. When one frame is full, we start another. One full ten and some more makes a teen number.", (R) => {
+  skill(1, "k_count20", "Counting to 20", "Touch each dot to count it. A full frame has ten. One full ten and some more makes a teen number.", (R) => {
     const n = ri(R, 11, 20);
-    return { q: "How many dots?", vis: { k: "tenframe", n: n }, ans: n, range: [10, 20], why: n === 20 ? "Two full tens make 20." : "One full ten and " + (n - 10) + " more makes " + n + "." };
+    return { q: "How many dots?", vis: { k: "tenframe", n: n, count: true }, ans: n, range: [10, 20], why: n === 20 ? "Two full tens make 20." : "One full ten and " + (n - 10) + " more makes " + n + "." };
   }, "🔢");
   skill(1, "k_order", "Before and after", "Numbers have neighbors. The number just after is one more. The number just before is one less.", (R) => {
     const n = ri(R, 2, 19), after = R() < 0.5;
@@ -728,8 +728,35 @@
      24, so a place saved before then is moved to the start of the same grade, once. */
   const OLD_START = { 0: 0, 8: 1, 19: 2, 30: 3, 42: 4, 58: 5, 72: 6, 84: 7, 93: 8, 101: 9 };
   const gradeStart = function (g) { return SK.filter((s) => s.g === g)[0].i; };
-  const placed = function (st) { if (st.v !== 2) { if (OLD_START[st.from] != null) st.from = gradeStart(OLD_START[st.from]); st.v = 2; } return st; };
-  const curOf = function (st) { placed(st); for (let i = st.from; i < SK.length; i++) if (!(st.sk[SK[i].id] && st.sk[SK[i].id].m)) return SK[i]; return null; };
+  const placed = function (st) { if (st.v !== 2) { if (OLD_START[st.from] != null) st.from = gradeStart(OLD_START[st.from]); st.v = 2; } if (!st.fix27) { st.fix27 = 1; restore(st); } return st; };
+  /* Version 27, once: saving the level picker used to wipe the progress on the skill in hand, even
+     when the level was not changed. A five-year-old had "Counting to 20" as if new, day after day.
+     The lesson log still knows, so the skill in hand gets its lessons back. */
+  const restore = function (st) {
+    const sk = SK.slice(st.from).filter((s) => !(st.sk[s.id] && st.sk[s.id].m))[0];
+    if (!sk) return;
+    const L = (st.log || []).filter((x) => x.t === sk.name && x.of), k = info(st, sk.id);
+    if (L.length <= k.n) return;
+    const z = L[L.length - 1];
+    k.n = L.length; k.last = z.ok / z.of; k.sum = L.reduce((a, x) => a + x.ok / x.of, 0); k.pass = z.ok / z.of >= 0.75 ? 1 : 0;
+    moveOn(st, k, z.d);
+  };
+  /* When a skill is done with, for now (version 27; before, it took two good lessons in a row, and a
+     child right two times in three could stay on one skill for weeks):
+     - two good lessons in a row, and it is mastered;
+     - after three lessons, a child who is right about two times in three goes on. The skill comes back in review, and
+       two misses there bring it back as a lesson;
+     - after three lessons with less than that, it is set aside for three lessons, then tried again. */
+  const moveOn = function (st, k, now) {
+    if (k.pass >= 2 || (k.n >= 3 && k.sum != null && k.sum / k.n >= 0.65)) { k.m = now; k.b = 1; k.d = SUB.day0(now) + 86400000; delete k.wait; return "done"; }
+    if (k.n >= 3 && k.n % 3 === 0) { k.wait = (st.n || 0) + 4; return "later"; }
+    return "";
+  };
+  const curOf = function (st) {
+    placed(st);
+    const open = SK.slice(st.from).filter((s) => !(st.sk[s.id] && st.sk[s.id].m));
+    return open.filter((s) => !(st.sk[s.id] && st.sk[s.id].wait > (st.n || 0)))[0] || open[0] || null;
+  };
   /* A problem becomes a step: choices for the youngest, a number pad once numbers can be typed. */
   function toStep(p, r, sk, rng, extra) {
     const age = r.age || 7, base = { key: sk.id, sid: sk.id, vis: p.vis || null, why: p.why, hint: p.hint || null };
@@ -776,6 +803,14 @@
     for (let i = 0; i < 90; i++) { let x = f[2](rng); for (let k = 0; k < 6 && i && x[0] === list[i - 1][0]; k++) x = f[2](rng); list.push(x); }
     return { t: "sprint", fid: f[0], title: f[1], facts: list, best: (best[f[0]] || {}).n || 0, secs: 60 };
   };
+  /* Ages 3 and 4 stay with the Pre-K skills (version 27): when they are all done, one comes back each
+     day. Teen numbers and written sums wait for kindergarten age. */
+  const curFor = function (r, st, rng) {
+    const c = curOf(st);
+    if (!SUB.small || !SUB.small(r) || (c && c.g === 0)) return c;
+    const pre = SK.filter((s) => s.g === 0);
+    return pre[rng ? Math.floor(rng() * pre.length) : (st.n || 0) % pre.length];
+  };
   const def = SUB.add({
     id: "math", name: "Math", icon: "🔢", skills: SK, grades: GRADES,
     about: "A ladder of " + "skills from counting to algebra. A new skill starts with a quick check; a child who already knows it moves straight on. Otherwise Pip shows the idea and a worked example, then gives practice with the reason after every answer.",
@@ -783,7 +818,7 @@
     current: function (r) { return curOf(SUB.state(r, "math")); },
     plan: function (r, now, rng) {
       const st = SUB.state(r, "math"), age = r.age || 7, wee = age <= 4, young = age <= 7;
-      const nPrac = wee ? 5 : young ? 6 : 8, nRev = wee ? 1 : young ? 2 : 3, steps = [], cur = curOf(st);
+      const nPrac = wee ? 5 : young ? 6 : 8, nRev = wee ? 1 : young ? 2 : 3, steps = [], cur = curFor(r, st, rng);
       const plan = { title: cur ? cur.name : "Mixed review", pic: cur ? cur.pic : "🏆", minutes: wee ? 4 : young ? 7 : 10, steps: steps, skill: cur ? cur.id : null, tested: [], say: cur ? cur.name : "a mix of everything you know" };
       const dueIds = Object.keys(st.sk).filter((id) => BY[id] && st.sk[id].m && st.sk[id].d <= now).sort((a, b) => st.sk[a].d - st.sk[b].d);
       (cur ? dueIds.slice(0, nRev) : shuffle(rng, Object.keys(st.sk).filter((id) => BY[id] && st.sk[id].m)).slice(0, 8)).forEach((id, i) => {
@@ -839,18 +874,25 @@
       if (plan.tested.length) msg = "Already known: " + plan.tested.map((id) => BY[id].name).join(", ") + ".";
       if (plan.skill && pOf) {
         const k = info(st, plan.skill), score = pOk / pOf, sk = BY[plan.skill];
+        const was = k.last;
         k.n++; k.last = score;
+        /* (a skill begun before version 27 has no sum yet: its last score stands for the lessons before) */
+        k.sum = (k.sum != null ? k.sum : (k.n - 1) * (was == null ? score : was)) + score;
         if (score >= 0.75) k.pass++; else k.pass = 0;
-        if (k.pass >= 2 || (k.n === 1 && score >= 0.9 && !plan.failedPre)) {
+        if (k.n === 1 && score >= 0.9 && !plan.failedPre) k.pass = 2;
+        const go = moveOn(st, k, now);
+        if (go === "done") {
           k.m = now; k.b = 1; k.d = day0 + 86400000;
           const nxt = curOf(st);
-          msg += (msg ? " " : "") + "Skill mastered: " + sk.name + "." + (nxt ? " Next: " + nxt.name + "." : " That is every skill on the ladder!");
-        } else msg += (msg ? " " : "") + (score >= 0.75 ? "One more good lesson like this and the skill is mastered." : score < 0.6 ? "We will practice this again next time, with the example first." : "A little more practice next time.");
+          msg += (msg ? " " : "") + (k.pass >= 2 ? "Skill mastered: " + sk.name + "." : "Good work on " + sk.name + ". It will come back in review.") + (nxt ? " Next: " + nxt.name + "." : " That is every skill on the ladder!");
+        } else if (go === "later") msg += (msg ? " " : "") + "We will try something new next time, and come back to " + sk.name + " soon.";
+        else msg += (msg ? " " : "") + (score >= 0.75 ? "One more good lesson like this and the skill is mastered." : score < 0.6 ? "We will practice this again next time, with the example first." : "A little more practice next time.");
       }
       return { ok: ok, of: of, msg: msg };
     },
     status: function (r) {
-      const st = SUB.state(r, "math"), cur = curOf(st);
+      const st = SUB.state(r, "math"), cur = curFor(r, st), top = curOf(st);
+      if (cur && top !== cur) return { level: GRADES[0], title: "Counting and shapes, all mixed", pic: "🔢", sub: "Every Pre-K skill is done. Each day one comes back.", minutes: 4, trail: [] };
       if (!cur) return { level: "Grade 8", title: "Every skill mastered", pic: "🏆", sub: "Lessons are now a mixed review of everything.", minutes: 10, trail: [] };
       const mine = SK.filter((s) => s.g === cur.g), done = mine.filter((s) => st.sk[s.id] && st.sk[s.id].m).length, k = st.sk[cur.id];
       return { level: GRADES[cur.g], title: cur.name, pic: cur.pic, sub: "Skill " + (mine.indexOf(cur) + 1) + " of " + mine.length + " in " + GRADES[cur.g] + (k && k.pass === 1 ? ". One good lesson to go." : "."), minutes: (r.age || 7) <= 4 ? 4 : (r.age || 7) <= 7 ? 7 : 10,
@@ -858,7 +900,7 @@
     },
     levels: function () { return GRADES.map((g, i) => ({ id: String(i), name: g })); },
     levelOf: function (r) { const c = curOf(SUB.state(r, "math")); return String(c ? c.g : 9); },
-    setLevel: function (r, id) { const st = SUB.state(r, "math"), first = SK.filter((s) => s.g === +id)[0]; if (first) { st.from = first.i; st.v = 2; SK.forEach((s) => { if (s.i >= first.i && st.sk[s.id]) delete st.sk[s.id]; }); } },
+    setLevel: function (r, id) { const st = SUB.state(r, "math"), first = SK.filter((s) => s.g === +id)[0]; if (first && def.levelOf(r) !== String(id)) { st.from = first.i; st.v = 2; SK.forEach((s) => { if (s.i >= first.i && st.sk[s.id]) delete st.sk[s.id]; }); } },
     warm: function (r) { const p = def.plan(r, Date.now(), SUB.rng(7)); return p.steps.slice(0, 2); },
   });
   def.toStep = toStep;
@@ -873,7 +915,16 @@
     for (let f = 0; f < frames; f++) for (let i = 0; i < 10; i++) {
       const x = 8 + f * 262 + (i % 5) * 48, y = 8 + Math.floor(i / 5) * 48, k = f * 10 + i;
       kids.push(s("rect", { x: x, y: y, width: 48, height: 48, fill: "#fff", stroke: INK, "stroke-width": 3 }));
-      if (k < total) kids.push(s("circle", { cx: x + 24, cy: y + 24, r: 16, fill: k < (v.n || 0) ? BLUE : ORANGE }));
+      if (k < total) {
+        const dot = s("circle", { cx: x + 24, cy: y + 24, r: 16, fill: k < (v.n || 0) ? BLUE : ORANGE });
+        kids.push(dot);
+        /* Counting: a tapped dot turns and wears its number, so none is counted twice. */
+        if (v.count) {
+          const num = s("text", { x: x + 24, y: y + 31, "text-anchor": "middle", "font-size": 19, "font-weight": 800, fill: "#fff", "pointer-events": "none" });
+          dot.style.cursor = "pointer"; kids.push(num);
+          dot.addEventListener("click", function () { if (num.textContent) return; const n = (dot.ownerSVGElement.__n = (dot.ownerSVGElement.__n || 0) + 1); num.textContent = String(n); dot.setAttribute("fill", "#2e9e5b"); if (RR.platform) { RR.platform.Sfx.wake(); RR.platform.Sfx.tone([[380 + n * 22, 0.07]]); } });
+        }
+      }
     }
     return box(frames * 262, 112, kids);
   };

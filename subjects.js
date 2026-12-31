@@ -39,6 +39,8 @@
       .sort(function (a, b) { return rev[a].d - rev[b].d || (a < b ? -1 : a > b ? 1 : 0); }).slice(0, max || 99);
   };
   SUB.speaks = function (r) { return (r.age || 7) <= 7; };
+  /* Small steps (sub-small.js, version 27): the lessons for ages 3 and 4. A grown-up can choose otherwise. */
+  SUB.small = function (r) { return !!SUB.sm && (r.small != null ? !!r.small : (r.age || 7) <= 4); };
 
   /* ---------- Numbers as words, so Pip says "seven plus five", not symbols ---------- */
   const ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
@@ -339,6 +341,13 @@
     if (!st) return [];
     if (st.t === "spell") return spellLines(st);
     if (st.t === "verse") return [st.text];
+    if (st.t === "show") return [].concat.apply([], st.frames.slice(0, 5).map(function (f) { return f.say; }));
+    if (st.t === "pick") return [st.q].concat(st.quietOpts ? [] : st.names.map(function (n) { return cap(n) + "."; }));
+    if (st.t === "nameshow") return st.lines;
+    if (st.t === "touch") return [st.q].concat(st.items.map(function (x) { return x[2]; }));
+    if (st.t === "stack") return [st.q];
+    if (st.t === "namebuild") return ["Now you spell it. Tap the letters.", "First, find the " + st.name[0] + "."];
+    if (st.t === "trace") return [st.say + " Watch."];
     if (!auto) return [];
     if (st.t === "card") return [st.say || st.text];
     if (st.t === "q") return [st.say || SUB.speakable(st.q)].concat(st.quietOpts ? [] : (st.sayC || st.c).map(function (c) { return cap(String(c)) + "."; }));
@@ -735,7 +744,7 @@
       el("ol", { class: "sublist steps" }, st.steps.map(function (x) { return el("li", { text: x }); })),
       el("div", { class: "row center" }, [later, did]),
     ]);
-    if (auto) Voice.say("Here is something to try with a grown-up. " + st.title + ". A grown-up can read the steps to you.", { quiet: true });
+    if (auto) Voice.say(st.say ? st.say : "Here is something to try with a grown-up. " + st.title + ". A grown-up can read the steps to you.", { quiet: true });
     const pick = await kit.until(run, new Promise(function (res) { did.addEventListener("click", function () { res(true); }); later.addEventListener("click", function () { res(false); }); }));
     if (pick) { kit.star(run); Sfx.good(); P.burst(did, 14); await kit.until(run, pause(600)); }
     return {};
@@ -1009,7 +1018,7 @@
         el("p", { text: "Pip moves a child up as lessons are passed. Change this only if the work is clearly too easy or too hard." }),
         sel,
         el("div", { class: "row" }, [
-          el("button", { class: "btn", type: "button", text: "Save", onclick: function () { def.setLevel(r, sel.value); P.saveReader(r); RR.app.closeModal(); RR.app.showReader(r); } }),
+          el("button", { class: "btn", type: "button", text: "Save", onclick: function () { if (sel.value !== def.levelOf(r)) def.setLevel(r, sel.value);          /* saving the same level changes nothing (version 27) */ P.saveReader(r); RR.app.closeModal(); RR.app.showReader(r); } }),
           el("button", { class: "btn quiet", type: "button", text: "Cancel", onclick: RR.app.closeModal }),
         ]),
       ]);
@@ -1061,6 +1070,9 @@
         el("div", { class: "tablebox" }, [el("table", {}, [el("tr", {}, ["Subject", "Now on", "Lessons", "Last lesson"].map(function (h) { return el("th", { text: h }); }))].concat(SUB.list.map(function (d) {
           const st = SUB.state(r, d.id), info = d.status(r, Date.now()), last = st.log[st.log.length - 1];
           return el("tr", {}, [el("td", { text: d.icon + " " + d.name }), el("td", { text: info.level + ": " + info.title }), el("td", { text: String(st.n) }), el("td", { text: last ? day(last.d) + (last.of ? ", " + last.ok + " of " + last.of + " right first time" : "") : "–" })]);
+        }), (SUB.small(r) ? ["pre"] : []).concat(SUB.sm && SUB.sm.canName(r) && (r.age || 7) <= 6 ? ["myname"] : []).map(function (id) {
+          const d = SUB.by[id], st = SUB.state(r, id), info = d.status(r), last = st.log[st.log.length - 1];
+          return el("tr", {}, [el("td", { text: d.icon + " " + d.name }), el("td", { text: info.level + ": " + info.title }), el("td", { text: String(st.n) }), el("td", { text: last ? day(last.d) + (last.of ? ", " + last.ok + " of " + last.of + " right first time" : "") : "–" })]);
         })))]),
       ]);
     });
@@ -1071,6 +1083,7 @@
         "Questions come back later, further apart each time (after 1, 3, 7, 16 and 35 days). Bringing an answer back from memory is what makes it last.",
         "Math and spelling move up only when a skill is solid (two good lessons, or one excellent first try), and old skills are mixed back in.",
         "Children 7 and under hear everything read aloud. Older children read for themselves and can press “Read it to me”.",
+        "Ages 3 and 4 get small steps: one short sentence and one moving picture at a time, three examples before any question, two pictures to choose from, and something to do with a grown-up at the end.",
         "Stars from every subject add to the same total as reading.",
       ].map(function (t) { return el("li", { text: t }); })),
     ].concat(SUB.list.filter(function (d) { return d.about; }).map(function (d) { return el("p", { class: "small" }, [el("strong", { text: d.icon + " " + d.name + ": " }), d.about]); })));

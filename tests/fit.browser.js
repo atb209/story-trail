@@ -49,20 +49,22 @@ async function main() {
     await page.goto(base);
     await page.waitForFunction(function () { return window.RR && window.RR.platform && window.RR.platform.S.capsReady && window.RR.subjects && window.RR.subjects.start; });
     if (fontCss) { await page.addStyleTag({ content: fontCss }); await page.evaluate(function () { return document.fonts.ready; }); await page.evaluate(function () { return Promise.all([document.fonts.load("800 20px Grandstander"), document.fonts.load("400 20px Andika"), document.fonts.load("700 20px Andika")]); }); }
-    for (const age of [9, 5]) {
+    for (const age of (process.env.AGES || "9,5,3").split(",").map(Number)) {
       const out = await page.evaluate(async function (o) {
         const RR = window.RR, P = RR.platform, S = P.S, E = RR.engine, SUB = RR.subjects, L = RR.lessons, kit = L.kit;
         P.Voice.say = function () { return Promise.resolve(); }; P.Voice.prime = function () {}; P.Sfx.good = P.Sfx.bad = P.Sfx.win = function () {};
         const frame = function () { return new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(r); }); }); };
         const stage = document.getElementById("stage"); stage.classList.add("subrun");
         const bad = [], stats = { steps: 0, fit1: 0, fit2: 0, zoomed: 0, minZoom: 1, kinds: {} }, tight = [];
-        const r = E.newReader({ name: "Fit", age: o.age, avatar: "🦊" }); r.placed = true;
+        const r = E.newReader({ name: o.age === 3 ? "Christopher" : "Fit", age: o.age, avatar: "🦊" }); r.placed = true;
         document.body.dataset.age = o.age <= 7 ? "young" : "older";
-        for (const def of SUB.list) {
+        for (const def of SUB.list.concat(o.age === 3 ? [SUB.by.pre, SUB.by.myname] : [])) {
           let now = Date.now(), n = 0;
           const seen = {};
           for (; n < o.lessons; n++) {
             const rng = SUB.rng(n * 7919 + 11), plan = def.plan(r, now, rng), res = [];
+            /* Small steps: every picture of a show is a screen of its own. */
+            if (plan.small) plan.steps = [].concat.apply([], plan.steps.map(function (x) { return x.t === "show" ? x.frames.map(function (f, k) { return { t: "show", title: x.title + (k ? " " + (k + 1) : ""), bg: x.bg, frames: [f] }; }) : [x]; }));
             const sig = plan.steps.map(function (s) { return s.t + ":" + (s.key || s.title || s.q || "").slice(0, 30); }).join("|");
             /* the lessons have come round to ones already measured: this subject is done */
             if (seen[sig]) { if (++seen.__again >= 3) break; } else { seen[sig] = 1; seen.__again = 0; }
@@ -84,6 +86,9 @@ async function main() {
                 Array.prototype.forEach.call(act.querySelectorAll("button, input, .numdisp, .choices, svg, p, h2"), function (b) { const rc = b.getBoundingClientRect(); if (!rc.width || !rc.height) return; low = Math.max(low, rc.bottom - sb.bottom); wide = Math.max(wide, rc.right - innerWidth, -rc.left); });
                 wide = Math.max(wide, document.documentElement.scrollWidth - innerWidth);
               }
+              /* Nothing on a small-steps picture may stick out of its frame (measured standing still). */
+              const sm = act && act.querySelector(".smstage");
+              if (sm) { const o2 = sm.getBoundingClientRect(); Array.prototype.forEach.call(sm.querySelectorAll(".smemo, .smword, .smletter, .smname"), function (b) { b.style.animation = "none"; const rc = b.getBoundingClientRect(); wide = Math.max(wide, rc.right - o2.right, o2.left - rc.left); low = Math.max(low, rc.bottom - o2.bottom, o2.top - rc.top); }); }
               stats.steps++; stats.kinds[st.t] = (stats.kinds[st.t] || 0) + 1;
               if (fit.level >= 1) stats.fit1++; if (fit.level >= 2) stats.fit2++; if (fit.zoom < 1) { stats.zoomed++; stats.minZoom = Math.min(stats.minZoom, fit.zoom); }
               const where = def.id + " lesson " + (n + 1) + " step " + (i + 1) + " (" + st.t + "): " + (st.title || st.q || st.text || st.word || "").slice(0, 60);

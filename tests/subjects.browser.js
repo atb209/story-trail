@@ -79,6 +79,14 @@ function installPupil() {
       if (go) go.click();
       return;
     }
+    if (x.t === "touch") { const b = x.next(); if (b && !b.disabled) b.click(); return; }
+    if (x.t === "act") {
+      const box = stage().querySelector(".choices");
+      if (box && run.answerIdx != null && box.classList.contains("ready")) { const b = box.querySelectorAll(".choice")[run.answerIdx]; if (b && !b.disabled) b.click(); return; }
+      const b = primary(); if (b) b.click(); else { const g = Array.prototype.filter.call(stage().querySelectorAll("button:not([disabled])"), function (y) { return !y.hidden && /Next page|The end/.test(y.textContent); })[0]; if (g) g.click(); }
+      return;
+    }
+    if (x.t === "tiles" && x.wrong && slip()) { const w = x.wrong(); if (w) return w.click(); }
     if (x.t === "order" || x.t === "sort" || x.t === "tiles") { const b = x.next(); if (b && !b.disabled) b.click(); return; }
     if (x.t === "verse") { if (x.read && !x.read.disabled && x.read.isConnected) x.read.click(); return; }
     if (x.t === "robot") { const go = primary(); if (go) return go.click(); if (!stage().querySelector(".rchip:not(.empty)")) x.solve(); return; }
@@ -199,7 +207,26 @@ async function main() {
       await page.evaluate(function () { window.__skew += 86400000; });
     }
   }
+  /* Version 27: the reading page of a three-year-old, and My name, played through. */
+  for (const w of [["Hana", "pre", 0], ["Hana", "pre", 0.4], ["Hana", "pre", 0], ["Hana", "myname", 0], ["Hana", "myname", 0.6], ["Hana", "myname", 0], ["Hana", "myname", 0], ["Jay", "myname", 0]]) {
+    const n0 = await page.evaluate(function (o) { const RR = window.RR, r = RR.platform.S.readers.filter(function (x) { return x.name === o[0]; })[0]; RR.subjects.choose(r, "reading"); RR.app.showReader(r); window.__pupil.wrong = o[2]; window.__pupil.on = true; const n = RR.subjects.state(r, o[1]).n;
+      const b = o[1] === "pre" ? document.querySelector(".subhome [data-primary]") : document.getElementById("nameGo"); if (b) b.click(); return b ? n : -1; }, w);
+    let why = n0 < 0 ? "no button" : "", t0 = Date.now(), last = "", at = Date.now();
+    while (!why) {
+      const s = await page.evaluate(function () { const S = window.RR.platform.S, run = S.run, g = document.getElementById("stage"); return { run: !!run, i: run ? run.i : -1, t: run && run.acts[run.i] ? run.acts[run.i].t : "", text: g.textContent.slice(0, 100), err: /Something went wrong/.test(g.textContent) }; });
+      if (s.err) why = "error screen"; if (!s.run) break;
+      if (SHOTS && s.t && !shot[w[1] + "-" + s.t]) { shot[w[1] + "-" + s.t] = 1; await page.waitForTimeout(150); await page.screenshot({ path: path.join(SHOTS, w[1] + "-" + s.t + ".png") }); }
+      const sig = s.i + s.t + s.text; if (sig !== last) { last = sig; at = Date.now(); }
+      if (Date.now() - at > 25000 || Date.now() - t0 > 200000) why = "stuck at " + s.t + ": " + s.text;
+      await page.waitForTimeout(40);
+    }
+    const n1 = await page.evaluate(function (o) { const RR = window.RR, r = RR.platform.S.readers.filter(function (x) { return x.name === o[0]; })[0], st = RR.subjects.state(r, o[1]); return { n: st.n, lv: st.lv, home: !!document.querySelector(".subject.on"), saved: JSON.parse(localStorage.getItem("storytrail.web.v1")).readers.filter(function (x) { return x.name === o[0]; })[0].subj[o[1]].n }; }, w);
+    ok(!why && n1.n === n0 + 1 && n1.saved === n1.n && n1.home, w[0] + " " + w[1] + ": runs to the end and is saved " + (why || JSON.stringify(n1)));
+    if (why) { await page.evaluate(function () { if (window.RR.platform.S.run) window.RR.lessons.stop(); }); await page.waitForTimeout(400); }
+    await page.evaluate(function () { window.__skew += 86400000; });
+  }
   const seen = await page.evaluate(function () { return window.__pupil.seen; });
+  ok(["show", "pick", "touch", "stack", "trace", "nameshow", "namebuild", "act"].every(function (t) { return seen[t] > 0; }), "every kind of small step was met");
   ok(["card", "q", "num", "spell"].every(function (t) { return seen[t] > 0; }), "kinds of step met: " + Object.keys(seen).join(", "));
   const slips = await page.evaluate(function () { return window.__pupil.slips; });
   ok(slips > 5, "wrong answers were tried on purpose: " + slips);
@@ -305,6 +332,20 @@ async function main() {
   ok(ui.readingOn && ui.mathOn, "tapping a subject switches the page and is remembered");
   ok(ui.hidden, "a subject turned off in Grown-ups is hidden from the children");
   ok(ui.cards >= 5 && ui.toggles === subjects.length && ui.rows >= 3 * (subjects.length + 1) && ui.levels, "Grown-ups: Subjects tab has switches, a table for each child, and levels");
+
+  /* Version 27: every sticker and every count stays inside its own album, at any window size. */
+  for (const w of [1536, 1366, 1024, 820, 600]) {
+    await page.setViewportSize({ width: w, height: 700 });
+    const out = await page.evaluate(async function () {
+      const RR = window.RR, r = RR.platform.S.readers[1]; RR.subjects.choose(r, "reading"); RR.app.showReader(r);
+      const b = Array.prototype.filter.call(document.querySelectorAll("button"), function (x) { return /Show all .* albums/.test(x.textContent); })[0]; if (b) b.click();
+      const A = Array.prototype.slice.call(document.querySelectorAll(".album")); let bad = 0;
+      A.forEach(function (a) { const o = a.getBoundingClientRect(); a.querySelectorAll(".slot, .name, .name *").forEach(function (s) { const q = s.getBoundingClientRect(); if (q.right > o.right + 0.5 || q.left < o.left - 0.5 || q.bottom > o.bottom + 0.5) bad++; }); A.forEach(function (c) { if (c !== a) { const q = c.getBoundingClientRect(); if (q.left < o.right - 0.5 && q.right > o.left + 0.5 && q.top < o.bottom - 0.5 && q.bottom > o.top + 0.5) bad++; } }); });
+      return { n: A.length, bad: bad, wide: document.documentElement.scrollWidth <= innerWidth };
+    });
+    ok(out.n >= 10 && out.bad === 0 && out.wide, "sticker book fits at " + w + " wide: " + JSON.stringify(out));
+  }
+  await page.setViewportSize({ width: 1366, height: 660 });
 
   /* A backup file carries the subjects, and a reload keeps them. */
   const keep = await page.evaluate(function () {

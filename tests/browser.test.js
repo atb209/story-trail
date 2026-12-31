@@ -325,7 +325,8 @@ async function main() {
     const mid = mk("Jay", 5, 1, { sessionCount: 3, stars: 39, stickers: ["🦋"], unit: { ptrW: 4, ptrS: 3, passes: 0, low: 1, n: 2, intro: ["s", "a", "t", "p", "i", "n"] }, words: { sat: { box: 1, due: 3, miss: 2, last: 2 } }, rules: { cvc: 2 }, patterns: { cvc: [15, 4] }, pm: { cvc: 6.3 } });
     "satpinmdgockeurhbfljvwxyzq".split("").forEach(function (l) { mid.letters[l] = [3, 3]; });
     ["blend", "first", "rhyme", "syll"].forEach(function (k) { mid.pa[k] = [4, 4, 1]; });
-    const wee = mk("Hana", 3, 1, { sessionCount: 4, stars: 23, stickers: ["🦋"], unit: { ptrW: 3, ptrS: 0, passes: 0, low: 0, n: 2, intro: ["s", "p", "i", "n", "a", "t"] }, pa: { blend: [8, 7, 2], syll: [6, 6, 1], rhyme: [6, 4, 1], first: [4, 2, 0] } });
+    /* (the regular reading lessons for a three-year-old, which a grown-up can still choose: small steps are played in subjects.browser.js) */
+    const wee = mk("Hana", 3, 1, { small: false, sessionCount: 4, stars: 23, stickers: ["🦋"], unit: { ptrW: 3, ptrS: 0, passes: 0, low: 0, n: 2, intro: ["s", "p", "i", "n", "a", "t"] }, pa: { blend: [8, 7, 2], syll: [6, 6, 1], rhyme: [6, 4, 1], first: [4, 2, 0] } });
     "sapintdm".split("").forEach(function (l) { wee.letters[l] = [3, 3]; });
     const seed = JSON.stringify({ readers: [big, mid, wee], deleted: [], settings: { voice: "af_heart", mood: 0.3, gaps: true, strict: "standard", young: true, sayAs: {}, apiKey: "", checks: {}, setup: true, pin: "2468", pace: {} } });
     const t = await open(seed), page = t.page;

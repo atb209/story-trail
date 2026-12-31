@@ -195,8 +195,9 @@
       run.answerIdx = o.answer;
       const buttons = o.choices.map(function (c, i) {
         return el("button", { class: "choice " + (o.kind || "pic"), type: "button", onclick: function () { pick(i); } },
-          [c.emoji ? el("span", { class: "emo", text: c.emoji }) : null, el("span", { text: c.label })]);
+          c.node ? [c.node] : [c.emoji ? el("span", { class: "emo", text: c.emoji }) : null, el("span", { text: c.label })]);
       });
+      if (o.choices[0] && o.choices[0].node) buttons.forEach(function (b, i) { b.setAttribute("aria-label", o.choices[i].label); });
       const box = el("div", { class: "choices" + (o.kind === "text" ? " col" : "") }, buttons);
       /* The small words being talked about ("straw" + "berry"), each lit while it is said. */
       const partCards = (o.parts || []).map(function (w) { return partCard(w); });
@@ -282,6 +283,7 @@
         tries++; lastWrong = now;
         buttons[i].classList.add("wrong"); buttons[i].disabled = true; Sfx.bad();
         run.fast = fast ? (run.fast || 0) + 1 : 0;
+        if (o.showRight) buttons[o.answer].classList.add("glow");          /* small steps: the right one shows itself while Pip says why */
         const again = o.onWrong ? o.onWrong(i) : "Not yet. Try again.";
         const said = run.fast >= 2 ? ["Slow down. Take your time and think."].concat(again) : o.guide != null ? "Tap the one that is glowing." : again;
         run.fast = run.fast >= 2 ? 0 : run.fast;
@@ -622,7 +624,8 @@
   const SVGNS = "http://www.w3.org/2000/svg";
   function sv(tag, attrs) { const n = document.createElementNS(SVGNS, tag); Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); }); return n; }
   function writePad(l) {
-    const art = ART(), d = art.letters[l], pts = art.points(l, 2.5);
+    /* (a capital has its strokes in art.caps and takes its colour from the small letter) */
+    const art = ART(), up = art.caps && art.caps[l], d = up ? { strokes: up, color: art.letters[l.toLowerCase()].color } : art.letters[l], pts = art.points(l, 2.5);
     const wrap = el("div", { class: "wpad" });
     const g = sv("svg", { viewBox: "0 0 100 124", class: "padsvg" });
     [[12, "4 4", "#c5cee0"], [48, "4 4", "#9fb0d0"], [96, "", "#6b7fae"], [116, "4 4", "#dfe5ef"]].forEach(function (ln) {
@@ -3647,7 +3650,7 @@
   const warmedFor = {};
   L.idleWarm = function (readers) {
     if (!Voice.prime || !Voice.ready || !Voice.ready()) return;
-    (readers || []).forEach(function (r) {
+    (readers || []).filter(function (r) { return !(RR.subjects && RR.subjects.small(r)); }).forEach(function (r) {
       try {
         const sig = P.paceBand(r.age || 8) + "|" + (r.speed || 0) + "|" + r.level + "|" + JSON.stringify((S.settings.pace || {})[P.paceBand(r.age || 8)] || {});
         if (warmedFor[r.id] === sig) return;
@@ -3951,5 +3954,5 @@
   };
   L.placement = L.evaluate;
   /* The pieces the other subjects build their lessons from (subjects.js). */
-  L.kit = { act: act, until: until, click: click, star: star, gate: gate, ask: ask, ahead: ahead, makeRun: makeRun, mount: mount, CANCEL: CANCEL, BACK: BACK, nav: nav, navReset: navReset };
+  L.kit = { act: act, until: until, click: click, star: star, gate: gate, ask: ask, ahead: ahead, makeRun: makeRun, mount: mount, CANCEL: CANCEL, BACK: BACK, nav: nav, navReset: navReset, writePad: writePad, A: A };
 })();

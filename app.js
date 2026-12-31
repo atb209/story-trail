@@ -140,7 +140,7 @@
           el("span", { class: "mini" }, [el("span", { text: "⭐ " + rw.stars }), rw.streak >= 2 ? el("span", { text: "🔥 " + rw.streak }) : null, rw.prizes.length ? el("span", { class: "st", title: rw.prizes[rw.prizes.length - 1].name, text: rw.prizes[rw.prizes.length - 1].icon }) : null]),
           last.length ? el("span", { class: "mini st", "aria-label": rw.stickers + " stickers", text: last.join(" ") }) : null,
           rw.next ? el("div", { class: "meter", title: (rw.next.at - rw.stars) + " more stars for " + rw.next.name }, [el("span", { style: "width:" + Math.max(4, rw.pct) + "%" })]) : null,
-          el("span", { class: "small", text: E.trailOf(r.level).name + ": " + lvl.name }),
+          el("span", { class: "small", text: RR.subjects && RR.subjects.small(r) ? "Getting ready to read" : E.trailOf(r.level).name + ": " + lvl.name }),
           rw.today ? el("span", { class: "small todaydone", text: "✅ Read today" }) : el("span", { class: "muted small", text: r.sessions.length ? "Last read " + day(r.sessions[0].d) : "Ready for a first session" }),
         ]));
       });
@@ -203,7 +203,7 @@
       el("h3", { text: "Stars and prizes" }), prize, won, week,
       el("h3", { text: "Sticker book" }), albums, more,
       rw.extras.length ? el("div", { class: "row" }, [el("span", { class: "muted small", text: "Earlier stickers:" }), el("span", { text: rw.extras.join(" ") })]) : null,
-      el("p", { class: "muted small", text: "Finish the reading to pick a new sticker." }),
+      el("p", { class: "muted small", text: "Finish a lesson to pick a new sticker." }),
       el("h3", { text: "Badges" }),
       el("div", { class: "status" }, have.map(function (b) { return el("span", { class: "chip badge on", text: b.icon + " " + b.name }); })
         .concat(next.map(function (b) { return el("span", { class: "chip badge off", title: "Not yet", text: b.icon + " " + b.name }); }))),
@@ -288,6 +288,12 @@
           : "There is no finish line until then. After that, the " + C.trails[C.trails.indexOf(t) + 1].name + " opens." }),
     ]);
   }
+  /* Small steps for ages 3 and 4, or the regular lessons: by age unless a grown-up says otherwise. */
+  function smallSel(r) {
+    const sel = el("select", { id: "g-small-" + r.id }, [option("", "By age (now: " + ((r.age || 7) <= 4 ? "small steps" : "regular") + ")", r.small == null), option("1", "Small steps (ages 3 and 4)", r.small === true), option("0", "Regular lessons", r.small === false)]);
+    sel.addEventListener("change", function () { if (sel.value === "") delete r.small; else r.small = sel.value === "1"; P.saveReader(r); app.showGrown(app.grownTab); });
+    return sel;
+  }
   function cap(x) { return x.charAt(0).toUpperCase() + x.slice(1); }
   /* My bookshelf: every little book this reader has read, to read again, read to a grown-up, or
      print as a paper book. */
@@ -338,6 +344,16 @@
       ].concat(SUBJ.home(r, curSub))));
       return;
     }
+    /* Ages 3 and 4: getting ready to read (sub-small.js) in place of the letters-and-words trail. */
+    if (SUBJ && SUBJ.small(r)) {
+      const days = E.streak(r);
+      mount(el("div", { class: "wrap" }, [
+        el("div", { class: "row" }, [el("span", { style: "font-size:3.4rem;line-height:1", text: r.avatar }), el("h1", { text: r.name + "'s trail" }), el("span", { class: "stars", text: "⭐ " + r.stars }),
+          days >= 2 ? el("span", { class: "chip streak", text: "🔥 " + days + " days in a row" }) : null]),
+        subBar,
+      ].concat(SUBJ.home(r, "pre").slice(0, 1), [SUBJ.sm.nameCard(r), rewardsCard(r)], SUBJ.home(r, "pre").slice(1))));
+      return;
+    }
     const lvl = C.levels[r.level], mins = E.minutes(r), tricky = Object.keys(r.words).length, t = E.trailOf(r.level);
     const actions = el("div", { class: "row" });
     const needsEval = E.needsEval(r);
@@ -375,6 +391,7 @@
         memory.length ? el("p", { text: memory.join(" ") }) : null,
         actions,
       ]),
+      SUBJ && SUBJ.sm && (r.age || 7) <= 6 && !needsEval ? SUBJ.sm.nameCard(r) : null,
       rewardsCard(r),
       shelfCard(r),
       trail(r),
@@ -566,6 +583,7 @@
       L.planCard(r),
       el("div", { class: "grid2" }, [
         el("div", { class: "field" }, [el("label", { for: "g-level-" + r.id, text: "Stop on the trail" }), levelSel]),
+        RR.subjects && RR.subjects.sm ? el("div", { class: "field" }, [el("label", { for: "g-small-" + r.id, text: "Kind of lessons" }), smallSel(r)]) : null,
         el("div", { class: "field" }, [el("label", { for: "g-min-" + r.id, text: "Session length" }), minSel]),
         el("div", { class: "field" }, [el("label", { for: "g-rate-" + r.id, text: "Voice speed" }), rateSel]),
         el("div", { class: "field" }, [el("span", { class: "label", text: "Listening" }), el("label", { class: "radio", for: "g-mic-" + r.id }, [micBox, el("span", { text: "Use the microphone for this reader" })])]),
@@ -803,7 +821,7 @@
         ul([
           "A star for each right answer and each word read right.",
           "Star prizes at " + C.prizes.slice(0, 6).map(function (p) { return p.at; }).join(", ") + " stars and beyond.",
-          "One sticker for each session where the reading was finished. The reader picks it from three, and stickers fill themed albums.",
+          "One sticker for each finished lesson. The reader picks it from three, and stickers fill themed albums.",
           "Days in a row are counted, and there are badges for streaks, finished trails, fixed words and full albums.",
         ]),
       ]),
