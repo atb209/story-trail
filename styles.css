@@ -848,6 +848,7 @@ body[data-age="older"] .act .subpic { font-size: 3.8rem; }
 .sortcard .emo { font-size: 3.2rem; line-height: 1.1; }
 .btn.bin { background: var(--blue); }
 .versetext { font-family: var(--read); font-size: 1.55rem; line-height: 1.6; max-width: 26em; }
+.vbit { border-radius: 10px; padding: 0 4px; margin: 0 -4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background 0.2s; } .vbit.saying { background: var(--sun); }
 .verseref { font-family: var(--display); font-weight: 800; color: var(--ink-soft); }
 .vw.blank { color: var(--ink-soft); }
 .vw.got { background: var(--good-soft); border-radius: 6px; }
@@ -1112,6 +1113,27 @@ table.stories td.unmet { font-weight: 700; }
 @keyframes smdrop { from { transform: translateY(-160%); } to { transform: none; } }
 @keyframes smtumble { to { transform: translate(180%, 40%) rotate(200deg); opacity: 0; } }
 @keyframes smtumble2 { to { transform: translate(-180%, 40%) rotate(-200deg); opacity: 0; } }
+/* Math, shown (version 28) */
+.smstage.math { flex-direction: column; gap: 10px; }
+.smstage.math > .vis { flex: 0 1 auto; min-height: 0; }
+.smstage.math .vis > svg { height: min(30vh, 210px); width: auto; max-width: 100%; min-width: 0; transform: none; }
+.smstage.math .vis:has(> svg) { width: 100%; }
+.smstage.math .mboth { gap: 10px 24px; } .smstage.math .mboth > .vis { width: auto; flex: 1 1 0; }
+.smstage.math .things { flex-wrap: nowrap; max-width: none; gap: 4px; }
+.smstage.math .thing { font-size: min(3.9rem, 7.2vw, 11vh); }
+.smstage.math .things:has(.thing:nth-child(8)) .thing { font-size: min(3rem, 5.6vw, 11vh); }
+.smstage.math .groups { flex-wrap: nowrap; } .smstage.math .groups .thing { font-size: min(3.2rem, 5.6vw, 10vh); } .smstage.math .groups .things { padding: 4px 8px; }
+.smstage.math .bigexpr { font-size: min(4.6rem, 6.4vw, 14vh); flex-wrap: nowrap; white-space: nowrap; }
+.mexpr { font-family: var(--display); font-weight: 800; font-size: min(7vh, 3rem); line-height: 1.1; color: var(--ink); }
+.tick { animation: mtick 0.3s ease-out both paused; transform-box: fill-box; transform-origin: center; }
+.counting .tick, .tick.now { animation-play-state: running; }
+@keyframes mtick { from { opacity: 0; transform: scale(0.3); } to { opacity: 1; transform: none; } }
+.thing .ticknum { position: absolute; right: -4px; bottom: -4px; min-width: 1.5em; padding: 0 0.2em; border-radius: 1em; background: #2e9e5b; color: #fff; font-size: 1.15rem; line-height: 1.5; text-align: center; }
+span.thing { cursor: default; display: inline-block; }
+.mpics { gap: 5vw; align-items: flex-end; flex-wrap: nowrap; }
+.mpic { display: flex; flex-direction: column; align-items: center; line-height: 1.1; } .mpic b { font-size: 1.6rem; }
+.mboth { gap: 14px 34px; flex-wrap: nowrap; width: 100%; } .mboth > .vis { flex: 0 1 auto; min-width: 0; }
+@media (prefers-reduced-motion: reduce) { .tick { animation-duration: 0.01s; } }
 @media (prefers-reduced-motion: reduce) { .smstage [class*="mv-"], .smthing [class*="mv-"], .smtap.ready, .smhint { animation: none !important; } }
 /* Letters to learn are in Andika: its a and g have the round shapes children are taught to write. */
 .smletter, .smname, .smword, .ntile, .nslot { font-family: Andika, "Comic Sans MS", sans-serif; font-weight: 700; }

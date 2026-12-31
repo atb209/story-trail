@@ -64,7 +64,12 @@ async function main() {
           for (; n < o.lessons; n++) {
             const rng = SUB.rng(n * 7919 + 11), plan = def.plan(r, now, rng), res = [];
             /* Small steps: every picture of a show is a screen of its own. */
-            if (plan.small) plan.steps = [].concat.apply([], plan.steps.map(function (x) { return x.t === "show" ? x.frames.map(function (f, k) { return { t: "show", title: x.title + (k ? " " + (k + 1) : ""), bg: x.bg, frames: [f] }; }) : [x]; }));
+            plan.steps = [].concat.apply([], plan.steps.map(function (x) {
+              const one = function (z, f, k) { return { t: "show", math: z.math || z.t === "guide", lead: z.lead, title: z.title + (k ? " " + (k + 1) : ""), bg: z.bg, frames: [f] }; }, each = function (z) { return z.frames.map(function (f, k) { return one(z, f, k); }); };
+              if (x.t === "show") return each(x);
+              if (x.t === "guide") return each(x).concat([x.ask]);
+              return x.work ? [x].concat(each(x.work)) : [x];
+            }));
             const sig = plan.steps.map(function (s) { return s.t + ":" + (s.key || s.title || s.q || "").slice(0, 30); }).join("|");
             /* the lessons have come round to ones already measured: this subject is done */
             if (seen[sig]) { if (++seen.__again >= 3) break; } else { seen[sig] = 1; seen.__again = 0; }
@@ -88,7 +93,7 @@ async function main() {
               }
               /* Nothing on a small-steps picture may stick out of its frame (measured standing still). */
               const sm = act && act.querySelector(".smstage");
-              if (sm) { const o2 = sm.getBoundingClientRect(); Array.prototype.forEach.call(sm.querySelectorAll(".smemo, .smword, .smletter, .smname"), function (b) { b.style.animation = "none"; const rc = b.getBoundingClientRect(); wide = Math.max(wide, rc.right - o2.right, o2.left - rc.left); low = Math.max(low, rc.bottom - o2.bottom, o2.top - rc.top); }); }
+              if (sm) { const o2 = sm.getBoundingClientRect(); Array.prototype.forEach.call(sm.querySelectorAll(".smemo, .smword, .smletter, .smname, .vis, .vis svg, .thing, .mexpr, .mpic, .bigexpr"), function (b) { b.style.animation = "none"; const rc = b.getBoundingClientRect(); wide = Math.max(wide, rc.right - o2.right, o2.left - rc.left); low = Math.max(low, rc.bottom - o2.bottom, o2.top - rc.top); }); }
               stats.steps++; stats.kinds[st.t] = (stats.kinds[st.t] || 0) + 1;
               if (fit.level >= 1) stats.fit1++; if (fit.level >= 2) stats.fit2++; if (fit.zoom < 1) { stats.zoomed++; stats.minZoom = Math.min(stats.minZoom, fit.zoom); }
               const where = def.id + " lesson " + (n + 1) + " step " + (i + 1) + " (" + st.t + "): " + (st.title || st.q || st.text || st.word || "").slice(0, 60);

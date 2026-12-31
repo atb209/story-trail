@@ -2,7 +2,7 @@
 "use strict";
 const path = require("path"), root = path.join(__dirname, "..");
 globalThis.window = globalThis;
-["curriculum.js", "passages.js", "engine.js", "letterart.js", "subjects.js", "sub-themes.js", "sub-math.js", "sub-spelling.js", "sub-science.js", "sub-history.js", "sub-bible-verses.js", "sub-bible.js", "sub-stem.js", "sub-small.js"].forEach(function (f) { require(path.join(root, f)); });
+["curriculum.js", "passages.js", "engine.js", "letterart.js", "subjects.js", "sub-themes.js", "sub-math.js", "sub-mathshow.js", "sub-spelling.js", "sub-science.js", "sub-history.js", "sub-bible-verses.js", "sub-bible.js", "sub-stem.js", "sub-small.js"].forEach(function (f) { require(path.join(root, f)); });
 const SUB = globalThis.RR.subjects, SM = SUB.sm, E = globalThis.RR.engine, DAY = 86400000, T0 = new Date(2027, 0, 4, 10).getTime();
 let pass = 0, fail = 0; const seen = {};
 function ok(c, n) { if (c) pass++; else { fail++; if (!seen[n]) { seen[n] = 1; console.log("FAIL " + n); } } }
@@ -41,7 +41,7 @@ function play(id, r, now, p, rng) {
 /* Who gets them */
 ok(SUB.small({ age: 3 }) && SUB.small({ age: 4 }) && !SUB.small({ age: 5 }) && !SUB.small({ age: 9 }), "ages 3 and 4 get small steps");
 ok(!SUB.small({ age: 3, small: false }) && SUB.small({ age: 5, small: true }), "a grown-up can choose otherwise");
-[5, 9].forEach(function (age) { SUB.list.forEach(function (d) { const p = d.plan(kid("Test", age), T0, SUB.rng(5)); ok(!p.small && p.steps.every(function (s) { return ["show", "pick", "touch", "stack"].indexOf(s.t) < 0; }), "age " + age + " " + d.id + ": the regular lessons, unchanged"); }); });
+[5, 9].forEach(function (age) { SUB.list.forEach(function (d) { const p = d.plan(kid("Test", age), T0, SUB.rng(5)); ok(!p.small && p.steps.every(function (s) { return ["pick", "touch", "stack"].indexOf(s.t) < 0 && (s.t !== "show" || s.math); }), "age " + age + " " + d.id + ": the regular lessons, unchanged"); }); });
 
 /* Every lesson, every subject, months of them */
 ["science", "stem", "history", "bible"].forEach(function (id) {
@@ -98,5 +98,28 @@ ok(Object.keys(globalThis.RR.art.caps).length === 26, "26 capitals");
   [0.1, 0.35, 0.6, 0.7, 0.8, 0.95].forEach(function (p) { for (let k = 0; k < 40; k++) { const row = run(p, k * 7 + 1, 30); let most = 1, n = 1; for (let i = 1; i < row.length; i++) { n = row[i] === row[i - 1] && row[i] !== "tested" ? n + 1 : 1; most = Math.max(most, n); } ok(most <= 3, "right " + p + ": never more than three lessons in a row on one skill (" + most + ")"); } });
   const s0 = JSON.stringify(SUB.state(r, "math").sk); M.setLevel(r, M.levelOf(r)); ok(JSON.stringify(SUB.state(r, "math").sk) === s0, "saving the same level keeps every skill's progress");
   M.setLevel(r, "0"); ok(M.current(r).g === 0, "choosing another level still works"); }
+/* ---------- Version 28: math is shown, done together, then done alone ---------- */
+{ const M = SUB.by.math, H = SUB.mathShow, txt = function (f) { return typeof f.say === "string" ? f.say : f.say.map(function (y) { return y.text || y; }).join(" "); };
+  M.skills.filter(function (s) { return s.g <= 2; }).forEach(function (sk) {
+    ok(H.has(sk.id) && H.by[sk.id].idea().length >= 3, sk.id + ": the idea is explained in at least three pictures");
+    for (let i = 0; i < 120; i++) { const p = sk.gen(SUB.rng(i * 7919 + 5)), f = H.by[sk.id].work(p), g = H.start(sk.id, p), all = f.concat(H.by[sk.id].idea());
+      ok(g.length >= 1 && f.length - g.length >= 1 && f.length >= 3, sk.id + ": worked in steps, and the answer comes last");
+      ok(all.every(function (x) { return x.vis && !/undefined|NaN|null|\[object/.test(txt(x) + (x.expr || "")) && !/\d/.test(txt(x)) && Math.max.apply(null, txt(x).split(/[.!?]/).map(words)) <= 20; }), sk.id + ": every line has a picture and can be said");
+      if (typeof p.ans === "number") { ok(f.some(function (x) { return x.a && new RegExp("(^|[^a-z-])" + SUB.words(p.ans) + "([^a-z-]|$)", "i").test(txt(x)); }), sk.id + ": the answer is said: " + p.q + " " + p.ans);
+        ok(!g.some(function (x) { return x.expr && x.expr.indexOf("= " + p.ans) >= 0 && p.q.indexOf(String(p.ans)) < 0; }), sk.id + ": not given away before the child answers"); } }
+  });
+  const j = kid("Jay", 5), kinds = function (p) { return p.steps.map(function (s) { return s.t === "show" ? "S" : s.t === "guide" ? "G" : "q"; }).join(""); };
+  ok(kinds(M.plan(j, T0, SUB.rng(3))) === "SSGGqqqq", "first day of a skill: idea, one worked, two together, four alone: " + kinds(M.plan(j, T0, SUB.rng(3))));
+  SUB.state(j, "math").sk.k_count20 = { n: 1, pass: 1, last: 0.75, m: 0, b: 0, d: 0 }; ok(kinds(M.plan(j, T0, SUB.rng(3))) === "SGqqqqq", "the next day still opens by showing: " + kinds(M.plan(j, T0, SUB.rng(3))));
+  SUB.state(j, "math").sk.k_count20.last = 0.5; ok(kinds(M.plan(j, T0, SUB.rng(3))) === "SSGGqqqq", "a day that went badly is taught again in full");
+  ok(M.plan(j, T0, SUB.rng(3)).steps.filter(function (s) { return s.prac; }).every(function (s) { return s.work && s.work.frames.length >= 3; }), "every problem done alone can be worked through after a miss");
+  ok(kinds(M.plan(kid("Ava", 9), T0, SUB.rng(3))).indexOf("S") < 0, "at nine, math is as it was"); }
+ok(SUB.speakable("Count: 1, 2, 3.") === "Count: one, two, three." && SUB.speakable("1,250 + 3") === "one thousand two hundred fifty plus three", "the commas in a count are kept");
+Object.keys(RR.bibleVerses.BSB).forEach(function (k) { const v = RR.bibleVerses.BSB[k], p = SUB.phrases(v); ok(p.join(" ") === v && p.every(function (x) { return words(x) <= 6; }), "verse in little bits, word for word: " + k); });
+/* Stickers: never one the child has while others are left, and the ones not picked rest for a turn. */
+{ const E = RR.engine, r = { stickers: [] }, R = SUB.rng(9); let last = [], again = 0, n = 0;
+  for (; n < 80; n++) { const c = E.stickerChoices(r, null, R); if (n < 74) { ok(c.length === 3, "three to choose from"); again += c.filter(function (x) { return last.indexOf(x) >= 0; }).length; } ok(c.length > 0 && new Set(c).size === c.length && c.every(function (x) { return r.stickers.indexOf(x) < 0; }), "no sticker is offered twice once it is in the book"); last = c.slice(1); r.stickers.push(c[0]); }
+  ok(again === 0, "what was not picked is not offered again the very next time"); ok(new Set(r.stickers).size === 80, "eighty different stickers before any repeats"); ok(E.stickerChoices(r, null, R).length === 3, "then any will do"); }
+
 console.log(pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

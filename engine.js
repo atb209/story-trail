@@ -1460,7 +1460,12 @@
     rnd = rnd || Math.random;
     const have = {};
     (r.stickers || []).forEach(function (x) { have[x] = 1; });
-    const fresh = function (a) { return a.items.filter(function (x) { return !have[x]; }); };
+    /* What was offered last time and not picked rests for a turn (version 28), as long as at least
+       three others are left. Before, the last few of a nearly full album came up every single time. */
+    const rest = {}, left = C.albums.reduce(function (n, a) { return n + a.items.filter(function (x) { return !have[x]; }).length; }, 0);
+    (r.offered || []).forEach(function (x) { if (!have[x]) rest[x] = 1; });
+    const resting = left - Object.keys(rest).length >= 3;
+    const fresh = function (a) { return a.items.filter(function (x) { return !have[x] && !(resting && rest[x]); }); };
     const home = C.albums.filter(function (a) { return scene && a.scene.indexOf(scene) >= 0; })[0];
     const out = [];
     if (home) shuffle(fresh(home), rnd).slice(0, 2).forEach(function (x) { out.push(x); });
@@ -1469,8 +1474,11 @@
       .sort(function (a, b) { return fresh(a).length - fresh(b).length || rnd() - 0.5; });
     for (let k = 0; out.length < 3 && k < others.length; k++) { const f = shuffle(fresh(others[k]), rnd); if (f.length) out.push(f[0]); }
     if (home) fresh(home).forEach(function (x) { if (out.length < 3 && out.indexOf(x) < 0) out.push(x); });
+    /* Never one the child has while there is any they do not. */
+    C.albums.forEach(function (a) { fresh(a).forEach(function (x) { if (out.length < 3 && out.indexOf(x) < 0) out.push(x); }); });
     /* Every album full: any sticker will do. */
-    for (let k = 0; out.length < 3 && k < 40; k++) { const a = C.albums[Math.floor(rnd() * C.albums.length)], x = a.items[Math.floor(rnd() * a.items.length)]; if (out.indexOf(x) < 0) out.push(x); }
+    for (let k = 0; !left && out.length < 3 && k < 40; k++) { const a = C.albums[Math.floor(rnd() * C.albums.length)], x = a.items[Math.floor(rnd() * a.items.length)]; if (out.indexOf(x) < 0) out.push(x); }
+    r.offered = out.slice();
     return shuffle(out, rnd);
   };
   /* The reader chose a different sticker than the one put in the book for them. */

@@ -49,6 +49,17 @@ A static site with no server code.
 
 Speech recognizers learn from grown-ups' voices and do poorly on young children, whose speech is still developing. So for readers Pip cannot make out, Pip does not judge words sound by sound: a quarter second of voice counts as a try, Pip praises it and says the word back, and the word is neither marked right nor wrong. What the child knows is checked by tapping instead: the letter for a sound, the word Pip says among words that look like it. This is always so at 4 and under, and is where 5- and 6-year-olds start (see version 21 below for how Pip decides after that).
 
+## What changed in version 28: small steps start at once, and Pip slows down
+- Each picture of a small-steps lesson is said on its own, so Pip starts as soon as the first line is ready (before, only when the whole show was). The picture appears as Pip says it, with over a second to look before the next.
+- Ages 3 and 4: talking speed 0.8 (was 0.97), 0.8 seconds after a sentence (was 0.4). Ages 5 and 6: 0.65 seconds after a sentence (was 0.38), same speed. Grown-ups, Tune Pip still changes both.
+- The next lesson of each subject is made ready while nobody is in a lesson, and kept.
+- **Sounding out is not cut off** (age 5 and up). Only the word itself, heard right, is taken at once. Anything else waits for quiet (5 s after part of a word, 2.6 s after something as long as the word), and each new sound starts the wait again (`Ears.later`).
+- **Math is taught before it is asked** (`sub-mathshow.js`, ages 3 to 7, the 38 skills up to Grade 1). First day: the idea in moving pictures, a problem worked, two done together, four alone. Every later day opens with one worked and one together. A problem missed alone is worked through. No opening quiz at these ages.
+- Numbers counted aloud keep their commas ("one, two, three"); before, `SUB.speakable` dropped them and the count ran together.
+- **The verse to say** goes slowly, a little bit at a time, with quiet after each bit for the child, then all together.
+- **Stickers** offered and not picked rest for one turn. A sticker already in the book is offered only once all 80 are there.
+- `tests/pace.browser.js` measures when Pip starts and how long the stops are, on a voice as slow as the family laptop's.
+
 ## What changed in version 27: small steps for ages 3 and 4, and My name
 - **Small steps** (`sub-small.js`): children of 3 and 4 get their own lessons in Reading, Spelling, Science, STEM, History and Bible. One short sentence and one moving picture at a time, three examples before a question, two pictures to choose from, something to touch, and something to do with a grown-up. The letter being taught is always on screen and picked out in its words. Math stays at Pre-K until five.
 - **My name**: a child up to six learns to spell their own name in five steps, from copying it to writing it.
@@ -145,7 +156,7 @@ Each subject now has its own colour, backdrop and tab, so a child can tell at a 
 
 Each child's page now has a row of subjects at the top: Reading, Spelling, Math, Science, History, Bible and STEM. Reading is unchanged. The others share one lesson runner (`subjects.js`) and follow the same rules as reading: teach first, ask second, give the reason with every answer, and bring questions back later, further apart each time (1, 3, 7, 16, 35 days).
 
-- **Math** (`sub-math.js`): 110 skills from counting to algebra. A new skill starts with three problems and no teaching; a child who gets all three moves straight to the next skill (up to three in a lesson). Otherwise Pip shows the idea and a worked example, then gives practice. A skill is mastered after two good lessons in a row, and mastered skills come back as a warm-up. Every problem is made fresh, with pictures (ten frames, blocks, clocks, coins, fraction bars, graphs, grids).
+- **Math** (`sub-math.js`): 110 skills from counting to algebra. From age 8, a new skill starts with three problems and no teaching; a child who gets all three moves straight to the next skill (up to three in a lesson). Otherwise Pip shows the idea and a worked example, then gives practice. A skill is mastered after two good lessons in a row, and mastered skills come back as a warm-up. Every problem is made fresh, with pictures (ten frames, blocks, clocks, coins, fraction bars, graphs, grids).
 - **Spelling** (`sub-spelling.js`): 60 lists, from the first sound of a word to Greek and Latin roots. Early lists use sound boxes and letter tiles; from grade 3 each list teaches one rule and every word is heard in a sentence. A missed word is studied: look, say, cover, write, check.
 - **Science, History, Bible, STEM** (`sub-science.js`, `sub-history.js`, `sub-bible.js`, `sub-stem.js`): short cards and questions in two age bands (ages 3 to 6, where Pip reads everything aloud, and ages 7 and up). Many lessons end with putting things in order, sorting, or something to try at home with a grown-up. STEM lessons include a robot puzzle: plan the arrows, press Go, fix the plan if it bumps.
 - **Bible verses** (`sub-bible-verses.js`) are written by a script (`tests/genverses.js`) from the public-domain text of the Berean Standard Bible and the King James Version, never typed from memory, and the tests compare every verse with the text again. Grown-ups choose the translation.

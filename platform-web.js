@@ -821,7 +821,9 @@
      rate: speaking speed (1 = the voice's normal speed). gap: the stop after each sentence, in ms.
      opt: the stop between answer choices read one at a time. ex: worked examples, where a stop is
      left between the parts ("basket ... ball"); 1 as made, more is slower. */
-  const PACE_DEFAULT = { "3-4": { rate: 0.97, gap: 400, opt: 525, ex: 1 }, "5-6": { rate: 0.97, gap: 380, opt: 455, ex: 1 }, "7-8": { rate: 0.97, gap: 320, opt: 315, ex: 1 }, "9+": { rate: 1.0, gap: 250, opt: 315, ex: 1 } };
+  const PACE_DEFAULT = { /* (version 28: a father watching his three-year-old: "talked too fast". 0.8 is about 155 words a
+       minute inside a sentence, near 110 with the stops; before, about 190 and 150) */
+    "3-4": { rate: 0.8, gap: 800, opt: 800, ex: 1 }, /* (and "slightly longer pauses in between sentences") */ "5-6": { rate: 0.97, gap: 650, opt: 650, ex: 1 }, "7-8": { rate: 0.97, gap: 320, opt: 315, ex: 1 }, "9+": { rate: 1.0, gap: 250, opt: 315, ex: 1 } };
   function paceBand(age) { return age <= 4 ? "3-4" : age <= 6 ? "5-6" : age <= 8 ? "7-8" : "9+"; }
   P.PACE_DEFAULT = PACE_DEFAULT; P.paceBand = paceBand;
   const Voice = (P.Voice = {
@@ -859,10 +861,11 @@
     pace: function (forAge) {
       const r = forAge == null ? S.reader : null;
       const age = forAge != null ? forAge : r ? r.age || 8 : 9, step = r ? Math.max(-2, Math.min(2, r.speed || 0)) : 0;
-      const band = paceBand(age), d = PACE_DEFAULT[band], o = (S.settings.pace || {})[band] || {};
+      /* (an older child on small steps is spoken to at the small-steps pace) */
+      const band = r && RR.subjects && RR.subjects.small && RR.subjects.small(r) ? "3-4" : paceBand(age), d = PACE_DEFAULT[band], o = (S.settings.pace || {})[band] || {};
       const num = function (v, dflt, lo, hi) { v = Number(v); return isFinite(v) && v >= lo && v <= hi ? v : dflt; };
       let rate = num(o.rate, d.rate, 0.7, 1.3), gap = num(o.gap, d.gap, 0, 2500), opt = num(o.opt, d.opt, 0, 2500), ex = num(o.ex, d.ex, 0.3, 3);
-      let item = 0.7;
+      let item = band === "3-4" ? 1 : 0.7;
       /* the reader's own "Pip's voice speed" nudges these, a step at a time */
       rate = Math.max(0.7, Math.min(1.3, rate + 0.04 * step));
       gap = Math.max(100, gap - 120 * step);
@@ -1100,7 +1103,7 @@
              this piece to be made is part of the stop, not added on top of it. */
           if (i > 0) { const left = pieces[i].gap - (performance.now() - endedAt); if (left > 0) await P.pause(left); }
           if (my !== this.seq) break;
-          if (this.lineCb && pieces[i].id) { try { this.lineCb({ line: i, id: pieces[i].id }); } catch (e) { /* display hook */ } }
+          if (this.lineCb && pieces[i].id) { try { this.lineCb({ line: i, id: pieces[i].id, ms: clip ? clip.audio.length / clip.rate * 1000 : 0 }); } catch (e) { /* display hook */ } }
           if (opt && opt.onPiece) { try { opt.onPiece(from + i); } catch (e) { /* display hook */ } }
           if (!(opt && opt.quiet)) { const cap = pieces[i].text || pieces[i].show; if (cap) Coach.show(cap); }
           if (pieces[i].follow && clip) this.pointAlong(pieces[i], clip, my);
@@ -1510,6 +1513,25 @@
       const r = S.readers.filter(function (x) { return x.id === e.rid; })[0];
       if (r) E.noteEar(r, e.ok);
     },
+    /* ---------- Still working on it (version 28) ----------
+       A five-year-old read "tin" the way he was taught: "t", "i", "n", then the word. Pip took the
+       "t" for his try and went on. Only the word itself, heard right, is an answer at once. Anything
+       else waits until the child has been quiet for a while, and every new sound starts the wait
+       again: 5 s after a part of the word, 2.6 s after something as long as the word (when Pip has
+       just said it and it is only being said back: 3.5 and 1.8 s). */
+    hold: null,
+    later: function (job, whole, done) {
+      this.unhold();
+      const H = (this.hold = { gen: job.gen, last: Date.now(), from: Date.now(), t: 0 }), quiet = whole ? (Mic.known ? 1800 : 2600) : (Mic.known ? 3500 : 5000), self = this;
+      H.t = setInterval(function () {
+        const now = Date.now();
+        if (self.hold !== H || H.gen !== (Mic.gen || 0) || Mic.state === "idle") { clearInterval(H.t); if (self.hold === H) self.hold = null; return; }
+        /* (talk in the room cannot hold it open for ever: nothing new made out for 12 s is quiet too) */
+        if ((VAD.talking() || Mic.busy || Mic.hush || Mic.paused) && now - H.from < 12000) H.last = now;
+        if (now - H.last >= quiet) { self.unhold(); done(); }
+      }, 150);
+    },
+    unhold: function () { if (this.hold) { clearInterval(this.hold.t); this.hold = null; } },
     /* mode: "read" for a passage read aloud; anything else is one word. */
     opt: function (mode) {
       const r = S.reader, lvl = r ? C.levels[r.level] : null;
@@ -1548,18 +1570,33 @@
         if (audio.length < 4000) return;
         const w0 = Mic.words[0], word = K.clean(w0.text), known = Mic.known;
         const accept = function () { VAD.heardSegs++; Mic.heardAt = Date.now(); Mic.put(word, { word: word, ok: true, effort: true, index: 0 }); };
-        if (S.models.ears !== "ready" || this.queue.length || !w0.prons) { accept(); note({ m: "t", w: word, h: "", ok: null }); return; }
+        if (S.models.ears !== "ready" || this.queue.length || !w0.prons) {
+          if (!reader || (reader.age || 7) <= 4) accept(); else { Mic.heardAt = Date.now(); this.later(job, false, accept); }
+          note({ m: "t", w: word, h: "", ok: null }); return;
+        }
         const m0 = await this.run(audio);
         if (job.gen !== Mic.gen) return;
-        let match = false, as = "", sounds = 0;
+        let match = false, as = "", sounds = 0, part = true;
         if (m0 && m0.logits) {
           const S0 = K.prepare(m0.logits, m0.T, m0.V, MAP), h0 = K.greedy(S0);
           sounds = h0.length;
-          if (h0.length) { const j0 = K.judge(S0, Math.max(0, h0[0].f0 - 3), Math.min(S0.T - 1, h0[h0.length - 1].f1 + 3), w0.prons, h0, Object.assign({ alone: true }, this.opt())); match = j0.ok; as = K.spell(j0.heard); }
+          if (h0.length) { const j0 = K.judge(S0, Math.max(0, h0[0].f0 - 3), Math.min(S0.T - 1, h0[h0.length - 1].f1 + 3), w0.prons, h0, Object.assign({ alone: true }, this.opt())); match = j0.ok; as = K.spell(j0.heard);
+            /* "t, i, n ... tin": the last run of sounds said together may be the word */
+            const len0 = Math.min.apply(null, w0.prons.map(function (p) { return p.ph.length; })), gr = K.groups(h0, 12), lg = gr[gr.length - 1];
+            if (!match && gr.length > 1 && lg.length >= Math.min(2, len0)) { const j1 = K.judge(S0, Math.max(0, lg[0].f0 - 3), Math.min(S0.T - 1, lg[lg.length - 1].f1 + 3), w0.prons, lg, Object.assign({ alone: true }, this.opt())); if (j1.ok) { match = true; as = K.spell(j1.heard); } }
+            const J0 = Mic.snd;
+            if (Date.now() - J0.at > 12000) { J0.codes = ""; J0.loose = []; J0.n = 0; }
+            J0.at = Date.now();
+            gr.forEach(function (g) { g.forEach(function (h) { J0.codes += h.c; J0.loose.push(g.length === 1); }); });
+            const s0 = K.sounding(w0.prons, J0.codes.slice(-40), J0.loose.slice(-40));
+            if (s0.n > 0) { J0.n = s0.n; J0.of = s0.of; if (s0.done && !match) { J0.sounded = true; J0.codes = ""; J0.loose = []; } }
+            /* as long as the word: a whole try at it */
+            part = lg.length < Math.max(2, len0); }
         }
         const plain = meta.peak != null && meta.noise != null && meta.peak >= -40 && meta.peak - meta.noise >= 20;
         const tried = !m0 || !m0.logits || sounds >= 1 || plain;
-        if (tried) accept();
+        if (tried && (match || !reader || (reader.age || 7) <= 4)) { this.unhold(); accept(); }
+        else if (tried) { VAD.heardSegs++; Mic.heardAt = Date.now(); this.later(job, !part, accept); Mic.emit("sound"); }
         note({ m: "t", w: word, h: as, ok: match ? 1 : 0, x: m0 ? Math.round(m0.ms) : null, k: known ? 1 : 0, z: tried ? null : 1 });
         /* Evidence of how well Pip hears this reader (E.earMode): see evNote. */
         if (known && reader && sounds >= 2) this.evNote(job, reader, match);
@@ -1585,6 +1622,7 @@
         const w = Mic.words[0];
         if (!w) return;
         if (!w.prons) { Mic.put(w.text, { word: K.clean(w.text), ok: true, why: "unknown word" }); return; }
+        this.unhold();                       /* something new was said: the last answer was not the last word */
         const judgeSpan = function (hs) {
           const t0 = Math.max(0, hs[0].f0 - 3), t1 = Math.min(Sx.T - 1, hs[hs.length - 1].f1 + 3);
           return K.judge(Sx, t0, t1, w.prons, hs, Object.assign({ alone: true }, opt));
@@ -1628,8 +1666,12 @@
           const j = judgeSpan(last);
           J.codes = ""; J.loose = []; J.n = 0; J.tries++;
           note({ m: "w", w: K.clean(w.text), h: K.spell(j.heard), ok: 0, y: j.why, g: Math.round(j.gap * 10) / 10, x: took, k: Mic.known ? 1 : 0 });
-          if (Mic.known && reader) E.noteEar(reader, false);
-          Mic.put(heardToken(j, w), { word: K.clean(w.text), ok: false, heard: K.spell(j.heard), diffs: j.diffs, gap: j.gap, why: j.why });
+          /* Not marked while the child may still be working on it. */
+          const known = Mic.known;
+          this.later(job, true, function () {
+            if (known && reader) E.noteEar(reader, false);
+            Mic.put(heardToken(j, w), { word: K.clean(w.text), ok: false, heard: K.spell(j.heard), diffs: j.diffs, gap: j.gap, why: j.why });
+          });
         } else note({ m: "s", w: K.clean(w.text), h: K.spell(heard.map(function (h) { return h.c; }).join("")), ok: null, y: "not the word yet", x: took });
         Mic.emit("sound");
         return;

@@ -786,6 +786,19 @@
       { t: "card", vis: ex.vis || null, pic: ex.vis ? null : ex.e ? ex.e[0] : "✏️", title: "Watch how", text: ex.q + "  " + ex.why + (ex.c && !ex.hideLabels ? "  The answer is " + ans + "." : ""), say: SUB.speakable(ex.q) + " " + SUB.speakable(ex.why), btn: "My turn" },
     ];
   }
+  /* A young child's math lesson (version 28). The first day: the idea, a problem worked, two done
+     together, four alone. Every day after that until the skill is done: one worked, one together, four
+     or five alone. A day that went badly brings the whole first day back. After a wrong answer alone, Pip
+     works that very problem through (st.work). */
+  function lessonShown(sk, rng, r, x, wee) {
+    const MS = SUB.mathShow, full = x.n === 0 || (x.last != null && x.last < 0.6), seen = {}, out = [];
+    const make = function () { let p, k, t = 0; do { p = sk.gen(rng); k = p.q + JSON.stringify(p.vis || 0) + (p.c ? p.c.join() : ""); } while (seen[k] && ++t < 14); seen[k] = 1; return p; };
+    if (full) out.push(MS.idea(sk));
+    out.push(MS.worked(sk.id, make(), "Watch me do one", full ? { lead: null } : { lead: sk.name }));
+    for (let i = 0; i < (full && !wee ? 2 : 1); i++) { const p = make(), s = toStep(p, r, sk, rng, { lead: "Now you finish it" }); delete s.sid; delete s.key; out.push({ t: "guide", title: i ? "One more together" : "Let's do one together", frames: MS.start(sk.id, p), ask: Object.assign(s, { work: MS.worked(sk.id, p, "Let's look again") }) }); }
+    for (let i = 0; i < (full || wee ? 4 : 5); i++) { const p = make(); out.push(toStep(p, r, sk, rng, Object.assign({ prac: sk.id, work: MS.worked(sk.id, p, "Let's look at it together") }, i ? {} : { lead: "Your turn" }))); }
+    return out;
+  }
   /* Facts in a minute: every other lesson, on facts the child has already mastered or started
      past. Short timed practice on known facts, with the answer shown at once and the child's own
      best to meet or beat, has strong support (IES guide 2021, recommendation 6). Never before 6. */
@@ -818,7 +831,9 @@
     current: function (r) { return curOf(SUB.state(r, "math")); },
     plan: function (r, now, rng) {
       const st = SUB.state(r, "math"), age = r.age || 7, wee = age <= 4, young = age <= 7;
-      const nPrac = wee ? 5 : young ? 6 : 8, nRev = wee ? 1 : young ? 2 : 3, steps = [], cur = curFor(r, st, rng);
+      const nPrac = wee ? 5 : young ? 6 : 8, steps = [], cur = curFor(r, st, rng);
+      /* Ages 3 to 7 (version 28): shown first, done together, then alone. See sub-mathshow.js. */
+      const shown = young && cur && SUB.mathShow && SUB.mathShow.has(cur.id), nRev = wee || shown ? 1 : young ? 2 : 3;
       const plan = { title: cur ? cur.name : "Mixed review", pic: cur ? cur.pic : "🏆", minutes: wee ? 4 : young ? 7 : 10, steps: steps, skill: cur ? cur.id : null, tested: [], say: cur ? cur.name : "a mix of everything you know" };
       const dueIds = Object.keys(st.sk).filter((id) => BY[id] && st.sk[id].m && st.sk[id].d <= now).sort((a, b) => st.sk[a].d - st.sk[b].d);
       (cur ? dueIds.slice(0, nRev) : shuffle(rng, Object.keys(st.sk).filter((id) => BY[id] && st.sk[id].m)).slice(0, 8)).forEach((id, i) => {
@@ -845,6 +860,7 @@
           return nxt && depth < 2 && info(st, nxt.id).n === 0 ? check(nxt, depth + 1) : [];
         } }]);
       };
+      if (shown) { plan.shown = true; plan.sub = "math"; steps.push.apply(steps, lessonShown(cur, rng, r, info(st, cur.id), wee)); const sp1 = sprintFor(st, age, rng); if (sp1) steps.push(sp1); return plan; }
       const main = info(st, cur.id).n === 0 && !wee ? check(cur, 0) : practice(cur);
       /* A skill met before and going well: the review problems are mixed in with the practice, so
          the child has to work out what kind of problem each one is (interleaved practice: moderate
@@ -910,14 +926,21 @@
   const s = SUB.svg, el = RR.platform.el, INK = "#1f2a4d", BLUE = "#3aa7ff", ORANGE = "#ff7a1a", SOFT = "#d6e3f0";
   const box = (w, h, kids, cls) => el("div", { class: "vis " + (cls || "") }, [s("svg", { viewBox: "0 0 " + w + " " + h, width: w, height: h, role: "img" }, kids)]);
   const txt = (x, y, t, size, anchor, fill) => s("text", { x: x, y: y, "font-size": size || 16, "text-anchor": anchor || "middle", fill: fill || INK, "font-family": "Andika, Verdana, sans-serif", "font-weight": 700 }, String(t));
+  /* Numbers that appear one after another while Pip counts (v.tick: from, to; v.still: all there). */
+  const tick = (node, v, i) => { node.classList.add("tick"); if (v.still) node.classList.add("now"); return node; };
   SUB.vis.tenframe = function (v) {
-    const total = (v.n || 0) + (v.n2 || 0), frames = Math.max(1, Math.ceil(total / 10)), kids = [];
+    const total = (v.n || 0) + (v.n2 || 0), frames = Math.max(v.frames || 1, Math.ceil(total / 10)), kids = [];
     for (let f = 0; f < frames; f++) for (let i = 0; i < 10; i++) {
       const x = 8 + f * 262 + (i % 5) * 48, y = 8 + Math.floor(i / 5) * 48, k = f * 10 + i;
-      kids.push(s("rect", { x: x, y: y, width: 48, height: 48, fill: "#fff", stroke: INK, "stroke-width": 3 }));
+      kids.push(s("rect", { x: x, y: y, width: 48, height: 48, fill: (v.full && k < 10) || (v.empty && k >= total && k < 10) ? "#ffe08a" : "#fff", stroke: INK, "stroke-width": 3 }));
       if (k < total) {
         const dot = s("circle", { cx: x + 24, cy: y + 24, r: 16, fill: k < (v.n || 0) ? BLUE : ORANGE });
         kids.push(dot);
+        const gone = v.cross && k >= total - v.cross;
+        if (gone) { dot.setAttribute("fill", "#c5ccd6"); kids.push(s("path", { d: "M" + (x + 10) + " " + (y + 10) + "l28 28m0 -28l-28 28", stroke: "#d64550", "stroke-width": 5, "stroke-linecap": "round" })); }
+        const nth = k + 1 - (v.off || 0), lab = () => s("text", { x: x + 24, y: y + 31, "text-anchor": "middle", "font-size": 19, "font-weight": 800, fill: "#fff", "pointer-events": "none" }, String(nth));
+        if (v.tick && k + 1 >= v.tick[0] && k + 1 <= v.tick[1]) kids.push(tick(lab(), v, k + 1 - v.tick[0]));
+        else if (v.num && k < v.num) kids.push(lab());
         /* Counting: a tapped dot turns and wears its number, so none is counted twice. */
         if (v.count) {
           const num = s("text", { x: x + 24, y: y + 31, "text-anchor": "middle", "font-size": 19, "font-weight": 800, fill: "#fff", "pointer-events": "none" });
@@ -934,15 +957,16 @@
     for (let i = 0; i < (v.t || 0); i++) { kids.push(s("rect", { x: x, y: 6, width: 12, height: 100, fill: BLUE, stroke: INK, "stroke-width": 2 })); for (let g = 1; g < 10; g++) kids.push(s("line", { x1: x, y1: 6 + g * 10, x2: x + 12, y2: 6 + g * 10, stroke: INK, "stroke-width": 1 })); x += 18; }
     x += 10;
     for (let i = 0; i < (v.o || 0); i++) { kids.push(s("rect", { x: x + (i % 5) * 16, y: 78 - Math.floor(i / 5) * 16 + 16, width: 12, height: 12, fill: ORANGE, stroke: INK, "stroke-width": 2 })); }
-    return box(x + 90, 112, kids);
+    if (v.label != null) kids.push(txt((x + 90) / 2, 136, v.label, 24));
+    return box(x + 90, v.label != null ? 146 : 112, kids);
   };
   SUB.vis.clock = function (v) {
     const kids = [s("circle", { cx: 90, cy: 90, r: 84, fill: "#fff", stroke: INK, "stroke-width": 5 })];
     for (let i = 1; i <= 12; i++) { const a = i * Math.PI / 6; kids.push(txt(90 + 66 * Math.sin(a), 96 - 66 * Math.cos(a), i, 17)); }
     for (let i = 0; i < 60; i++) { const a = i * Math.PI / 30, r1 = i % 5 ? 80 : 76; kids.push(s("line", { x1: 90 + r1 * Math.sin(a), y1: 90 - r1 * Math.cos(a), x2: 90 + 84 * Math.sin(a), y2: 90 - 84 * Math.cos(a), stroke: INK, "stroke-width": i % 5 ? 1 : 2.5 })); }
     const ma = v.m * Math.PI / 30, ha = ((v.h % 12) + v.m / 60) * Math.PI / 6;
-    kids.push(s("line", { x1: 90, y1: 90, x2: 90 + 38 * Math.sin(ha), y2: 90 - 38 * Math.cos(ha), stroke: INK, "stroke-width": 7, "stroke-linecap": "round" }));
-    kids.push(s("line", { x1: 90, y1: 90, x2: 90 + 58 * Math.sin(ma), y2: 90 - 58 * Math.cos(ma), stroke: ORANGE, "stroke-width": 4, "stroke-linecap": "round" }));
+    kids.push(s("line", { x1: 90, y1: 90, x2: 90 + 38 * Math.sin(ha), y2: 90 - 38 * Math.cos(ha), stroke: INK, "stroke-width": v.hl === "h" ? 10 : 7, "stroke-linecap": "round", opacity: v.hl === "m" ? 0.22 : 1 }));
+    kids.push(s("line", { x1: 90, y1: 90, x2: 90 + 58 * Math.sin(ma), y2: 90 - 58 * Math.cos(ma), stroke: ORANGE, "stroke-width": v.hl === "m" ? 7 : 4, "stroke-linecap": "round", opacity: v.hl === "h" ? 0.22 : 1 }));
     kids.push(s("circle", { cx: 90, cy: 90, r: 5, fill: INK }));
     return box(180, 180, kids);
   };
@@ -970,7 +994,7 @@
   SUB.vis.graph = function (v) {
     const n = v.labels.length, kids = [];
     if (v.pic) {
-      v.labels.forEach(function (l, i) { kids.push(txt(70, 30 + i * 34, l, 15, "end")); for (let k = 0; k < v.vals[i]; k++) kids.push(txt(92 + k * 26, 31 + i * 34, v.pic, 18)); });
+      v.labels.forEach(function (l, i) { if (v.hl && v.hl.indexOf(i) >= 0) kids.push(s("rect", { x: 4, y: 7 + i * 34, width: 312, height: 33, rx: 8, fill: "#ffe08a" })); kids.push(txt(70, 30 + i * 34, l, 15, "end")); for (let k = 0; k < v.vals[i]; k++) kids.push(txt(92 + k * 26, 31 + i * 34, v.pic, 18)); });
       return box(320, 14 + n * 34, kids);
     }
     const step = v.step || 1, max = Math.max.apply(null, v.vals), top = Math.ceil(max / step) * step, H = 150, x0 = 44, bw = 46;
@@ -990,7 +1014,12 @@
   };
   SUB.vis.shape = function (v) {
     const P = { triangle: "90,12 168,150 12,150", square: "30,20 150,20 150,140 30,140", rectangle: "10,40 170,40 170,130 10,130", pentagon: "90,10 170,70 140,155 40,155 10,70", hexagon: "50,14 130,14 172,84 130,154 50,154 8,84" };
-    return box(180, 165, [s("polygon", { points: P[v.name] || P.square, fill: "#ffd23f", stroke: INK, "stroke-width": 4, "stroke-linejoin": "round" })]);
+    return box(180, 165, [s("polygon", { points: P[v.name] || P.square, fill: "#ffd23f", stroke: INK, "stroke-width": 4, "stroke-linejoin": "round" })].concat((function () {
+      /* Each side gets its number, going around. */
+      const q = (P[v.name] || P.square).split(" ").map((c) => c.split(",").map(Number)), out = [];
+      for (let i = 0; i < (v.sides || 0) && i < q.length; i++) { const a = q[i], b = q[(i + 1) % q.length], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; out.push(tick(s("g", {}, [s("circle", { cx: mx, cy: my, r: 13, fill: ORANGE, stroke: "#fff", "stroke-width": 2 }), txt(mx, my + 6, i + 1, 17, "middle", "#fff")]), v, i)); }
+      return out;
+    })()));
   };
   SUB.vis.array = function (v) {
     const kids = [];
@@ -1018,8 +1047,43 @@
       if (lab) kids.push(SUB.svg("text", { x: x(n), y: 80, "text-anchor": "middle", "font-size": 20, "font-weight": 700, fill: "#22304a" }, String(n)));
     }
     kids.push(SUB.svg("circle", { cx: x(v.mark), cy: 44, r: 10, fill: "#e4572e", stroke: "#fff", "stroke-width": 3 }));
-    return box(W, 90, kids, "wide");
+    if (!v.jump) return box(W, 90, kids, "wide");
+    /* Jumps, one after another, each a hop over the line. */
+    const d = v.jump[1] > v.jump[0] ? 1 : -1, n = Math.abs(v.jump[1] - v.jump[0]);
+    for (let i = 0; i < n; i++) { const a = x(v.jump[0] + d * i), b = x(v.jump[0] + d * (i + 1)); kids.push(tick(SUB.svg("path", { d: "M" + a + " 30Q" + (a + b) / 2 + " -10 " + b + " 30", fill: "none", stroke: ORANGE, "stroke-width": 4, "stroke-linecap": "round" }), v, i)); }
+    return el("div", { class: "vis wide" }, [s("svg", { viewBox: "0 -4 " + W + " 94", width: W, height: 94, role: "img" }, kids)]);
   };
+  /* Numbers in a line. hl: the one that is meant; at: where we start; ask: the hidden one. */
+  SUB.vis.strip = function (v) {
+    const w = 62, kids = [];
+    v.list.forEach(function (n, i) {
+      const hid = i === v.ask, on = i === v.hl;
+      kids.push(s("rect", { x: 4 + i * w, y: 22, width: w - 6, height: 56, rx: 10, fill: on ? "#2e9e5b" : i === v.at ? BLUE : "#fff", stroke: hid ? ORANGE : INK, "stroke-width": 3, "stroke-dasharray": hid ? "7 5" : null }));
+      kids.push(txt(1 + i * w + w / 2, 59, hid ? "?" : n, n > 99 ? 22 : 27, "middle", on || i === v.at ? "#fff" : hid ? ORANGE : INK));
+    });
+    const to = v.hl != null ? v.hl : v.step ? v.ask : null;
+    if (v.at != null && to != null && Math.abs(to - v.at) === 1) { const a = 1 + v.at * w + w / 2, b = 1 + to * w + w / 2; kids.push(s("path", { d: "M" + a + " 18Q" + (a + b) / 2 + " -6 " + b + " 16", fill: "none", stroke: ORANGE, "stroke-width": 4, "stroke-linecap": "round" })); kids.push(s("path", { d: "M" + (b - 7) + " 9L" + b + " 18L" + (b + 7) + " 9", fill: "none", stroke: ORANGE, "stroke-width": 4, "stroke-linecap": "round" })); }
+    return box(6 + v.list.length * w, 84, kids, "wide");
+  };
+  /* Rows lined up one over the other, to compare. rows: [how many, name]; extra: count what sticks out. */
+  SUB.vis.rows = function (v) {
+    const c = 34, most = Math.max.apply(null, v.rows.map((r) => r[0]).concat(1)), few = Math.min.apply(null, v.rows.map((r) => r[0])), kids = [], x0 = 78;
+    v.rows.forEach(function (r, i) {
+      const y = 6 + i * 46;
+      if (v.hl === i) kids.push(s("rect", { x: 2, y: y - 2, width: x0 + most * c + 6, height: 42, rx: 10, fill: "#ffe08a" }));
+      kids.push(txt(x0 - 12, y + 26, r[1], String(r[1]).length > 3 ? 17 : 24, "end"));
+      for (let k = 0; k < r[0]; k++) {
+        const x = x0 + k * c;
+        kids.push(v.e ? txt(x + 16, y + 28, v.e, 25) : s("circle", { cx: x + 16, cy: y + 19, r: 14, fill: i ? ORANGE : BLUE, stroke: INK, "stroke-width": 2 }));
+        if (v.extra && k >= few) kids.push(tick(s("g", {}, [s("circle", { cx: x + 16, cy: y + 19, r: 15, fill: "#2e9e5b", stroke: INK, "stroke-width": 2 }), txt(x + 16, y + 25, k - few + 1, 16, "middle", "#fff")]), v, k - few));
+      }
+    });
+    return box(x0 + most * c + 10, 4 + v.rows.length * 46, kids, "wide");
+  };
+  /* Pictures at their own sizes: [picture, size, name]. */
+  SUB.vis.pics = function (v) { return el("div", { class: "vis mpics" }, v.list.map((p) => el("div", { class: "mpic" }, [el("span", { style: "font-size:" + (p[1] * 2.1).toFixed(1) + "rem", text: p[0] }), p[2] != null ? el("b", { text: p[2] || "\u00a0" }) : null]))); };
+  /* Two pictures side by side. */
+  SUB.vis.both = function (v) { return el("div", { class: "vis mboth" }, v.list.map((x) => SUB.draw(x))); };
   SUB.vis.ruler = function (v) {
     const m = v.max || 12, u = 26, kids = [s("rect", { x: 10, y: 8, width: v.len * u, height: 22, fill: ORANGE, stroke: INK, "stroke-width": 2 }), s("rect", { x: 10, y: 38, width: m * u, height: 34, fill: "#fff3c4", stroke: INK, "stroke-width": 2 })];
     for (let i = 0; i <= m; i++) { kids.push(s("line", { x1: 10 + i * u, y1: 38, x2: 10 + i * u, y2: 52, stroke: INK, "stroke-width": 2 })); kids.push(txt(10 + i * u, 68, i, 12)); }

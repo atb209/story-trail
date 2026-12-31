@@ -148,6 +148,40 @@ async function main() {
   ok(tries.out[3].tried === true && tries.out[3].ok === true, "a wrong word is a try too, and is never marked wrong");
   ok(/^t+z?t*/.test(tries.log) && tries.log.indexOf("z") >= 0, "the hearing record marks the stretch that was not counted (" + tries.log + ")");
   ok(tries.ear.n === 3 || tries.ear.n === 2, "what the model made of each asked word is kept as one result a word, noise left out (" + JSON.stringify(tries.ear) + ")");
+  /* ----- version 28: a child still sounding a word out is not cut off -----
+     The first case is what a five-year-old's record showed on Dec 31, 2026: "tin", and a "t" taken for his try. */
+  const works = function (opt) {
+    return page.evaluate(async function (o) {
+      const P = window.RR.platform, E = window.RR.engine, Mic = P.Mic, S = P.S;
+      if (!S.readers.length || S.readers[0].name !== "Jay") { const r = E.newReader({ name: "Jay", age: 5 }); S.readers.unshift(r); }
+      const r = S.readers[0]; r.age = o.age || 5; r.ear = { mode: o.judge ? "judge" : "try" }; S.reader = r; Mic.state = "listening"; Mic.finals = ""; Mic.details = {};
+      Mic.expect(["tin"], "word", { sounding: true, known: !!o.known });
+      const t0 = Date.now(), log = []; let at = null;
+      const off = Mic.on(function () { if (at == null && Mic.text().trim()) at = Date.now() - t0; });
+      for (const s of o.say) {
+        await new Promise(function (res) { setTimeout(res, Math.max(0, s[0] - (Date.now() - t0))); });
+        const a = new Float32Array(8000); s[1].forEach(function (id, i) { a[i] = id / 100; }); a[s[1].length] = -1;
+        P.Ears.push(a, false, performance.now(), { ms: 500, peak: -25, noise: -55, cut: false }); await P.Ears.drain();
+        log.push([Mic.text().trim(), Mic.snd.n]);
+      }
+      while (at == null && Date.now() - t0 < 16000) await new Promise(function (res) { setTimeout(res, 50); });
+      off(); const d = Mic.details.tin || {}; S.reader = null; Mic.state = "idle"; P.Ears.unhold();
+      return { at: at, text: Mic.text().trim(), ok: d.ok, log: log };
+    }, opt);
+  };
+  const T1 = [KID.t], I1 = [KID.ih], N1 = [KID.n], TIN = [KID.t, KID.ih, KID.n], PAT = [KID.p, KID.ae, KID.t];
+  let q = await works({ say: [[0, T1], [2500, I1], [5000, N1], [7500, TIN]] });
+  ok(q.at >= 7400 && q.at < 8200 && q.log[0][0] === "" && q.log[1][0] === "" && q.log[2][0] === "", "t ... i ... n ... tin: nothing is taken until the word itself, then at once (" + q.at + " ms)");
+  ok(q.log[0][1] === 1 && q.log[1][1] === 2, "and the letters light up as he goes (" + q.log.map(function (l) { return l[1]; }).join() + ")");
+  q = await works({ say: [[0, TIN]] }); ok(q.at < 600, "the word said straight away is taken at once (" + q.at + " ms)");
+  q = await works({ say: [[0, T1]] }); ok(q.at >= 4800 && q.at < 6200, "one sound and then nothing: five seconds of quiet first (" + q.at + " ms)");
+  q = await works({ say: [[0, T1], [4000, I1], [8000, N1]] }); ok(q.at >= 12800 && q.at < 14500, "four seconds between sounds is fine: each one starts the wait again (" + q.at + " ms)");
+  q = await works({ say: [[0, PAT]] }); ok(q.at >= 2400 && q.at < 3600, "something as long as the word: a short wait (" + q.at + " ms)");
+  q = await works({ known: true, say: [[0, T1.concat(I1)], [2000, TIN]] }); ok(q.at >= 1900 && q.at < 2700, "saying it back in two goes (" + q.at + " ms)");
+  q = await works({ judge: true, say: [[0, PAT], [1500, TIN]] }); ok(q.ok === true && q.at >= 1400 && q.at < 2200, "judged by ear: a wrong start put right in time is right (" + q.at + " ms, " + q.text + ")");
+  q = await works({ judge: true, say: [[0, [KID.p, KID.ae, KID.p]]] }); ok(q.ok === false && q.at >= 2400, "and a wrong word is still marked, after a moment (" + q.at + " ms)");
+  q = await works({ age: 3, say: [[0, T1]] }); ok(q.at < 600, "a three-year-old's any sound is still cheered at once (" + q.at + " ms)");
+
   ok(A.errors.length === 0, "no errors on the page with the children's model (" + A.errors.join("; ") + ")");
   await A.ctx.close();
 

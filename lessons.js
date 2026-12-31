@@ -1272,7 +1272,7 @@
         if (run.cancelled) return end(false);
         const fresh = E.tokens(Mic.text()).slice(cut);
         if (E.heardWord(target, fresh)) return end(true);
-        if (Mic.busy) { t0 = Math.max(t0, Date.now() - ms + 1500); return; }
+        if (Mic.busy || (P.Ears && P.Ears.hold)) { t0 = Math.max(t0, Date.now() - ms + 1500); return; }          /* (still working on it) */
         if (Date.now() - t0 > ms) return end(false);
       }
     });
@@ -1358,6 +1358,7 @@
             if (Mic.busy) { lastChange = now; shown = Math.max(shown, now - 2000); note.textContent = "Checking."; return; }
             /* Someone sounding the word out is given time: the clock runs only while it is quiet. */
             const spoke = Mic.heardAt || 0;
+            if (calm && P.Ears && P.Ears.hold) { note.textContent = "Take your time."; return; }
             if (calm && spoke > shown && !fresh.length) {
               if (Mic.snd && Mic.snd.sounded && now - spoke > 6000) return end(false);      /* every sound, but not the word */
               if (now - spoke < 9000) { note.textContent = Mic.snd && Mic.snd.n ? "Good sounds. Keep going, then say the word." : "Listening."; return; }
@@ -1631,9 +1632,10 @@
           if (E.heardWord(target, fresh)) { cut = toks.length; return done("read"); }
           if (fresh.length) { cut = toks.length; return done("wrong:" + fresh[fresh.length - 1]); }
           T.lit(Mic.snd.n);
-          if (Mic.snd.sounded && !saidFast) return done("sounded");
+          /* (not in the middle of a sound: Pip says "now say it fast" once there is a moment of quiet) */
+          if (Mic.snd.sounded && !saidFast && Date.now() - (Mic.heardAt || 0) > 1200 && !(P.VAD && P.VAD.talking && P.VAD.talking())) return done("sounded");
           if ((Mic.heardAt || 0) > lastActive) lastActive = Mic.heardAt;
-          if (Mic.busy || Mic.hush) { lastActive = Date.now(); return; }
+          if (Mic.busy || Mic.hush || (P.Ears && P.Ears.hold)) { lastActive = Date.now(); return; }
           if (Date.now() - lastActive > quietMs) return done("quiet");
         }
       }));
@@ -1717,7 +1719,7 @@
           if (E.heardWord(target, fresh)) { cut = toks.length; return done("read"); }
           if (fresh.length) { cut = toks.length; return done("wrong"); }
           if ((Mic.heardAt || 0) > lastActive) lastActive = Mic.heardAt;
-          if (Mic.busy || Mic.hush) { lastActive = Date.now(); return; }
+          if (Mic.busy || Mic.hush || (P.Ears && P.Ears.hold)) { lastActive = Date.now(); return; }
           if (Date.now() - lastActive > 10000) return done("quiet");
         }
       }));
@@ -3650,7 +3652,7 @@
   const warmedFor = {};
   L.idleWarm = function (readers) {
     if (!Voice.prime || !Voice.ready || !Voice.ready()) return;
-    (readers || []).filter(function (r) { return !(RR.subjects && RR.subjects.small(r)); }).forEach(function (r) {
+    (readers || []).filter(function (r) { const small = RR.subjects && RR.subjects.small(r); if (RR.subjects && RR.subjects.speaks(r) && RR.subjects.sm && RR.subjects.sm.idle) RR.subjects.sm.idle(r); return !small; }).forEach(function (r) {
       try {
         const sig = P.paceBand(r.age || 8) + "|" + (r.speed || 0) + "|" + r.level + "|" + JSON.stringify((S.settings.pace || {})[P.paceBand(r.age || 8)] || {});
         if (warmedFor[r.id] === sig) return;

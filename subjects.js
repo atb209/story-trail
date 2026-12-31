@@ -77,14 +77,29 @@
   SUB.speakable = function (t) {
     return String(t)
       .replace(/\$(\d+)\.(\d\d)/g, function (m, a, b) { return (+a ? SUB.words(a) + (+a === 1 ? " dollar" : " dollars") + " and " : "") + SUB.words(+b) + " cents"; })
-      .replace(/\$(\d[\d,]*)/g, function (m, a) { return SUB.words(a) + (a === "1" ? " dollar" : " dollars"); })
+      .replace(/\$(\d+(?:,\d{3})*)/g, function (m, a) { return SUB.words(a) + (a === "1" ? " dollar" : " dollars"); })
       .replace(/(\d+)¢/g, function (m, a) { return SUB.words(a) + (a === "1" ? " cent" : " cents"); })
       .replace(/(\d+)\s*\/\s*(\d+)/g, function (m, a, b) { return SUB.fracWords(+a, +b); })
       .replace(/(\d+):(\d\d)/g, function (m, a, b) { return SUB.words(a) + " " + (b === "00" ? "o'clock" : (b[0] === "0" ? "oh " : "") + SUB.words(+b)); })
-      .replace(/-?\d[\d,]*(\.\d+)?/g, function (m) { return SUB.words(m); })
+      .replace(/-?\d+(?:,\d{3})*(\.\d+)?/g, function (m) { return SUB.words(m); })
       .replace(/\s*\+\s*/g, " plus ").replace(/\s*−\s*/g, " minus ").replace(/\s*×\s*/g, " times ").replace(/\s*÷\s*/g, " divided by ")
       .replace(/\s*=\s*/g, " equals ").replace(/\s*>\s*/g, " is greater than ").replace(/\s*<\s*/g, " is less than ")
       .replace(/[□_]+/g, " what number ").replace(/\s+/g, " ").replace(/ ([?.!,])/g, "$1").trim();
+  };
+
+  /* A verse in little bits a child can say back (version 28): at its own stops first, and a long bit
+     is parted near its middle, before a joining word. */
+  const JOIN = /^(and|in|for|with|to|of|but|that|as|when|do|on|is|has|over|into|from|who)$/i;
+  SUB.phrases = function (text) {
+    const cut = function (w) {
+      if (w.length <= 5) return [w];
+      let best = -1, far = 99;
+      for (let i = 2; i <= w.length - 2; i++) { const d = Math.abs(i - w.length / 2) + (JOIN.test(w[i]) ? 0 : 1.6) + (JOIN.test(w[i - 1]) || /^(the|a|an|my|his|your|our)$/i.test(w[i - 1]) ? 2.5 : 0); if (d < far) { far = d; best = i; } }
+      return cut(w.slice(0, best)).concat(cut(w.slice(best)));
+    };
+    const bits = String(text).split(/(?<=[,;:.!?]["”]?)\s+/).filter(Boolean), out = [];
+    bits.forEach(function (b) { cut(b.split(/\s+/)).forEach(function (w) { out.push(w.join(" ")); }); });
+    return out;
   };
 
   /* ---------- Subjects made of lessons: cards that teach, questions that bring it back ----------
@@ -292,7 +307,14 @@
   SUB.vis.emoji = function (v) {
     const count = el("span", { class: "tapcount", text: "" });
     let n = 0;
+    let at = 0;
     const one = function (e, crossed) {
+      /* (version 28) while Pip counts, each one gets its number in turn */
+      if (v.tap === false) {
+        const s = el("span", { class: "thing" + (crossed ? " gone" : ""), text: e });
+        if (!crossed && v.tick && ++at <= v.tick[1]) s.appendChild(el("b", { class: "ticknum tick" + (v.still ? " now" : ""), text: String(at) }));
+        return s;
+      }
       const b = el("button", { class: "thing" + (crossed ? " gone" : ""), type: "button", text: e, "aria-label": "one" });
       if (!crossed) b.addEventListener("click", function () { if (b.classList.contains("hit")) return; b.classList.add("hit"); n++; count.textContent = String(n); Sfx.wake(); Sfx.tone([[420 + n * 40, 0.08]]); });
       return b;
@@ -340,8 +362,9 @@
   function linesOf(st, auto) {
     if (!st) return [];
     if (st.t === "spell") return spellLines(st);
-    if (st.t === "verse") return [st.text];
+    if (st.t === "verse") return st.echo ? [VERSE_IN].concat(slowly(st.text, SLOW_LISTEN)) : [st.text];
     if (st.t === "show") return [].concat.apply([], st.frames.slice(0, 5).map(function (f) { return f.say; }));
+    if (st.t === "guide") return [].concat.apply([], st.frames.map(function (f) { return f.say; })).concat(linesOf(st.ask, auto));
     if (st.t === "pick") return [st.q].concat(st.quietOpts ? [] : st.names.map(function (n) { return cap(n) + "."; }));
     if (st.t === "nameshow") return st.lines;
     if (st.t === "touch") return [st.q].concat(st.items.map(function (x) { return x[2]; }));
@@ -439,7 +462,7 @@
         if (!auto) return null;
         return armed && wrongs ? (st.sayWhy || st.why || "Yes!") : (st.sayYes || st.sayWhy || st.why || "Yes!");
       },
-      onWrong: function (i, dry) { if (!dry) wrongs++; return st.hint || "Not yet. Try again."; },
+      onWrong: function (i, dry) { if (!dry && !wrongs && st.work && auto) st.work.frames.slice(0, 3).forEach(function (f) { kit.ahead([].concat(f.say), { pri: 1 }); }); if (!dry) wrongs++; return st.hint || "Not yet. Try again."; },
     });
     armed = true;
     if (extra.parentNode) extra.parentNode.appendChild(why);
@@ -453,6 +476,8 @@
         await kit.click(run, go);
       }
     }
+    /* A young child's math (version 28): the problem just missed, worked through. */
+    if (!first && st.work && STEP.show) await STEP.show(run, st.work);
     return { ok: first, key: st.key };
   };
 
@@ -752,16 +777,36 @@
 
   /* A memory verse. Little ones say it with Pip. Readers fill in missing words, and each time
      the verse comes back more of its words are missing, until it is said from memory. */
+  const VERSE_IN = "Here is a verse from the Bible. Listen.", SLOW_LISTEN = 0.82, SLOW_SAY = 0.74;
+  const slowly = function (text, speed) { return SUB.phrases(text).map(function (p, i) { return { text: p, id: "p" + i, speed: speed }; }); };
+  /* Say it with Pip. A father (Dec 31, 2026): "when Pip has the kids say a verse along with her, she
+     reads it too fast." It was the whole verse at talking speed. Now: Pip says it slowly; then a little
+     bit at a time, with quiet after each bit for the child to say it; then all of it, slowly. */
+  async function echoVerse(run, st, marks, live) {
+    const each = SUB.sm.sayEach, light = function (k) { marks.forEach(function (m, i) { m.classList.toggle("saying", i === k); }); }, L = slowly(st.text, SLOW_LISTEN), S1 = slowly(st.text, SLOW_SAY);
+    const one = function (l) { return [l]; }, talk = function (t) { light(-1); return each(run, [[{ text: t }]], function () { }, 500, live); };
+    if (!(await talk(VERSE_IN))) return;
+    if (!(await each(run, L.map(one), light, 350, live))) return;
+    if (!(await talk("Now you. I say a little bit, then you say it."))) return;
+    if (!(await each(run, S1.map(one), light, function (k, took) { return Math.max(1800, took * 1.25); }, live))) return;
+    if (!(await talk("Now let's say it all together, nice and slow."))) return;
+    if (!(await each(run, S1.map(one), light, 550, live))) return;
+    light(-1);
+  }
+
   STEP.verse = function (run, st) {
     const auto = SUB.speaks(run.reader);
     return kit.until(run, new Promise(function (resolve) {
       const refNode = el("p", { class: "verseref", text: st.ref + (st.tr ? " (" + st.tr + ")" : "") });
       if (st.echo) {
         const btn = el("button", { class: "btn big", type: "button", text: "I said it! ⭐", "data-primary": true });
-        kit.act([lead(st), el("div", { class: "pic subpic", text: "📖" }), el("p", { class: "versetext", text: st.text }), refNode, el("p", { class: "muted", text: "Listen to Pip. Then say it together." }), btn]);
-        const spoken = Voice.say(["Here is a verse from the Bible. Listen.", st.text, "Now say it with me.", st.text], { quiet: true });
-        kit.gate(btn, spoken, st.text.length * 2 + 60);
-        btn.addEventListener("click", function () { kit.star(run); Sfx.good(); P.burst(btn, 14); setTimeout(function () { resolve({ ok: null, key: st.key }); }, 600); }, { once: true });
+        const marks = SUB.phrases(st.text).map(function (p) { return el("span", { class: "vbit", text: p }); }), line = el("p", { class: "versetext" });
+        marks.forEach(function (m, i) { if (i) line.appendChild(document.createTextNode(" ")); line.appendChild(m); });
+        kit.act([lead(st), el("div", { class: "pic subpic", text: "📖" }), line, refNode, el("p", { class: "muted", text: "Listen to Pip. Then say it, a little bit at a time." }), btn]);
+        let over = false;
+        const spoken = echoVerse(run, st, marks, function () { return !run.cancelled && btn.isConnected && !over; });
+        kit.gate(btn, spoken, st.text.length * 6 + 200);
+        btn.addEventListener("click", function () { over = true; Voice.lineCb = null; Voice.stop(); kit.star(run); Sfx.good(); P.burst(btn, 14); setTimeout(function () { resolve({ ok: null, key: st.key }); }, 600); }, { once: true });
         return;
       }
       const words = st.text.split(/\s+/), level = Math.max(1, Math.min(4, st.level || 1));
@@ -881,12 +926,14 @@
     }));
   };
 
+  function introLine(def, r, plan) { return cap(def.name) + " time, " + r.name + "! Today: " + (plan.say || plan.title) + "."; }
+  SUB.introLine = introLine; SUB.linesOf = linesOf;
   async function intro(run, def, plan) {
     const r = run.reader, auto = SUB.speaks(r);
     const go = el("button", { class: "btn big", type: "button", text: "Let's go", "data-primary": true });
     kit.act([el("div", { class: "pic subpic", text: plan.pic || def.icon }), el("p", { class: "muted", text: def.name }), el("h1", { text: plan.title }), plan.note ? el("p", { class: "subtext small", text: plan.note }) : null, go]);
     Coach.cheer();
-    const line = cap(def.name) + " time, " + r.name + "! Today: " + (plan.say || plan.title) + ".";
+    const line = introLine(def, r, plan);
     if (auto) kit.gate(go, Voice.say(line, { quiet: true }), line.length);
     await kit.click(run, go);
   }
@@ -938,7 +985,7 @@
     S.reader = reader; Sfx.wake();
     document.body.dataset.age = (reader.age || 7) <= 7 ? "young" : "older";
     if (RR.app.setTheme) RR.app.setTheme(id);
-    const now = Date.now(), rng = SUB.rng(now ^ ((reader.subj && reader.subj[id] && reader.subj[id].n) || 0) * 7919);
+    const now = Date.now(), rng = SUB.small(reader) || id === "myname" || (id === "math" && SUB.speaks(reader)) ? SUB.sm.rngFor(reader, id) : SUB.rng(now ^ ((reader.subj && reader.subj[id] && reader.subj[id].n) || 0) * 7919);
     const plan = def.plan(reader, now, rng);
     const run = kit.makeRun(reader, plan.steps, plan.minutes || 8);
     run.subject = id; run.plan = plan; run.base = reader.stars || 0; run.results = []; run.rng = rng; run.askStop = askStop;
@@ -947,7 +994,7 @@
     $("stage").classList.add("subrun");
     try {
       setBar(run);
-      prime(run, 0);
+      if (plan.small || plan.shown) SUB.sm.ahead(plan, reader); else prime(run, 0);
       await intro(run, def, plan);
       const starsAt = [];
       for (run.i = 0; run.i < plan.steps.length; run.i++) {
@@ -1034,7 +1081,9 @@
         return el("span", { class: "subchip " + t.state, title: t.state === "done" ? "Done" : t.state === "now" ? "Next" : "Coming up" }, [el("span", { text: t.state === "done" ? "✅" : t.pic || (t.state === "now" ? "👉" : "▫️") }), el("span", { text: t.name })]);
       })),
     ]) : null;
-    if (kit && Voice.prime) { try { const w = def.warm ? def.warm(r) : []; w.forEach(function (s) { const l = linesOf(s, SUB.speaks(r)); if (l.length) Voice.prime(l, { pri: 1 }); }); } catch (e) { /* only a head start */ } }
+    const aloud = SUB.speaks(r);
+    if (kit && Voice.prime && (SUB.small(r) || (id === "math" && aloud))) { try { SUB.sm.ahead(def.plan(r, Date.now(), SUB.sm.rngFor(r, id)), r); } catch (e) { /* only a head start */ } }
+    else if (kit && Voice.prime) { try { if (aloud) Voice.prime([introLine(def, r, def.plan(r, Date.now(), SUB.rng(1)))], { pri: 2 }); const w = def.warm ? def.warm(r) : []; w.forEach(function (s) { const l = linesOf(s, SUB.speaks(r)); if (l.length) Voice.prime(l, { pri: 1 }); }); } catch (e) { /* only a head start */ } }
     const theme = (SUB.themes || {})[id] || {};
     return [
       el("section", { class: "card subhome" }, [

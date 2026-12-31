@@ -330,8 +330,10 @@
     const old = SM.list(id, r).filter(function (x) { return sm.done[x.id] && x.id !== l.id; });
     if (old.length) { const o = one(rng, old), O = o.make ? o.make(rng) : o, i = Math.floor(rng() * O.picks.length); steps.push(Object.assign(pick(O.picks[i], O.id + ":" + i), { lead: "Do you remember?" })); }
     stepsOf(l, false).forEach(function (s) { steps.push(s); });
-    return { title: l.t, pic: l.p, steps: steps, minutes: 4, lesson: l.id, letter: l.letter || null, small: true, again: nx.again, note: nx.hard ? "Let's look at this one again." : null };
+    return { title: l.t, pic: l.p, steps: steps, minutes: 4, lesson: l.id, letter: l.letter || null, small: true, sub: id, again: nx.again, note: nx.hard ? "Let's look at this one again." : null };
   };
+  /* The same lesson is planned when the page opens and when it starts, so what Pip got ready is what Pip says. */
+  SM.rngFor = function (r, id) { let h = 7; String(r.id + id).split("").forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return SUB.rng((h + SUB.state(r, id).n * 7919) >>> 0); };
   SM.finish = function (id, r, plan, res, now) {
     const sm = SM.state(r, id);
     let ok = 0, of = 0;
@@ -369,7 +371,7 @@
       /* The name opens every lesson: once through, together. */
       if (SM.canName(r)) steps.push({ t: "nameshow", name: SM.nameOf(r), lines: SM.nameLines(SM.nameOf(r)), quick: true });
       stepsOf(l, false).forEach(function (s) { if (s.t === "do" && l.act) steps.push({ t: "act", type: l.act }); steps.push(s); if (s.t === "show" && l.song) steps.push({ t: "act", type: "song" }); });
-      return { title: l.t, pic: l.p, steps: steps, minutes: 5, lesson: l.id, small: true };
+      return { title: l.t, pic: l.p, steps: steps, minutes: 5, lesson: l.id, small: true, sub: "pre" };
     },
     finish: function (r, plan, res) { const st = SUB.state(r, "pre"); let ok = 0, of = 0; plan.steps.forEach(function (s, i) { const x = res[i]; if (x && x.ok != null && s.key) { of++; if (x.ok) ok++; } }); st.k = (st.k || 0) + 1; return { ok: ok, of: of, msg: "" }; },
     status: function (r) { const k = SUB.state(r, "pre").k || 0, T = { rhyme: ["Rhyme time", "🎵"], song: ["Sing and listen", "🎶"], first: ["Same start", "👂"] }; const t = T[SM.PRE[k % 3]]; return { level: "Getting ready to read (ages 3 and 4)", title: t[0], pic: t[1], sub: "Your name, a word game and a story.", minutes: 5, trail: [] }; },
@@ -381,7 +383,7 @@
   SUB.by.myname = {
     id: "myname", name: "My name", icon: "✨", hidden: true, about: "",
     init: function () { return { lv: 1, w: 0, good: 0 }; },
-    plan: function (r, now, rng) { const st = SUB.state(r, "myname"), name = SM.nameOf(r); return { title: SM.NAME_STEPS[(st.lv || 1) - 1], say: "your name, " + name, pic: "✨", steps: SM.namePlan(r, st, rng), minutes: 3, lesson: "name", small: true }; },
+    plan: function (r, now, rng) { const st = SUB.state(r, "myname"), name = SM.nameOf(r); return { title: SM.NAME_STEPS[(st.lv || 1) - 1], say: "your name, " + name, pic: "✨", steps: SM.namePlan(r, st, rng), minutes: 3, lesson: "name", small: true, sub: "myname" }; },
     /* Two easy days in a row (built with no more than one wrong tap) move on to the next step. */
     finish: function (r, plan, res) {
       const st = SUB.state(r, "myname"); let ok = 0, of = 0, built = false;
@@ -428,23 +430,80 @@
   }
   function wordOf(l, w) { return el("span", { class: "smword" }, [el("b", { class: "hl", text: w[0] }), w.slice(1)]); }
   SM.thing = thing;
-  const allLines = function (frames) { const out = []; frames.forEach(function (f, k) { lines(f.say).forEach(function (l, j) { out.push(Object.assign(l, { id: j ? undefined : "f" + k, gap: j ? 350 : 650 })); }); }); return out; };
 
-  /* 1. Show: a picture for every sentence, changing as it is said. "Again" plays it over. */
+  /* ---------- Saying things to a three-year-old (version 28) ----------
+     Version 27 gave Pip a whole show as one long speech. Pip starts a speech only once all of it can
+     be said without a wait, so a lesson began with many seconds of nothing. Now each picture is a
+     little speech of its own: it starts as soon as it is ready, the picture appears as Pip says it,
+     and then there is time to look before the next one. The rest is made meanwhile. */
+  const LOOK = 1300;
+  async function sayEach(run, groups, on, hold, live, count) {
+    /* (Voice tells of a line as it starts only when the line has an id) */
+    groups = groups.map(function (g, k) { return g.map(function (l, i) { return i || l.id ? l : Object.assign({}, l, { id: "f" + k }); }); });
+    if (Voice.prime) groups.forEach(function (g) { try { Voice.prime(g, { pri: 3, max: 12 }); } catch (e) { /* only a head start */ } });
+    for (let k = 0; k < groups.length; k++) {
+      let shown = false; const t0 = Date.now(), show = function () { if (!shown && live()) { shown = true; on(k); } };
+      if (k === 0) show();                                   /* never an empty screen */
+      let said = 0, counted = false;
+      Voice.lineCb = function (e) { show(); if (e && e.ms) said += e.ms; if (count && e && e.id === "count") { counted = true; count(e.ms || 0); } };
+      await Voice.say(groups[k], { quiet: true });
+      if (!live()) return false;
+      show();                                                /* (no voice: the pictures still go by) */
+      if (count && !counted) count(0);
+      await pause(Math.max(typeof hold === "function" ? hold(k, said) : hold, 1500 - (Date.now() - t0)));
+      if (!live()) return false;
+    }
+    Voice.lineCb = null;
+    return true;
+  }
+  SM.sayEach = sayEach;
+  /* The numbers in a math picture come up one by one, over as long as Pip takes to count them. */
+  const counter = function (stage) { return function (ms) { const t = Array.prototype.slice.call(stage.querySelectorAll(".tick:not(.now)")), each = ms ? ms / Math.max(1, t.length) : 450; t.forEach(function (n, i) { n.style.animationDelay = Math.round(i * each) + "ms"; }); stage.classList.add("counting"); }; };
+
+  /* 2. Everything a lesson will say, in the order it is said, made ahead of time. */
+  SM.speech = function (plan, r) {
+    const out = [[SUB.introLine(SUB.by[plan.sub] || { name: "" }, r, plan)]];
+    plan.steps.forEach(function (st) {
+      if (st.t === "show") st.frames.forEach(function (f) { out.push(lines(f.say)); });
+      else if (st.t === "nameshow") out.push(st.lines);
+      else if (st.t === "pick") out.push([st.lead, st.q].concat(st.quietOpts ? [] : st.names.map(function (n) { return cap(n) + "."; }), ["Yes! " + st.why, "Look.", st.why, "Now you tap it."]).filter(Boolean));
+      else if (st.t === "stack") { const w = [st.q]; for (let n = 1; n < st.n; n++) w.push(cap(SUB.words(n)) + "!"); out.push(w.concat([cap(SUB.words(st.n)) + "! What a tall tower! Now knock it down.", "Crash! You did it!"])); }
+      else if (st.t === "trace") out.push([st.say + " Watch.", "Now you draw it. Start at the green dot.", "You drew " + st.l.toUpperCase() + "!"]);
+      else if (st.t === "namebuild") out.push(["Now you spell it. Tap the letters.", "First, find the " + st.name[0] + "."].concat(st.name.split("").map(function (c) { return c.toUpperCase() + "."; }), [st.name + "! You spelled your name!"]));
+      else if (st.t === "do") out.push([st.say]);
+      else out.push(SUB.linesOf(st, true));
+    });
+    out.push(["Great work, " + r.name + "! Pick a sticker for your sticker book."]);
+    return out;
+  };
+  SM.ahead = function (plan, r, later) {
+    if (!Voice.prime) return;
+    const was = S.reader; S.reader = r;                      /* made at this reader's pace */
+    try { SM.speech(plan, r).forEach(function (g, i) { Voice.prime(g, later ? { later: true, max: 30 } : { pri: i < 4 ? 2 : 1, max: 30 }); }); } finally { S.reader = was; }
+  };
+  /* While nobody is in a lesson, the next lesson of every subject is got ready, and kept on the computer. */
+  const warmed = {};
+  SM.idle = function (r) {
+    /* (a child of five to seven: the math lesson, which is shown now, and the Bible verse) */
+    (SUB.small(r) ? ["pre", "myname", "math", "spelling", "science", "stem", "bible", "history"] : ["math", "bible"]).forEach(function (id) {
+      if (!SUB.by[id] || (id === "myname" && !SM.canName(r)) || (S.settings.subsOff || {})[id]) return;
+      const sig = r.id + "|" + id + "|" + SUB.state(r, id).n + "|" + (r.speed || 0) + "|" + JSON.stringify((S.settings.pace || {})["3-4"] || {});
+      if (warmed[r.id + id] === sig) return;
+      warmed[r.id + id] = sig;
+      try { const pl = SUB.by[id].plan(r, Date.now(), SM.rngFor(r, id)); pl.sub = pl.sub || id; SM.ahead(pl, r, true); } catch (e) { /* only a head start */ }
+    });
+  };
+
+  /* 1. Show: a picture for every sentence, appearing as it is said. "Again" plays it over. */
   STEP.show = async function (run, st) {
-    const stage = el("div", { class: "smstage" + (st.bg ? " bg-" + st.bg : "") }), next = el("button", { class: "btn big", type: "button", text: "Next", "data-primary": true }), again = el("button", { class: "btn quiet big", type: "button", text: "🔁 Again" });
-    kit.act([el("h2", { class: "smtitle", text: st.title }), stage, el("div", { class: "row center" }, [again, next])]);
-    let at = -1, turn = 0;
-    const draw = function (k) { if (k === at || !st.frames[k]) return; at = k; stage.textContent = ""; const f = st.frames[k]; stage.classList.toggle("many", f.items.length > 2); f.items.forEach(function (s) { stage.appendChild(thing(s)); }); };
+    const stage = el("div", { class: "smstage" + (st.bg ? " bg-" + st.bg : "") + (st.math ? " math" : "") }), next = el("button", { class: "btn big", type: "button", text: st.btn || "Next", "data-primary": true }), again = el("button", { class: "btn quiet big", type: "button", text: "🔁 Again" });
+    kit.act([st.lead ? el("p", { class: "muted sublead", text: st.lead }) : null, el("h2", { class: "smtitle", text: st.title }), stage, el("div", { class: "row center" }, [again, next])]);
+    let turn = 0;
+    const draw = function (k) { const f = st.frames[k]; stage.textContent = ""; if (st.math) return board(stage, f); stage.classList.toggle("many", f.items.length > 2); f.items.forEach(function (s) { stage.appendChild(thing(s)); }); };
     const play = async function () {
-      const my = ++turn; at = -1; draw(0); again.disabled = true;
-      Voice.lineCb = function (e) { if (my === turn && e && /^f\d+$/.test(e.id || "")) draw(+e.id.slice(1)); };
-      const t0 = Date.now();
-      await Voice.say(allLines(st.frames), { quiet: true });
-      if (my !== turn || run.cancelled) return;
-      /* No voice: the pictures still go by, one at a time. */
-      for (let k = at + 1; k < st.frames.length; k++) { draw(k); await pause(1500); if (my !== turn || run.cancelled) return; }
-      if (Date.now() - t0 < 900) await pause(700);
+      const my = ++turn; again.disabled = true;
+      const all = await sayEach(run, st.frames.map(function (f) { return lines(f.say); }), draw, LOOK, function () { return my === turn && !run.cancelled && stage.isConnected; }, st.math ? counter(stage) : null);
+      if (!all) return;
       again.disabled = false; next.disabled = false; next.classList.add("ready");
     };
     next.disabled = true;
@@ -452,9 +511,29 @@
     run.expect = null;
     play();
     /* Only if the voice never finishes. */
-    const safety = setTimeout(function () { next.disabled = false; again.disabled = false; }, 60000);
+    const safety = setTimeout(function () { next.disabled = false; again.disabled = false; }, 90000);
     try { await kit.click(run, next); } finally { turn++; clearTimeout(safety); Voice.lineCb = null; }
     return {};
+  };
+
+  /* A math picture with its number sentence under it (version 28). */
+  function board(stage, f) { stage.textContent = ""; stage.classList.remove("counting"); const v = SUB.draw(f.vis); if (v) stage.appendChild(v); if (f.expr) stage.appendChild(el("div", { class: "mexpr", text: f.expr })); }
+  /* Do it together: Pip sets the problem up, picture by picture, and the child finishes it. */
+  STEP.guide = async function (run, st) {
+    const stage = el("div", { class: "smstage math" }), skip = el("button", { class: "btn quiet", type: "button", text: "I know it" });
+    kit.act([el("h2", { class: "smtitle", text: st.title }), stage, el("div", { class: "row center" }, [skip])]);
+    run.expect = { t: "guide" };
+    let over = false;
+    const live = function () { return !over && !run.cancelled && stage.isConnected; };
+    try {
+      await kit.until(run, new Promise(function (resolve) {
+        skip.addEventListener("click", function () { Voice.stop(); resolve(); }, { once: true });
+        sayEach(run, st.frames.map(function (f) { return lines(f.say); }), function (k) { board(stage, st.frames[k]); }, LOOK, live, counter(stage)).then(resolve);
+        setTimeout(resolve, 60000);                          /* only if the voice never finishes */
+      }));
+    } finally { over = true; Voice.lineCb = null; }
+    const out = await (STEP[st.ask.t])(run, st.ask);
+    return { ok: null, helped: out && out.ok };
   };
 
   /* 3. Touch: each tap makes something happen, and Pip says what. Nothing can be wrong. */
@@ -467,9 +546,11 @@
         if (busy || (st.inOrder && i !== n)) return;
         busy = true; Sfx.wake(); Sfx.tone([[520 + i * 60, 0.09]]);
         btns.forEach(function (b) { b.classList.remove("ready"); });
-        stage.textContent = ""; stage.appendChild(thing(st.items[i][0] + ":" + st.items[i][1]));
+        /* It moves as Pip says so (or after a second, if Pip is still getting ready). */
+        let moved = false; const move = function () { if (moved || !stage.isConnected) return; moved = true; Voice.lineCb = null; stage.textContent = ""; stage.appendChild(thing(st.items[i][0] + ":" + st.items[i][1])); };
+        Voice.lineCb = move; setTimeout(move, 1000);
         if (!done[i]) { done[i] = 1; n++; btns[i].classList.add("hit"); }
-        Promise.all([Voice.say(st.items[i][2], { quiet: true }), pause(1300)]).then(function () {
+        Promise.all([Voice.say(st.items[i][2], { quiet: true }).then(function () { return pause(700); }), pause(2300)]).then(function () {
           if (run.cancelled || !stage.isConnected) return;
           if (n >= btns.length) { kit.star(run); Sfx.good(); P.burst(stage, 14); Coach.cheer(); return setTimeout(function () { resolve({ ok: null }); }, 900); }
           ready();
@@ -478,6 +559,7 @@
       run.expect = { t: "touch", next: function () { return busy ? null : btns.filter(function (b, i) { return !done[i]; })[0]; } };
       kit.act([el("p", { class: "prompt", text: st.q }), stage, el("div", { class: "row center smtaps" }, btns)]);
       stage.appendChild(el("span", { class: "smhint", text: "👇" }));
+      if (Voice.prime) Voice.prime([st.q].concat(st.items.map(function (x) { return x[2]; })), { pri: 3, max: 24 });
       Promise.race([Voice.say(st.q, { quiet: true }), pause(9000)]).then(ready);
     }));
   };
@@ -528,13 +610,15 @@
     kit.act([el("div", { class: "pic smface", text: run.reader.avatar }), row, el("p", { class: "muted", text: "Say the letters with Pip." }), next]);
     next.disabled = true; run.expect = null;
     const lit = function (e) { const id = (e && e.id) || ""; T.forEach(function (t, i) { t.classList.toggle("lit", id === "n" + i || id === "yes"); if (id === "n" + i) t.classList.add("met"); }); };
-    const say = function () { Voice.lineCb = lit; return Voice.say(st.lines, { quiet: true }); };
+    const live = function () { return !run.cancelled && row.isConnected; };
+    /* Letter by letter, each lit as it is said, with a beat after it to say it too. */
+    const say = function (L) { return sayEach(run, L.map(function (l) { return [Object.assign({}, l, { gap: 0 })]; }), function (k) { lit({ id: L[k].id }); }, 650, live); };
     const go = (async function () {
-      await say(); if (run.cancelled) return;
-      if (!st.quick) { await pause(300); if (run.cancelled || !row.isConnected) return; Voice.lineCb = lit; await Voice.say([{ text: "Again! Say it with me.", id: "all" }].concat(st.lines.slice(1)), { quiet: true }); }
+      if (!(await say(st.lines))) return;
+      if (!st.quick) { await pause(300); if (!live() || !(await say([{ text: "Again! Say it with me.", id: "all" }].concat(st.lines.slice(1))))) return; }
       T.forEach(function (t) { t.classList.add("met"); t.classList.remove("lit"); });
     })();
-    kit.gate(next, go, st.name.length * 30 + 120);
+    kit.gate(next, go, st.name.length * 60 + 200);
     try { await kit.click(run, next); } finally { Voice.lineCb = null; }
     return {};
   };
