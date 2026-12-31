@@ -54,7 +54,7 @@ Speech recognizers learn from grown-ups' voices and do poorly on young children,
 - Ages 3 and 4: talking speed 0.8 (was 0.97), 0.8 seconds after a sentence (was 0.4). Ages 5 and 6: 0.65 seconds after a sentence (was 0.38), same speed. Grown-ups, Tune Pip still changes both.
 - The next lesson of each subject is made ready while nobody is in a lesson, and kept.
 - **Sounding out is not cut off** (age 5 and up). Only the word itself, heard right, is taken at once. Anything else waits for quiet (5 s after part of a word, 2.6 s after something as long as the word), and each new sound starts the wait again (`Ears.later`).
-- **Math is taught before it is asked** (`sub-mathshow.js`, ages 3 to 7, the 38 skills up to Grade 1). First day: the idea in moving pictures, a problem worked, two done together, four alone. Every later day opens with one worked and one together. A problem missed alone is worked through. No opening quiz at these ages.
+- **Math is taught before it is asked** (`sub-mathshow.js`, ages 3 to 7, the 37 skills up to Grade 1). First day: the idea in moving pictures, a problem worked, two done together, four alone. Every later day opens with one worked and one together. A problem missed alone is worked through. No opening quiz at these ages.
 - Numbers counted aloud keep their commas ("one, two, three"); before, `SUB.speakable` dropped them and the count ran together.
 - **The verse to say** goes slowly, a little bit at a time, with quiet after each bit for the child, then all together.
 - **Stickers** offered and not picked rest for one turn. A sticker already in the book is offered only once all 80 are there.
