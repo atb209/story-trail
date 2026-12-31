@@ -420,7 +420,7 @@
   /* One thing on the stage (the little language at the top of this file). */
   function thing(spec) {
     if (spec[0] === "=") return el("div", { class: "smletter" }, [el("b", { text: spec[1].toUpperCase() }), el("span", { text: spec[1].toLowerCase() })]);
-    if (spec[0] === "#") return el("div", { class: "smname" }, spec.slice(1).split("").map(function (c, i) { return el("span", { class: i ? "" : "first", text: c }); }));
+    if (spec[0] === "#") return el("div", { class: "smname", style: "--n:" + (spec.length - 1) }, spec.slice(1).split("").map(function (c, i) { return el("span", { class: i ? "" : "first", text: c }); }));
     if (spec[0] === "~") { const p = spec.slice(1).split(":"); return el("div", { class: "smthing" }, [el("span", { class: "smemo mv-pop", text: p[1] }), wordOf(p[0], p[2])]); }
     if (spec.indexOf("|") > 0) { const p = spec.split("|"); return el("div", { class: "smthing" }, [el("span", { class: "smemo", text: p[0] }), el("span", { class: "smword", text: p[1] })]); }
     const p = spec.split(":");
