@@ -838,6 +838,9 @@
   async function echoVerse(run, st, marks, live) {
     const each = SUB.sm.sayEach, light = function (k) { marks.forEach(function (m, i) { m.classList.toggle("saying", i === k); }); }, L = slowly(st.text, SLOW_LISTEN), S1 = slowly(st.text, SLOW_SAY);
     const one = function (l) { return [l]; }, talk = function (t) { light(-1); return each(run, [[{ text: t }]], function () { }, 500, live); };
+    /* the slower lines are made while the verse is first listened to, so the quiet after each bit is
+       the child's turn and not Pip getting ready */
+    if (Voice.prime) Voice.prime([{ text: "Now you. I say a little bit, then you say it." }].concat(S1, [{ text: "Now let's say it all together, nice and slow." }]), { pri: 2, max: 40 });
     if (!(await talk(VERSE_IN))) return;
     if (!(await each(run, L.map(one), light, 350, live))) return;
     if (!(await talk("Now you. I say a little bit, then you say it."))) return;
