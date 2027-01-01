@@ -595,6 +595,46 @@
      sound by sound ("sssaaat"). Kept on this device only. */
   const Sounds = (P.Sounds = {
     db: null, opening: null, mem: {}, built: {}, ready: null, RATE: 24000,
+    /* Pip's sounds, finished (version 29): sounds/letters.bin, one clip for each sound of English,
+       [first sample, how many] by the sound's letter in ears-core.js. They used to be cut out of
+       words on each computer; played to the children's listening model, k was heard as nothing, d
+       as "stuh", l as "oo", and n, v and z as m. Each of these was picked from dozens of ways of
+       saying it, and is heard as itself (tests/sounds.md has the numbers). */
+    PACK: {"f":[0,11040],"s":[11040,10560],"m":[21600,10800],"n":[32400,8160],"l":[40560,7680],"r":[48240,7680],"v":[55920,10800],"z":[66720,7920],"S":[74640,7680],"T":[82320,7680],"D":[90000,6240],"@":[96240,6250],"E":[102490,4916],"I":[107406,5126],"A":[112532,5806],"x":[118338,3168],"U":[121506,2880],"e":[124386,10080],"i":[134466,11280],"Y":[145746,11280],"o":[157026,9600],"u":[166626,11040],"W":[188226,9120],"R":[197346,10800],"cr":[208146,12240],"Ar":[220386,12720],"p":[233106,2160],"t":[235266,2160],"k":[237426,2160],"b":[239586,3360],"d":[242946,3360],"g":[246306,4800],"w":[251106,3360],"y":[254466,4800],"J":[259266,3360],"C":[262626,3360],"kw":[265986,4800],"G":[270786,6720],"yu":[277506,11280],"h":[288786,6240],"ks":[295026,6480]},
+    OF: { a: "@", e: "E", i: "I", o: "A", u: "x", c: "k", q: "kw", x: "ks", j: "J", sh: "S", ch: "C", th: "T", ng: "G" },
+    pack: {},
+    loadPack: function () {
+      const self = this;
+      return fetch("sounds/letters.bin?v=29").then(function (r) { if (!r.ok) throw new Error("no sounds"); return r.arrayBuffer(); }).then(function (buf) {
+        const pcm = new Int16Array(buf);
+        Object.keys(self.PACK).forEach(function (k) {
+          const at = self.PACK[k][0], n = self.PACK[k][1], a = new Float32Array(n);
+          for (let i = 0; i < n; i++) a[i] = (pcm[at + i] || 0) / 32767;
+          self.pack[k] = { audio: a, rate: 24000, own: true };
+        });
+      }).catch(function () { setTimeout(function () { if (!Sounds.packed()) Sounds.loadPack(); }, 20000); });
+    },
+    packed: function () { return !!this.pack.s; },
+    /* The clip for the sound ph that the letters g make in a word. A grown-up's recording of those
+       letters is used where the word really uses that sound. */
+    said: function (g, ph) {
+      const k = this.key(g), usual = this.OF[k] || k;
+      if (ph == null || ph === usual) { const c = this.clip(g); if (c) return c; }
+      const p = String(ph || "").replace(/F/g, "t").replace(/^c$/, "A").replace(/^or$/, "cr");
+      return this.pack[p] || null;
+    },
+    /* Each letter or team of a word with the sound it makes there ("is": i as in it, s as zzz), or
+       null where the word cannot be taken apart sound by sound. gs: [{ g, silent }]. */
+    inWord: function (w, gs) {
+      const prons = K.lookup ? K.lookup(w) : null;
+      if (!prons || !K.letterSounds) return null;
+      const ph = prons[0].ph.replace(/[',]/g, ""), counts = K.letterSounds(gs.map(function (g) { return g.g; }), prons[0].ph, gs.map(function (g) { return !!g.silent; }));
+      if (!counts) return null;
+      const out = []; let at = 0;
+      gs.forEach(function (g, k) { out.push(ph.slice(at, at + counts[k])); at += counts[k]; });
+      const self = this;
+      return out.every(function (p) { return !p || !!self.said("?", p); }) ? out : null;
+    },
     /* Spellings that make one of the sounds below: duck's ck is k, bell's ll is l, and so on. */
     ALIAS: { ck: "k", ll: "l", ss: "s", ff: "f", zz: "z", wh: "w", qu: "q", tch: "ch", dge: "j", ph: "f" },
     key: function (g) { g = String(g || "").toLowerCase(); return this.ALIAS[g] || g; },
@@ -643,9 +683,9 @@
     /* Recorded by a grown-up. */
     mine: function (g) { return !!this.mem[this.key(g)]; },
     /* Pip's own sound is ready. */
-    own: function (g) { return !!this.built[this.key(g)]; },
+    own: function (g) { const k = this.key(g); return !!(this.pack[this.OF[k] || k] || this.built[k]); },
     count: function () { return Object.keys(this.mem).length; },
-    clip: function (g) { const k = this.key(g); return this.mem[k] || this.built[k] || null; },
+    clip: function (g) { const k = this.key(g); return this.mem[k] || this.pack[this.OF[k] || k] || this.built[k] || null; },
     /* All of these graphemes have a recorded sound. */
     hasAll: function (gs) { const self = this; return gs.length > 0 && gs.every(function (g) { return self.has(g); }); },
     save: function (g, clip) {
@@ -719,7 +759,7 @@
       return { audio: out, rate: rate, starts: starts };
     },
   });
-  Sounds.ready = (typeof indexedDB !== "undefined") ? Sounds.load() : Promise.resolve(0);
+  Sounds.ready = Promise.all([(typeof indexedDB !== "undefined") ? Sounds.load() : 0, Sounds.loadPack()]).then(function (x) { return x[0]; });
 
   /* ---------- Pip's own letter sounds ----------
      Made once on this computer from words Pip says well (see lettersounds.js), in the background
@@ -1025,7 +1065,7 @@
             out.push({ ipa: whole, id: l.id, gap: l.gap != null ? own(l.gap, l) : pace.gap, speed: (l.slow ? 0.62 : 0.8) * pace.rate, show: "", follow: l.follow || null, weights: w8, base: 0, short: true });
             return;
           }
-          const c = l.sound ? Sounds.clip(l.sound) : Sounds.blend(l.blend, !!l.slow);
+          const c = l.sound ? (l.ph ? Sounds.said(l.sound, l.ph) : Sounds.clip(l.sound)) : Sounds.blend(l.blend, !!l.slow);
           if (c) { out.push({ clip: c, sound: l.sound || "blend", id: l.id, gap: l.gap != null ? own(l.gap, l) : pace.gap, speed: 1, show: l.show || "", follow: l.follow || null, starts: c.starts || [0], base: 0 }); return; }
           if (!l.alt) return;
           l = { text: l.alt, id: l.id, gap: l.gap, exact: l.exact, follow: l.altFollow || null };

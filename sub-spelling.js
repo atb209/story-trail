@@ -12,7 +12,7 @@
   const GRADES = ["Pre-K: first sounds", "Kindergarten", "Grade 1", "Grade 2", "Grade 3", "Grade 4", "Grade 5", "Grade 6", "Grade 7", "Grade 8"];
   const PIC = { sun: "☀️", mouse: "🐭", pig: "🐷", tent: "⛺", apple: "🍎", nine: "9️⃣", duck: "🦆", cow: "🐄", ball: "⚽", fish: "🐟", goat: "🐐", hat: "🎩", lion: "🦁", rabbit: "🐰", kite: "🪁", jeep: "🚙", egg: "🥚", insect: "🐞", ox: "🐂", up: "⬆️", van: "🚐", web: "🕸️", yarn: "🧶", zebra: "🦓" };
   const LISTS = [];
-  function list(g, id, name, teach, words, mode) { LISTS.push({ g: g, id: id, name: name, teach: teach, words: typeof words === "string" ? words.split(" ") : words, mode: mode || (g === 0 ? "first" : g <= 3 ? "boxes" : "type"), i: LISTS.length }); }
+  function list(g, id, name, teach, words, mode, show) { LISTS.push({ g: g, id: id, name: name, teach: teach, show: show || null, words: typeof words === "string" ? words.split(" ") : words, mode: mode || (g === 0 ? "first" : g <= 3 ? "boxes" : "type"), i: LISTS.length }); }
 
   /* ---------- Pre-K: the first sound of a word ---------- */
   list(0, "fs1", "First sounds: s, m, p, t, a, n, d, c", "Every word starts with a sound. Say the word slowly and listen to how it begins. Sun starts with the sound sss, and the letter s makes that sound.", "sun mouse pig tent apple nine duck cow");
@@ -20,11 +20,11 @@
   list(0, "fs3", "First sounds: e, i, o, u, v, w, y, z", "Some words start with a vowel sound. Egg starts with the sound e, and the letter e makes that sound.", "egg insect ox up van web yarn zebra");
 
   /* ---------- Kindergarten: three sounds, three letters ---------- */
-  list(1, "ka", "Short a words", "Say the word slowly and pull the sounds apart: c, a, t. Each sound gets one letter. The middle sound in these words is short a, as in apple.", "cat bat map man sad bag pan tap ham rat");
-  list(1, "ki", "Short i words", "Pull the sounds apart: p, i, n. The middle sound in these words is short i, as in itch.", "pin sit big lip him dig fin kid win six");
-  list(1, "ko", "Short o words", "Pull the sounds apart: h, o, t. The middle sound in these words is short o, as in octopus.", "hot mop dot fox log pot top job hop box");
-  list(1, "ku", "Short u words", "Pull the sounds apart: c, u, p. The middle sound in these words is short u, as in umbrella.", "cup bug run mud nut bus tub hug fun rug");
-  list(1, "ke", "Short e words", "Pull the sounds apart: b, e, d. The middle sound in these words is short e, as in egg.", "bed red pen leg wet hen jet men yes net");
+  list(1, "ka", "Short a words", "Say the word slowly, and pull the sounds apart. Each sound gets one letter. Listen to the middle sound.", "cat bat map man sad bag pan tap ham rat", null, "cat");
+  list(1, "ki", "Short i words", "Pull the sounds apart. Each sound gets one letter. Listen to the middle sound.", "pin sit big lip him dig fin kid win six", null, "pin");
+  list(1, "ko", "Short o words", "Pull the sounds apart. Each sound gets one letter. Listen to the middle sound.", "hot mop dot fox log pot top job hop box", null, "hot");
+  list(1, "ku", "Short u words", "Pull the sounds apart. Each sound gets one letter. Listen to the middle sound.", "cup bug run mud nut bus tub hug fun rug", null, "cup");
+  list(1, "ke", "Short e words", "Pull the sounds apart. Each sound gets one letter. Listen to the middle sound.", "bed red pen leg wet hen jet men yes net", null, "bed");
   list(1, "kmix", "Short vowels, all mixed", "Now the middle sound could be any short vowel: a, e, i, o or u. Listen closely to the middle of the word before you choose.", "had did got but let can sip rob gum peg");
 
   /* ---------- Grade 1 ---------- */
@@ -145,7 +145,7 @@
       }
       const words = wordsOf(l), rec = function (w) { return st.w[w] || { ok: 0, miss: 0 }; };
       plan.fresh = words.every(function (w) { return !st.w[w]; });
-      if (plan.fresh) steps.push({ t: "card", pic: "✏️", title: l.name, text: l.teach, lead: "New in spelling" });
+      if (plan.fresh) steps.push({ t: "card", pic: l.show ? null : "✏️", title: l.name, text: l.teach, lead: "New in spelling", sound: l.show });
       const unseen = words.filter(function (w) { return !st.w[w]; }), missed = words.filter(function (w) { return st.w[w] && rec(w).ok === 0; }), known = shuffle(rng, words.filter(function (w) { return rec(w).ok > 0; }));
       const n = l.mode === "first" ? 6 : l.mode === "boxes" ? 5 : 6, todays = missed.concat(unseen, known).slice(0, n);
       todays.forEach(function (w) { steps.push(wordStep(w, l.mode, rng, { now: true })); });

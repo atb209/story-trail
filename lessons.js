@@ -318,8 +318,8 @@
     const run1 = function (k) { if (k > at && frames[k]) { at = k; if (frames[k].show) frames[k].show(stage); } };
     Voice.lineCb = function (e) { if (e && e.id && e.id.charAt(0) === "f") { const k = parseInt(e.id.slice(1), 10); for (let j = at + 1; j <= k; j++) run1(j); } };
     run1(0);
-    const chars = frames.reduce(function (m, f) { return m + f.text.length; }, 0);
-    const spoken = Voice.say(frames.map(function (f, k) { return { text: f.text, id: "f" + k, gap: f.gap, ipa: f.ipa, follow: f.follow, weights: f.weights, speed: f.speed, short: f.short }; })).then(async function () {
+    const chars = frames.reduce(function (m, f) { return m + (f.text ? f.text.length : 14); }, 0);
+    const spoken = Voice.say(frames.map(function (f, k) { return f.line ? Object.assign({}, f.line, { id: "f" + k }) : { text: f.text, id: "f" + k, gap: f.gap, ipa: f.ipa, follow: f.follow, weights: f.weights, speed: f.speed, short: f.short }; })).then(async function () {
       /* Anything the voice did not reach (it may be resting) is still shown, a step at a time. */
       for (let k = at + 1; k < frames.length; k++) { run1(k); await pause(1300); }
     });
@@ -946,8 +946,8 @@
       const asked = ask(run, {
         prompt: "Which letter?", say: q, show: { emoji: info.emoji, word: null }, kind: "letter",
         choices: it.choices.map(function (l) { return { label: l }; }), answer: it.choices.indexOf(it.target),
-        onWrong: function (i) { const w = it.choices[i]; return "That is " + w.toUpperCase() + ", like " + C.letters[w].key + ". " + q; },
-        onRight: function () { const yes = "Yes! " + it.target.toUpperCase() + ", " + (info.end ? "as in " : "like ") + info.key + "."; return hasSound(it.target) ? [yes, { sound: it.target, gap: 350 }] : yes; },
+        onWrong: function (i) { const w = it.choices[i]; return hasSound(w) ? [{ text: "That letter says:" }, { sound: w, gap: 450 }, { text: q }] : "That is " + w.toUpperCase() + ". " + q; },
+        onRight: function () { const yes = "Yes! That is " + it.target.toUpperCase() + "."; return hasSound(it.target) ? [yes, { sound: it.target, gap: 350 }] : yes; },
       });
       if (items[k + 1]) ahead(tapLine(items[k + 1].target));
       const first = await asked;
@@ -1060,14 +1060,14 @@
     return { bits: bits, syl: syl, boxes: bits.map(function (t) { return el("div", { class: "box syl", text: t }); }) };
   }
   /* The lines for sounding a word out. A long word is said one syllable at a time (onPart(i) as
-     each starts); a short word is taken a letter at a time, each named with its key word. Then
+     each starts); a short word is taken a sound at a time, then slid together. Then
      the whole word, inside a sentence, where the voice says it best. */
   function soundLines(w, parts, lead, onPart) {
     const lines = [];
     const sl = parts.syl.length > 1 && Voice.sylLines && Voice.ready && Voice.ready() ? Voice.sylLines(w, parts.syl, onPart || null, 450) : null;
     if (sl) sl.forEach(function (l) { lines.push(l); });
     else if (parts.syl.length > 1) parts.bits.forEach(function (b2, i) { lines.push({ text: b2 + ".", id: "s" + i, gap: 450 }); });
-    else parts.bits.forEach(function (b2, i) { lines.push({ text: keyLine(b2), id: "s" + i, gap: 450 }); });
+    else soundWord(w, E.graphemes(w), "s").forEach(function (l) { if (l.id === "blend" && onPart) l.follow = function (k) { onPart(l.at[k]); }; lines.push(l); });
     lines.push({ text: "The word is " + w + ".", id: "whole", gap: 550 });
     if (lead) lines.unshift({ text: lead });
     return lines;
@@ -1190,7 +1190,7 @@
       if (first && kind === "vowel" && span) {
         const v = w.slice(span[0], span[1]).toLowerCase().split("").filter(function (ch) { return "aeiou".indexOf(ch) >= 0; })[0];
         const tm = v && E.graphemes(w).filter(function (g) { return g.g.length === 1 && g.g === v; })[0];
-        if (tm && C.letters[v]) intro.push({ text: "This vowel is " + v.toUpperCase() + ", like " + C.letters[v].key + ".", gap: 350 }, { sound: v, gap: 300 });
+        if (tm && C.letters[v]) intro.push({ text: "Look at the vowel. It says:", gap: 350 }, { sound: v, gap: 300 });
       }
       intro.push({ text: "The word is " + w + ". Let's sound it out.", gap: 350 });
       ahead("Say it with me: " + w + "." + (item.meaning ? " It means " + item.meaning + "." : ""), { pri: 1 });
@@ -1282,8 +1282,8 @@
       setTimeout(function () { boxes.forEach(function (x) { x.classList.remove("lit"); }); b.classList.add("lit"); }, k * (ms || 450));
     });
   }
-  /* I do: the voice reads the new words first, a part at a time, while the reader watches. The very
-     first word of a letter stop is taken one letter at a time, each tied to its key word. */
+  /* I do: the voice reads the new words first, a part at a time, while the reader watches. Each
+     letter's own sound, then the sounds slid together, then the word (version 29). */
   async function modelWords(run, list, unit) {
     const frames = [{ text: "Watch me read first. Then it is your turn.", show: function (stage) { stage.textContent = ""; } }];
     list.forEach(function (x, n) {
@@ -1292,16 +1292,14 @@
       const row = el("div", { class: "boxes" }, boxes), pic = C.pics[x.w] ? el("div", { class: "pic", text: C.pics[x.w] }) : null;
       const showRow = function (stage) { stage.textContent = ""; if (pic) { pic.hidden = true; stage.appendChild(pic); } stage.appendChild(row); };
       const whole = function () { boxes.forEach(function (b) { b.classList.add("lit"); }); if (pic) pic.hidden = false; };
-      const byLetter = n === 0 && unit < 4 && gs.length <= 4 && gs.every(function (g) { return g.length === 1 && C.letters[g] && !C.letters[g].end; });
-      if (byLetter) {
-        gs.forEach(function (g, k) {
-          frames.push({ text: g.toUpperCase() + ", like " + C.letters[g].key + ".", gap: 650, show: function (stage) { if (k === 0) showRow(stage); lit(boxes[k])(); } });
-        });
-        frames.push({ text: "Put them together. The word is " + x.w + ".", gap: 750, show: whole });
-      } else {
-        frames.push({ text: n ? "Here is the next word." : "Look at each part of the word.", gap: 650, show: function (stage) { showRow(stage); sweep(boxes); } });
-        frames.push({ text: "The word is " + x.w + ".", gap: 750, show: whole });
-      }
+      const body = soundWord(x.w, E.graphemes(x.w), "");
+      if (n) frames.push({ text: "Here is the next word.", gap: 500, show: showRow });
+      body.forEach(function (l, k) {
+        const on = l.id === "blend" ? null : boxes[+l.id];
+        if (l.id === "blend") l.follow = function (i) { const b2 = boxes[l.at[i]]; if (b2) lit(b2)(); };
+        frames.push({ line: l, text: l.text || "", show: function (stage) { if (!row.isConnected) showRow(stage); if (on) lit(on)(); } });
+      });
+      frames.push({ text: "The word is " + x.w + ".", gap: 750, show: function (stage) { if (!row.isConnected) showRow(stage); whole(); } });
     });
     await pictureShow(run, "Watch me read", frames, "My turn");
   }
@@ -1522,25 +1520,23 @@
     const t = TEAM_KEYS[g];
     return t ? { key: t[0], emoji: t[1] } : null;
   }
-  /* Which sound each letter makes in this word, so a letter's own sound is only played where the
-     word really uses it: the y in "my", the s in "is" and the th in "that" do not make the sounds
-     taught for those letters, so Pip names them instead. */
-  const SOUND_OF = { a: "@", e: "E", i: "I", o: "A", u: "x", c: "k", q: "kw", x: "ks", j: "J", y: "y", sh: "S", ch: "C", th: "T", ng: "G" };
-  function wordSounds(w, gs) {
-    const prons = K && K.lookup ? K.lookup(w) : null;
-    if (!prons || !K.letterSounds) return null;
-    const ph = prons[0].ph.replace(/[',]/g, ""), counts = K.letterSounds(gs.map(function (g) { return g.g; }), prons[0].ph, gs.map(function (g) { return g.silent; }));
-    if (!counts) return null;
-    const out = [];
-    let at = 0;
-    gs.forEach(function (g, k) { out.push(ph.slice(at, at + counts[k])); at += counts[k]; });
+  /* Which sound each letter makes in this word (the s in "is" is zzz, the y in "my" is eye), so the
+     sound Pip makes is always the one the word uses. null: the word cannot be taken sound by sound. */
+  function wordSounds(w, gs) { return P.Sounds && P.Sounds.inWord ? P.Sounds.inWord(w, gs) : null; }
+  function soundLine(g, ph, extra) { return Object.assign({ sound: g, ph: ph }, extra || {}); }
+  /* A word sounded out (version 29): each letter's own sound, then the sounds slid together, then the
+     word. Never "K, like key": a father (Jan 1, 2027) heard that as "confusing the kids with other
+     words", and it is: k-i-d turned into key, insect, drum. A word that cannot be taken apart is
+     said slowly, then said. tile(k): the id of the line for letter k. */
+  function soundWord(w, gs, tile) {
+    const said = wordSounds(w, gs), real = gs.filter(function (g) { return !g.silent; }), at = [], out = [];
+    gs.forEach(function (g, k) { if (!g.silent) at.push(k); });
+    if (said) gs.forEach(function (g, k) { out.push(said[k] ? soundLine(g.g, said[k], { id: tile + k, gap: 480 }) : { text: "This letter is quiet.", id: tile + k, gap: 450 }); });
+    const canSlide = !!(Voice.ipaOf && Voice.ipaOf(w));
+    if (canSlide) out.push({ blend: real.map(function (g) { return g.g; }), word: w, slow: true, id: "blend", gap: 450, at: at });
     return out;
   }
-  function letterFits(g, said) {
-    if (!P.Sounds || !P.Sounds.has(g) || said == null) return false;
-    const k = P.Sounds.key(g);
-    return (SOUND_OF[k] || k) === said;
-  }
+  L.soundWord = soundWord;
   function spellOut(g) { return g.toUpperCase().split("").join(" "); }
   function keyLine(g) { const k = keyOf(g); return k ? spellOut(g) + ", " + (k.end ? "as in " : "like ") + k.key + "." : spellOut(g) + "."; }
   /* The word as tiles. lit(n) lights the tiles for the first n sounds of the word. */
@@ -1548,9 +1544,8 @@
     const gs = E.graphemes(w), prons = K && K.lookup ? K.lookup(w) : null;
     const counts = prons && K.letterSounds ? K.letterSounds(gs.map(function (g) { return g.g; }), prons[0].ph, gs.map(function (g) { return g.silent; })) : null;
     const tiles = gs.map(function (g) {
-      const k = keyOf(g.g);
-      return el("button", { class: "stile" + (g.silent ? " silent" : ""), type: "button", "aria-label": g.g + (k ? ", like " + k.key : "") },
-        [el("span", { class: "keypic", text: k && !g.silent ? k.emoji : "" }), el("span", { class: "ltr", text: g.g }), el("span", { class: "dot" })]);
+      return el("button", { class: "stile" + (g.silent ? " silent" : ""), type: "button", "aria-label": g.g },
+        [el("span", { class: "ltr", text: g.g }), el("span", { class: "dot" })]);
     });
     const pic = C.pics[w] || C.morePics[w];
     const picNode = el("div", { class: "pic wordpic", text: pic || "", hidden: true });
@@ -1560,7 +1555,8 @@
     gs.forEach(function (g, k) { acc += counts ? counts[k] : 1; upTo.push(acc); });
     const said = wordSounds(w, gs);
     const T = { w: w, gs: gs, tiles: tiles, row: row, pic: picNode, counts: counts,
-      fits: function (k) { return !!said && !gs[k].silent && letterFits(gs[k].g, said[k]); },
+      /* the sound of one letter, as it is in this word; the whole word where that is not known */
+      say: function (k, gap) { return said && said[k] ? soundLine(gs[k].g, said[k], { gap: gap || 300 }) : { text: cap(w) + ".", gap: gap || 300 }; },
       clear: function () { tiles.forEach(function (t) { t.classList.remove("lit", "said", "point", "show"); }); },
       point: function (k) { tiles.forEach(function (t, i) { t.classList.toggle("point", i === k); if (i === k) t.classList.add("show"); }); },
       lit: function (n) { tiles.forEach(function (t, i) { t.classList.toggle("said", n > 0 && (upTo[i] <= n || (gs[i].silent && n >= acc))); }); },
@@ -1569,35 +1565,19 @@
       /* Which tile holds the sound at place i in the word. */
       tileOf: function (i) { for (let k = 0; k < upTo.length; k++) if (i < upTo[k]) return k; return tiles.length - 1; },
     };
-    tiles.forEach(function (t, k) { t.addEventListener("click", function () { if (gs[k].silent || T.busy) return; Sfx.wake(); T.point(k); Voice.say([T.fits(k) ? soundOrWords(gs[k].g) : { text: keyLine(gs[k].g) }], { quiet: true }); }); });
+    tiles.forEach(function (t, k) { t.addEventListener("click", function () { if (gs[k].silent || T.busy) return; Sfx.wake(); T.point(k); Voice.say([T.say(k)], { quiet: true }); }); });
     return T;
   }
   function modelLines(T, lead) {
-    const real = T.gs.filter(function (g) { return !g.silent; }).map(function (g) { return g.g; });
-    const said = wordSounds(T.w, T.gs);
-    if (P.Sounds && said && real.length === T.gs.length && T.gs.every(function (g, k) { return letterFits(g.g, said[k]); })) {
-      /* Real sounds: each sound on its tile, then the sounds held and slid together ("sssaaat"),
-         then faster, then the word (continuous blending: Gonzalez-Frey & Ehri 2021). */
-      const out = [{ text: lead || "Watch me sound it out.", id: "lead" }];
-      real.forEach(function (g, k) { out.push({ sound: g, id: "t" + k, gap: 450 }); });
-      out.push({ text: "Now I slide the sounds together.", id: "sweep0", gap: 500 });
-      /* Said in one go by the voice (version 23), the slow slide is followed by the word itself:
-         a second, faster slide would be one more thing for the voice to make while the child
-         waits. Put together from separate sounds (a word the voice has no sounds for), both
-         passes are kept, as before. */
-      const oneGo = !!(Voice.ipaOf && Voice.ipaOf(T.w));
-      out.push({ blend: real, word: T.w, slow: true, id: "blend", gap: oneGo ? 450 : 350, follow: function (k) { T.point(k); } });
-      if (!oneGo) out.push({ blend: real, word: T.w, slow: false, id: "blend2", gap: 450, follow: function (k) { T.point(k); } });
-      out.push({ text: "The word is " + T.w + ".", id: "whole", gap: 400 });
-      return out;
-    }
-    const lines = [{ text: lead || "Watch me sound it out.", id: "lead" }];
-    T.gs.forEach(function (g, k) { lines.push(g.silent ? { text: "This E is quiet.", id: "t" + k, gap: 500 } : { text: keyLine(g.g), id: "t" + k, gap: 550 }); });
-    lines.push({ text: "Put the sounds together.", id: "sweep", gap: 500 });
+    const lines = [{ text: lead || "Watch me sound it out.", id: "lead" }], body = soundWord(T.w, T.gs, "t");
+    body.forEach(function (l) {
+      if (l.id === "blend") { lines.push({ text: body.length > 1 ? "Now I slide the sounds together." : "I say it slowly.", id: "sweep0", gap: 500 }); l.follow = function (k) { T.point(l.at[k]); }; }
+      lines.push(l);
+    });
     lines.push({ text: "The word is " + T.w + ".", id: "whole", gap: 400 });
     return lines;
   }
-  /* I do: Pip touches each letter, names its sound with a key word, then puts the word together. */
+  /* I do: Pip touches each letter, makes its sound, then puts the word together. */
   async function modelWord(run, T, lead) {
     T.busy = true; T.clear(); T.all(false);
     Voice.lineCb = function (e) {
@@ -1674,7 +1654,7 @@
           /* Point at the part that went wrong, and name that letter's sound. */
           const at = d && d.i >= 0 ? T.tileOf(d.i) : -1;
           note.textContent = "Not quite. Look at each letter and try again.";
-          if (at >= 0 && !T.gs[at].silent) { T.clear(); T.point(at); await until(run, Voice.say(["Not quite. Look at this one.", T.fits(at) ? soundOrWords(T.gs[at].g, null, { gap: 300 }) : { text: keyLine(T.gs[at].g), gap: 300 }, { text: "Try again.", gap: 400 }], { quiet: true })); }
+          if (at >= 0 && !T.gs[at].silent) { T.clear(); T.point(at); await until(run, Voice.say(["Not quite. Look at this one.", T.say(at, 300), { text: "Try again.", gap: 400 }], { quiet: true })); }
           else await until(run, Voice.say("Not quite. Look at each letter, and try again.", { quiet: true }));
           T.clear(); lastActive = Date.now();
           continue;
@@ -1685,7 +1665,7 @@
         const k0 = Math.min(T.tiles.length - 1, T.tileOf(Mic.snd.n || 0));
         T.point(k0);
         note.textContent = "Start with this letter. Say its sound.";
-        await until(run, Voice.say([Mic.snd.n ? "Keep going. What sound comes next?" : "Start here. What sound does it make?", T.fits(k0) ? soundOrWords(T.gs[k0].g, null, { gap: 400 }) : { text: keyLine(T.gs[k0].g), gap: 400 }], { quiet: true }));
+        await until(run, Voice.say([Mic.snd.n ? "Keep going. What sound comes next?" : "Start here. What sound does it make?", T.say(k0, 400)], { quiet: true }));
         lastActive = Date.now();
         continue;
       }

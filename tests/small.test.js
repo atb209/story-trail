@@ -2,7 +2,7 @@
 "use strict";
 const path = require("path"), root = path.join(__dirname, "..");
 globalThis.window = globalThis;
-["curriculum.js", "passages.js", "engine.js", "letterart.js", "subjects.js", "sub-themes.js", "sub-math.js", "sub-mathshow.js", "sub-spelling.js", "sub-science.js", "sub-history.js", "sub-bible-verses.js", "sub-bible.js", "sub-stem.js", "sub-small.js"].forEach(function (f) { require(path.join(root, f)); });
+["curriculum.js", "passages.js", "engine.js", "letterart.js", "subjects.js", "sub-themes.js", "sub-math.js", "sub-mathshow.js", "sub-spelling.js", "sub-science.js", "sub-history.js", "sub-bible-verses.js", "sub-bible.js", "sub-stem.js", "sub-meet.js", "sub-small.js"].forEach(function (f) { require(path.join(root, f)); });
 const SUB = globalThis.RR.subjects, SM = SUB.sm, E = globalThis.RR.engine, DAY = 86400000, T0 = new Date(2027, 0, 4, 10).getTime();
 let pass = 0, fail = 0; const seen = {};
 function ok(c, n) { if (c) pass++; else { fail++; if (!seen[n]) { seen[n] = 1; console.log("FAIL " + n); } } }
@@ -120,6 +120,20 @@ Object.keys(RR.bibleVerses.BSB).forEach(function (k) { const v = RR.bibleVerses.
 { const E = RR.engine, r = { stickers: [] }, R = SUB.rng(9); let last = [], again = 0, n = 0;
   for (; n < 80; n++) { const c = E.stickerChoices(r, null, R); if (n < 74) { ok(c.length === 3, "three to choose from"); again += c.filter(function (x) { return last.indexOf(x) >= 0; }).length; } ok(c.length > 0 && new Set(c).size === c.length && c.every(function (x) { return r.stickers.indexOf(x) < 0; }), "no sticker is offered twice once it is in the book"); last = c.slice(1); r.stickers.push(c[0]); }
   ok(again === 0, "what was not picked is not offered again the very next time"); ok(new Set(r.stickers).size === 80, "eighty different stickers before any repeats"); ok(E.stickerChoices(r, null, R).length === 3, "then any will do"); }
+
+/* ---------- Version 29: shown before it is asked; pictures that go with the sentence ---------- */
+["stem", "science", "history", "bible"].forEach(function (id) { const D = SUB.by[id].content.lessons; Object.keys(D).forEach(function (band) { D[band].forEach(function (l) {
+  const need = SUB.taughtAt(l), plan = { steps: [] }, r = kid("K", band === "little" ? 5 : 9);
+  const def = SUB.by[id], was = def.next; def.next = function () { return { lesson: l, again: false, reteach: false }; }; const bw = def.bandOf; def.bandOf = function () { return band; };
+  const big = def.plan.toString().length; plan.steps = (def.planBig || def.plan)(r, T0, SUB.rng(2)).steps; def.next = was; def.bandOf = bw;
+  let cards = 0; const asked = {};
+  plan.steps.forEach(function (s) { if (s.t === "card" && s.see) cards++; if (s.t === "q" && !s.review && s.key && s.key.indexOf(l.id + ":") === 0) { const k = +s.key.split(":")[1]; asked[k] = 1; ok(cards > need[k], id + " " + l.id + ": asked only after the card that teaches it: " + s.q); } });
+  ok(cards === l.cards.length && Object.keys(asked).length === l.qs.length, id + " " + l.id + ": every card and every question is still there (" + cards + "/" + l.cards.length + ", " + Object.keys(asked).length + "/" + l.qs.length + ")");
+  l.cards.forEach(function (c) { ok(SUB.sentences(c[1]).join(" ") === c[1].replace(/\s+/g, " "), id + " " + l.id + ": a card said a sentence at a time loses nothing"); if (band === "little") ok(c[1].split(/[.!?]/).every(function (x) { return words(x) <= 24; }), id + " " + l.id + ": short sentences"); });
+}); }); });
+Object.keys(SUB.MEET).forEach(function (id) { Object.keys(SUB.MEET[id]).forEach(function (k) { const l = SUB.by[id].content.lessons.little.filter(function (x) { return x.id === k; })[0]; ok(l && SUB.MEET[id][k].every(function (m) { return l.cards.some(function (c) { return c[1] === m[2]; }); }), id + " " + k + ": what it leans on is shown"); }); });
+ok(SUB.picsFor("This is a ruler.").join() === "📏" && !SUB.picsFor("There were no cars.").length && !SUB.picsFor("And God saw it.").length && !SUB.picsFor("Fish have scales.").some(function (x) { return x === "⚖️"; }), "the picture is of what the sentence is about");
+ok(SUB.by.spelling.plan(kid("J", 5), T0, SUB.rng(1)).steps.every(function (s) { return !/as in |: [a-z], [a-z]/.test(s.text || ""); }), "no letter names or other words in the first spelling cards");
 
 console.log(pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

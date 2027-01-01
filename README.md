@@ -49,6 +49,13 @@ A static site with no server code.
 
 Speech recognizers learn from grown-ups' voices and do poorly on young children, whose speech is still developing. So for readers Pip cannot make out, Pip does not judge words sound by sound: a quarter second of voice counts as a try, Pip praises it and says the word back, and the word is neither marked right nor wrong. What the child knows is checked by tapping instead: the letter for a sound, the word Pip says among words that look like it. This is always so at 4 and under, and is where 5- and 6-year-olds start (see version 21 below for how Pip decides after that).
 
+## What changed in version 29: real letter sounds, and nothing asked before it is taught
+- **Words are sounded out with sounds.** "kid" is k, i, d, then the three slid together, then the word; never "K, like key". Each letter makes the sound it has in that word (the s in "is" is zzz). Everywhere: new words, going back over a word, hints, tapping a letter, and Spelling, where each letter says its sound as it goes into its box.
+- **41 sounds ship with the app** (`sounds/letters.bin`, index `Sounds.PACK`). Before, each computer cut them out of words, and the children's listening model could not recognise k, d, l, n, v and z among others. Each new one was picked from dozens of ways of saying it and is recognised as itself. Words with oi or oy are said slowly as a whole. A grown-up's own recording still comes first.
+- **A question waits for the card that teaches it** (`SUB.taughtAt`). Before, one came after every second card: 20 questions in 20 lessons were asked too early, "What does a ruler measure?" among them.
+- **Things are shown before they are leaned on** (`sub-meet.js`, ages 5 to 7): what a ruler, a scale, a crane, a lighthouse, a manger is. Cards are said a sentence at a time, the sentence marked, the picture turning to what it is about.
+- Tests: `tests/sounds.browser.js`; order and pictures in `tests/small.test.js`.
+
 ## What changed in version 28: small steps start at once, and Pip slows down
 - Each picture of a small-steps lesson is said on its own, so Pip starts as soon as the first line is ready (before, only when the whole show was). The picture appears as Pip says it, with over a second to look before the next.
 - Ages 3 and 4: talking speed 0.8 (was 0.97), 0.8 seconds after a sentence (was 0.4). Ages 5 and 6: 0.65 seconds after a sentence (was 0.38), same speed. Grown-ups, Tune Pip still changes both.

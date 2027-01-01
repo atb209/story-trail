@@ -2,7 +2,7 @@
 "use strict";
 const path = require("path"), fs = require("fs"), root = path.join(__dirname, "..");
 globalThis.window = globalThis;
-["subjects.js", "sub-themes.js", "sub-math.js", "sub-mathshow.js", "sub-spelling.js", "sub-science.js", "sub-history.js", "sub-bible-verses.js", "sub-bible.js", "sub-stem.js"].forEach(function (f) { if (fs.existsSync(path.join(root, f))) require(path.join(root, f)); });
+["subjects.js", "sub-themes.js", "sub-math.js", "sub-mathshow.js", "sub-spelling.js", "sub-science.js", "sub-history.js", "sub-bible-verses.js", "sub-bible.js", "sub-stem.js", "sub-meet.js"].forEach(function (f) { if (fs.existsSync(path.join(root, f))) require(path.join(root, f)); });
 const SUB = globalThis.RR.subjects;
 let pass = 0, fail = 0;
 const seen = {};

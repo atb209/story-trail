@@ -36,6 +36,9 @@ self.onmessage = function (e) {
 function installAuto() {
   const P = window.RR.platform, S = P.S, Mic = P.Mic, E = window.RR.engine, V = P.Voice;
   const A = (window.__auto = { on: false, slips: [], steps: 0, fedFor: null, fedAt: 0, readAt: 0, quietSince: 0, log: [], wrongOnce: {} });
+  /* (version 29) a word is sounded out with its sounds, never with other words: "K, like key" */
+  const pcs = V.pieces; A.likes = []; A.snd = 0;
+  V.pieces = function () { const o = pcs.apply(V, arguments); o.forEach(function (p) { if (/(^|[ .!])[A-Z]( [A-Z])*, (like|as in) /.test(p.text || "")) A.likes.push(p.text); if (p.sound) A.snd++; }); return o; };
   const vis = function (n) { return !!n && n.isConnected && !n.hidden && n.getClientRects().length > 0; };
   const click = function (n) { n.click(); A.steps++; A.last = Date.now(); };
   const talking = function () { return Mic.hush || (V.sources && V.sources.length > 0); };
@@ -311,6 +314,7 @@ async function main() {
     ok(r.stickers.length === 2 && r.stars > 5, "A: stickers and stars earned (" + r.stars + " stars)");
     if (lvl0 === 1) ok(r.unit.intro.length >= 2 || r.level > 1, "A: letters were taught as Letter Friends (" + r.unit.intro.join("") + ")");
     { const sc = await page.evaluate(function () { const a = window.__auto || {}; return { n: a.measured || 0, s: a.scrolls || [] }; }); ok(sc.n > 200 && sc.s.length === 0, "A: no lesson screen needed scrolling (measured " + sc.n + " times) " + JSON.stringify(sc.s.slice(0, 4))); }
+    { const L = await t.page.evaluate(function () { const A = window.__auto; return A && A.likes ? { likes: A.likes, snd: A.snd } : null; }); ok(L && !L.likes.length, "A: words are sounded out with sounds, not other words (" + (L ? L.snd + " sounds; " + L.likes.slice(0, 3).join(" | ") : "not seen") + ")"); }
     ok(t.errors.length === 0, "A: no errors on the page " + t.errors.slice(0, 3).join(" | "));
     await t.ctx.close();
   }
@@ -399,6 +403,7 @@ async function main() {
       ok((await page.locator("#stage .card").count()) >= 1, "B: Grown-ups, " + tab + " opens");
     }
     { const sc = await page.evaluate(function () { const a = window.__auto || {}; return { n: a.measured || 0, s: a.scrolls || [] }; }); ok(sc.n > 200 && sc.s.length === 0, "B: no lesson screen needed scrolling (measured " + sc.n + " times) " + JSON.stringify(sc.s.slice(0, 4))); }
+    { const L = await t.page.evaluate(function () { const A = window.__auto; return A && A.likes ? { likes: A.likes, snd: A.snd } : null; }); ok(L && !L.likes.length, "B: words are sounded out with sounds, not other words (" + (L ? L.snd + " sounds; " + L.likes.slice(0, 3).join(" | ") : "not seen") + ")"); }
     ok(t.errors.length === 0, "B: no errors on the page " + t.errors.slice(0, 3).join(" | "));
     await t.ctx.close();
   }

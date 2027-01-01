@@ -87,6 +87,20 @@
       .replace(/[□_]+/g, " what number ").replace(/\s+/g, " ").replace(/ ([?.!,])/g, "$1").trim();
   };
 
+  /* For each question of a lesson, the place of the card after which everything its question and answer
+     talk about has been said (as much of it as the cards ever say). */
+  const SMALL = {}; "a an the of to in on is are it its at and or for with your you his her their he she they them that this what which who how when where why do does did be was were as by from not no yes one all up very can things thing some into too many more most if has have will would".split(" ").forEach(function (w) { SMALL[w] = 1; });
+  const roots = function (t) { return String(t).toLowerCase().split(/[^a-z0-9']+/).filter(function (w) { return w && !SMALL[w]; }).map(function (w) { return w.replace(/'s?$/, "").replace(/(ing|ies|es|s|ed|ly|er|est|y|e)$/, "").slice(0, 6); }).filter(function (w) { return w.length > 1; }); };
+  SUB.taughtAt = function (l) {
+    const sets = l.cards.map(function (c) { const o = {}; roots(c[1]).forEach(function (w) { o[w] = 1; }); return o; });
+    return l.qs.map(function (q) {
+      const right = Array.isArray(q[1][0]) ? q[1][0][1] : q[1][0], want = roots(q[0] + " " + right);
+      let at = 0;
+      want.forEach(function (w) { const k = sets.findIndex(function (s) { return s[w]; }); if (k > at) at = k; });
+      /* nothing in common with any card: after all of them */
+      return want.some(function (w) { return sets.some(function (s) { return s[w]; }); }) ? at : l.cards.length - 1;
+    });
+  };
   /* A verse in little bits a child can say back (version 28): at its own stops first, and a long bit
      is parted near its middle, before a joining word. */
   const JOIN = /^(and|in|for|with|to|of|but|that|as|when|do|on|is|has|over|into|from|who)$/i;
@@ -159,14 +173,18 @@
         const qs = l.qs.map(function (q, i) { return def.qStep(l, i); });
         if (nx.again && !nx.reteach) qs.forEach(function (q, i) { steps.push(i ? q : Object.assign(q, { lead: "Do you remember this one?" })); });
         else {
-          let qi = 0;
-          const keep = little ? 0 : Math.min(2, Math.max(0, qs.length - 2));
+          /* A question is asked only once the card that teaches it has been shown (version 29).
+             Before, one came after every second card whatever it was about, so "What does a ruler
+             measure?" came before the card about rulers. */
+          const keep = little ? 1 : Math.min(2, Math.max(0, qs.length - 2)), need = SUB.taughtAt(l), left = qs.map(function (q, i) { return i; });
+          const cards = l.cards.length;
           l.cards.forEach(function (c, i) {
-            steps.push({ t: "card", pic: c[0], text: c[1] });
-            if ((i % 2 === 1 || i === l.cards.length - 1) && qi < qs.length - keep) steps.push(qs[qi++]);
+            steps.push({ t: "card", pic: c[0], text: c[1], see: true });
+            if (i === 0 || (i % 2 === 0 && i < cards - 1 && cards > 3)) return;
+            const k = left.findIndex(function (q) { return need[q] <= i; });
+            if (k >= 0 && left.length > keep) steps.push(qs[left.splice(k, 1)[0]]);
           });
-          let first = true;
-          while (qi < qs.length) { steps.push(first ? Object.assign(qs[qi], { lead: "Quick quiz" }) : qs[qi]); first = false; qi++; }
+          left.forEach(function (q, k) { steps.push(k ? qs[q] : Object.assign(qs[q], { lead: "Quick quiz" })); });
         }
         if (l.order) steps.push({ t: "order", q: l.order.q, items: l.order.items, why: l.order.why || "", key: l.id + ":o" });
         if (l.sort) steps.push({ t: "sort", q: l.sort.q, bins: l.sort.bins, items: l.sort.items, key: l.id + ":s" });
@@ -372,7 +390,7 @@
     if (st.t === "namebuild") return ["Now you spell it. Tap the letters.", "First, find the " + st.name[0] + "."];
     if (st.t === "trace") return [st.say + " Watch."];
     if (!auto) return [];
-    if (st.t === "card") return [st.say || st.text];
+    if (st.t === "card") return st.see && !st.say && SUB.sentences ? SUB.sentences(st.text) : [].concat(st.say || st.text);
     if (st.t === "q") return [st.say || SUB.speakable(st.q)].concat(st.quietOpts ? [] : (st.sayC || st.c).map(function (c) { return cap(String(c)) + "."; }));
     if (st.t === "num" || st.t === "order" || st.t === "sort" || st.t === "robot") return [st.say || SUB.speakable(st.q)];
     return [];
@@ -433,16 +451,40 @@
     const auto = SUB.speaks(run.reader), text = st.text || "", say = st.say || text;
     const next = el("button", { class: "btn big", type: "button", text: st.btn || "Next", "data-primary": true });
     const hear = !auto && say ? hearBtn(say) : null;
+    /* Read aloud to a young child, a card is said a sentence at a time: the sentence is marked and the
+       picture turns to what it is about (version 29, see sub-meet.js). */
+    const bits = auto && st.see && SUB.sentences && !st.say ? SUB.sentences(text) : null, bitNodes = [];
+    const look = bits ? el("div", { class: "pic subpic seepic", text: st.pic || "" }) : null;
+    if (bits) bits.forEach(function (b, i) { if (i) bitNodes.push(document.createTextNode(" ")); bitNodes.push(el("span", { class: "vbit", text: b })); });
+    /* A word pulled apart while it is talked about: its boxes light as each sound is made. */
+    const snd = st.sound ? soundsOf(st.sound) : null, boxes = snd ? snd.gs.map(function (g) { return el("span", { class: "sbox full", text: g.g }); }) : [];
     kit.act([
-      lead(st), pic(st),
+      lead(st), look || pic(st),
       st.title ? el("h2", { text: st.title }) : null,
-      text ? el("p", { class: "subtext", text: text }) : null,
+      snd ? el("div", { class: "sboxes" }, boxes) : null,
+      text ? (bits ? el("p", { class: "subtext" }, bitNodes) : el("p", { class: "subtext", text: text })) : null,
       st.list ? el("ul", { class: "sublist" }, st.list.map(function (x) { return el("li", { text: x }); })) : null,
       el("div", { class: "row center" }, [hear, next]),
     ]);
-    if (auto && say) kit.gate(next, Voice.say(say, { quiet: true }), say.length);
+    if (snd && auto) {
+      Voice.lineCb = function (e) { const k = e && /^x(\d+)$/.exec(e.id || ""); boxes.forEach(function (b, i) { b.classList.toggle("lit", !!k && i === +k[1]); }); };
+      const mid = Math.floor(snd.gs.length / 2);
+      kit.gate(next, Voice.say([{ text: say }].concat(snd.lines, [{ text: cap(st.sound) + "." }, { text: "The middle sound is:", gap: 350 }], snd.lines.slice(mid, mid + 1).map(function (l) { return Object.assign({}, l); })), { quiet: true }).then(function () { Voice.lineCb = null; }), say.length + 60);
+    }
+    else if (bits) {
+      const marks = bitNodes.filter(function (n) { return n.classList; });
+      Voice.lineCb = function (e) {
+        const k = e && /^b(\d+)$/.exec(e.id || "");
+        if (!k || !look.isConnected) return;
+        marks.forEach(function (m, i) { m.classList.toggle("saying", i === +k[1]); });
+        const p = SUB.picsFor(bits[+k[1]]).join(" ") || st.pic || "";
+        if (look.textContent !== p) { look.textContent = p; look.classList.remove("seein"); void look.offsetWidth; look.classList.add("seein"); }
+      };
+      kit.gate(next, Voice.say(bits.map(function (b, i) { return { text: b, id: "b" + i }; }), { quiet: true }).then(function () { marks.forEach(function (m) { m.classList.remove("saying"); }); Voice.lineCb = null; }), say.length);
+    }
+    else if (auto && say) kit.gate(next, Voice.say(say, { quiet: true }), String(say).length);
     else { next.disabled = true; setTimeout(function () { next.disabled = false; }, Math.min(2600, 500 + text.length * 14)); }
-    await kit.click(run, next);
+    try { await kit.click(run, next); } finally { Voice.lineCb = null; }
     return {};
   };
 
@@ -593,6 +635,13 @@
 
   /* Spelling. boxes: one box for each sound, filled from letter tiles. type: the whole word on a
      keyboard, and a missed word is studied (look, say, cover, write, check) before moving on. */
+  /* A word as its letters and teams, each with the sound it makes there (version 29), or null. */
+  function soundsOf(w, groups) {
+    const E = RR.engine, S = P && P.Sounds;
+    if (!S || !S.inWord || !E || !E.graphemes) return null;
+    const gs = groups ? groups.map(function (g, i) { return { g: g, silent: g === "e" && i === groups.length - 1 && groups.length > 2 }; }) : E.graphemes(w), said = S.inWord(w, gs);
+    return said ? { gs: gs, said: said, lines: gs.map(function (g, k) { return said[k] ? { sound: g.g, ph: said[k], id: "x" + k, gap: 420 } : null; }).filter(Boolean) } : null;
+  }
   function spellLines(st) { return st.sentence ? [cap(st.word) + ".", st.sentence, cap(st.word) + "."] : ["Spell " + st.word + "."]; }
   STEP.spell = function (run, st) {
     const word = st.word.toLowerCase(), lines = spellLines(st);
@@ -604,6 +653,7 @@
     const p = kit.until(run, new Promise(function (resolve) {
       if (st.boxes) {
         let pos = 0, miss = 0, over = false;
+        const snd = SUB.speaks(run.reader) ? soundsOf(word, st.boxes) : null;
         const slots = st.boxes.map(function () { return el("span", { class: "sbox", text: "" }); });
         const pool = SUB.shuffle(run.rng, st.boxes.concat(st.more || []));
         const tiles = pool.map(function (g) {
@@ -616,12 +666,15 @@
           Sfx.wake();
           if (g !== st.boxes[pos]) { miss++; shake(b); Sfx.bad(); return; }
           slots[pos].textContent = g; slots[pos].classList.add("full"); b.disabled = true; b.classList.add("used"); pos++;
-          Sfx.tone([[520 + pos * 60, 0.09]]);
+          /* The letter says its sound as it goes in, so the word is heard being built. */
+          if (snd && snd.said[pos - 1] && voiced && pos < st.boxes.length) Voice.say([{ sound: g, ph: snd.said[pos - 1] }], { quiet: true });
+          else Sfx.tone([[520 + pos * 60, 0.09]]);
           if (pos < st.boxes.length) return;
           over = true;
           cheer(run, slots[slots.length - 1].parentNode, miss === 0);
           { const q = document.querySelector("#stage .act .prompt"); if (q) q.textContent = "Yes! You spelled " + word + "!"; }
-          Promise.race([Voice.say(cap(word) + ".", { quiet: true }), pause(4000)]).then(function () { setTimeout(function () { resolve({ ok: miss === 0, key: st.key }); }, 500); });
+          if (snd && voiced) Voice.lineCb = function (e) { const k = e && /^x(\d+)$/.exec(e.id || ""); slots.forEach(function (b, i) { b.classList.toggle("lit", !!k && i === +k[1]); }); };
+          Promise.race([Voice.say((snd && voiced ? snd.lines : []).concat([{ text: cap(word) + "." }]), { quiet: true }), pause(snd ? 7000 : 4000)]).then(function () { Voice.lineCb = null; }).then(function () { setTimeout(function () { resolve({ ok: miss === 0, key: st.key }); }, 500); });
         };
         run.expect = { t: "boxes", tap: function () { const g = st.boxes[pos], i = pool.findIndex(function (x, k) { return x === g && !tiles[k].disabled; }); tiles[i].click(); } };
         kit.act([
