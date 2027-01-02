@@ -79,6 +79,7 @@ function installPupil() {
       if (go) go.click();
       return;
     }
+    if (x.t === "build") { const b = x.next(); if (b && !b.disabled) b.click(); return; }
     if (x.t === "touch") { const b = x.next(); if (b && !b.disabled) b.click(); return; }
     if (x.t === "act") {
       const box = stage().querySelector(".choices");

@@ -2,7 +2,7 @@
 "use strict";
 const path = require("path"), root = path.join(__dirname, "..");
 globalThis.window = globalThis;
-["curriculum.js", "passages.js", "engine.js", "letterart.js", "subjects.js", "sub-themes.js", "sub-math.js", "sub-mathshow.js", "sub-spelling.js", "sub-science.js", "sub-history.js", "sub-bible-verses.js", "sub-bible.js", "sub-stem.js", "sub-meet.js", "sub-small.js"].forEach(function (f) { require(path.join(root, f)); });
+["curriculum.js", "passages.js", "engine.js", "letterart.js", "subjects.js", "sub-themes.js", "sub-math.js", "sub-mathshow.js", "sub-spelling.js", "sub-science.js", "sub-history.js", "sub-bible-verses.js", "sub-bible.js", "sub-stem.js", "sub-build.js", "sub-meet.js", "sub-small.js"].forEach(function (f) { require(path.join(root, f)); });
 const SUB = globalThis.RR.subjects, SM = SUB.sm, E = globalThis.RR.engine, DAY = 86400000, T0 = new Date(2027, 0, 4, 10).getTime();
 let pass = 0, fail = 0; const seen = {};
 function ok(c, n) { if (c) pass++; else { fail++; if (!seen[n]) { seen[n] = 1; console.log("FAIL " + n); } } }

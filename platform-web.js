@@ -595,17 +595,18 @@
      sound by sound ("sssaaat"). Kept on this device only. */
   const Sounds = (P.Sounds = {
     db: null, opening: null, mem: {}, built: {}, ready: null, RATE: 24000,
-    /* Pip's sounds, finished (version 29): sounds/letters.bin, one clip for each sound of English,
-       [first sample, how many] by the sound's letter in ears-core.js. They used to be cut out of
-       words on each computer; played to the children's listening model, k was heard as nothing, d
-       as "stuh", l as "oo", and n, v and z as m. Each of these was picked from dozens of ways of
-       saying it, and is heard as itself (tests/sounds.md has the numbers). */
-    PACK: {"f":[0,11040],"s":[11040,10560],"m":[21600,10800],"n":[32400,8160],"l":[40560,7680],"r":[48240,7680],"v":[55920,10800],"z":[66720,7920],"S":[74640,7680],"T":[82320,7680],"D":[90000,6240],"@":[96240,6250],"E":[102490,4916],"I":[107406,5126],"A":[112532,5806],"x":[118338,3168],"U":[121506,2880],"e":[124386,10080],"i":[134466,11280],"Y":[145746,11280],"o":[157026,9600],"u":[166626,11040],"W":[188226,9120],"R":[197346,10800],"cr":[208146,12240],"Ar":[220386,12720],"p":[233106,2160],"t":[235266,2160],"k":[237426,2160],"b":[239586,3360],"d":[242946,3360],"g":[246306,4800],"w":[251106,3360],"y":[254466,4800],"J":[259266,3360],"C":[262626,3360],"kw":[265986,4800],"G":[270786,6720],"yu":[277506,11280],"h":[288786,6240],"ks":[295026,6480]},
+    /* Pip's sounds, finished: sounds/letters.bin, one clip for each sound of English, [first sample,
+       how many] by the sound's letter in ears-core.js. Version 30: nothing is stretched any more. The
+       26 letters are recordings made for teaching letters (Open Letter Sounds by Purple Computer, a
+       made-up voice, given away under CC0); the sounds that take two letters are Pip's own voice. In
+       version 29 the long ones (s, m, n, v, z, sh) were pulled out of short ones and sounded
+       grainy, and k, t and p were so short that they were only clicks (CREDITS.md says where each came from). */
+    PACK: {"@":[0,10080],"E":[10080,8880],"I":[18960,6960],"A":[25920,8160],"x":[34080,5760],"b":[39840,5760],"k":[45600,3840],"d":[49440,3840],"f":[53280,13200],"g":[66480,7200],"h":[73680,6480],"J":[80160,6240],"l":[86400,16560],"m":[102960,16320],"n":[119280,16800],"p":[136080,3840],"kw":[139920,5760],"r":[145680,16560],"s":[162240,13200],"t":[175440,5280],"v":[180720,16800],"w":[197520,7920],"ks":[205440,8640],"y":[214080,6240],"z":[220320,16320],"S":[236640,8640],"C":[245280,7680],"e":[252960,10080],"i":[263040,11280],"Y":[274320,11040],"o":[285360,9600],"u":[294960,11040],"W":[306000,9120],"R":[315120,10800],"cr":[325920,12240],"Ar":[338160,12720],"yu":[350880,11280],"O":[362160,10560],"G":[372720,11520],"U":[384240,5760],"D":[390000,2640],"T":[392640,4080]},
     OF: { a: "@", e: "E", i: "I", o: "A", u: "x", c: "k", q: "kw", x: "ks", j: "J", sh: "S", ch: "C", th: "T", ng: "G" },
     pack: {},
     loadPack: function () {
       const self = this;
-      return fetch("sounds/letters.bin?v=29").then(function (r) { if (!r.ok) throw new Error("no sounds"); return r.arrayBuffer(); }).then(function (buf) {
+      return fetch("sounds/letters.bin?v=30").then(function (r) { if (!r.ok) throw new Error("no sounds"); return r.arrayBuffer(); }).then(function (buf) {
         const pcm = new Int16Array(buf);
         Object.keys(self.PACK).forEach(function (k) {
           const at = self.PACK[k][0], n = self.PACK[k][1], a = new Float32Array(n);

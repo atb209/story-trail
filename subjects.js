@@ -392,7 +392,7 @@
     if (!auto) return [];
     if (st.t === "card") return st.see && !st.say && SUB.sentences ? SUB.sentences(st.text) : [].concat(st.say || st.text);
     if (st.t === "q") return [st.say || SUB.speakable(st.q)].concat(st.quietOpts ? [] : (st.sayC || st.c).map(function (c) { return cap(String(c)) + "."; }));
-    if (st.t === "num" || st.t === "order" || st.t === "sort" || st.t === "robot") return [st.say || SUB.speakable(st.q)];
+    if (st.t === "num" || st.t === "order" || st.t === "sort" || st.t === "robot" || st.t === "build" || st.t === "free") return [st.say || SUB.speakable(st.q)];
     return [];
   }
   /* The next step's speech is made while this step is on screen, and the one after it behind
@@ -1000,7 +1000,7 @@
     P.saveReader(r);
     /* A sticker to pick at the end of every lesson (version 23; before, only a reading session
        ended with one). The same three-to-choose-from as after reading, and the same sticker book. */
-    const choices = RR.engine.stickerChoices ? RR.engine.stickerChoices(r, null) : [];
+    const choices = !plan.play && RR.engine.stickerChoices ? RR.engine.stickerChoices(r, null) : [];
     let sticker = null;
     if (choices.length > 1) {
       const aloud = SUB.speaks(r);
@@ -1019,7 +1019,7 @@
       P.burst(null, 24);
       await kit.until(run, pause(700));
     }
-    const more = el("button", { class: "btn quiet", type: "button", text: "One more " + low(def) + " lesson" });
+    const more = el("button", { class: "btn quiet", type: "button", text: plan.play ? "Build some more" : "One more " + low(def) + " lesson" });
     const back = el("button", { class: "btn big", type: "button", text: "Back to my trail", "data-primary": true });
     const lines = [];
     if (out.of) lines.push(out.ok + " of " + out.of + " right the first time.");
@@ -1150,6 +1150,7 @@
         el("div", { class: "row" }, [start, el("span", { class: "muted", text: "About " + (info.minutes || 8) + " minutes" })]),
         el("p", { class: "muted small", text: st.n ? st.n + (st.n === 1 ? " lesson" : " lessons") + " done · ⭐ " + st.stars + " earned here" + (last && last.of ? " · last time " + last.ok + " of " + last.of : "") : "No lessons yet. The first one is ready." }),
       ]),
+      def.homeExtra ? def.homeExtra(r) : null,
       trail,
       el("div", { class: "row subfoot" }, [el("button", { class: "ghost", type: "button", text: "Grown-up: change the " + low(def) + " level", onclick: function () { levelPicker(r, def); } })]),
     ];
